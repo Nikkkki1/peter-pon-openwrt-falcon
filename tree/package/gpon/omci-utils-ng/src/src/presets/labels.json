@@ -1,0 +1,1901 @@
+{
+ "about": "The label devices of the persona library: the identity texts of operators' ONT boxes, from public sources and their users' own read-outs of their operators' units (each entry's src says which) — the cells a source gives, by the coordinate the OLT reads (256.1 ONU-G vendor id, 256.2 its version, 257.1 ONU2-G equipment id, 7.0.1 / 7.1.1 the software images' versions, 257.2 the OMCC version) and, where a source gives it, the service point (the UNI kind). Evidence provisional, no match list: only the owner's pick (gpon.onu.persona) chooses one, and only then do its facts apply. Never a serial, password, MAC, key or LOID. Generated, never edited by hand; compiled into the one library by lib_dist.py.",
+ "devices": [
+  {
+   "name": "hwtc_245h",
+   "label": "Huawei HG8245H (a user's read-out)",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "494.B"
+    },
+    "257.1": {
+     "text": "245H"
+    },
+    "257.2": {
+     "v": 176
+    },
+    "7.0.1": {
+     "text": "V3R015C10S155"
+    },
+    "7.1.1": {
+     "text": "V3R015C10S155"
+    }
+   },
+   "src": "no recording of a line",
+   "note": "UNVERIFIED: typed by hand from the unit, selected entities only; no OLT session with this box was captured · the equipment id is the four characters \"245H\" the unit's ONU2-G holds (his hex), not \"HG8245H\" · both software images carry this version (his read-out of instances 0 and 1)"
+  },
+  {
+   "name": "hwtc_eg8010hv6",
+   "label": "Huawei EG8010Hv6",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "260F.A"
+    },
+    "257.1": {
+     "text": "EG8010Hv6"
+    },
+    "7.0.1": {
+     "text": "V5R020C10S035"
+    }
+   },
+   "operators": [
+    "Allo"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:22"
+  },
+  {
+   "name": "hwtc_eg8145v5",
+   "label": "Huawei EG8145V5",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "26AD.A"
+    },
+    "257.1": {
+     "text": "EG8145V5"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R020C10S195"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_f600wv5_0_t001",
+   "label": "Huawei F600WV5.0 — G010E0VN10T001",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "ONT070404E"
+    },
+    "257.1": {
+     "text": "F600WV5.0"
+    },
+    "257.2": {
+     "v": 133
+    },
+    "7.0.1": {
+     "text": "G010E0VN10T001"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_f600wv5_0_t005",
+   "label": "Huawei F600WV5.0 — G020E2VN00T005",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "ONT072EB1F"
+    },
+    "257.1": {
+     "text": "F600WV5.0"
+    },
+    "257.2": {
+     "v": 133
+    },
+    "7.0.1": {
+     "text": "G020E2VN00T005"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_hg8045a",
+   "label": "Huawei HG8045A",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "954.A"
+    },
+    "257.1": {
+     "text": "HG8045A"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V3R015C10S155"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_hg8120h",
+   "label": "Huawei HG8120H",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "257.1": {
+     "text": "HG8120H"
+    },
+    "7.0.1": {
+     "text": "V3R015C10S130"
+    }
+   },
+   "src": "a community firmware's preset",
+   "note": "the ONT version of an HG8120H is not in the source: enter it from the box"
+  },
+  {
+   "name": "hwtc_hg8140h5",
+   "label": "Huawei HG8140H5",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "31AD.A"
+    },
+    "257.1": {
+     "text": "HG8140H5"
+    },
+    "7.0.1": {
+     "text": "V5R022C10S458"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
+  },
+  {
+   "name": "hwtc_hg8145v5_20",
+   "label": "Huawei HG8145V5-20",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1C4D.A"
+    },
+    "257.1": {
+     "text": "HG8145V5-20"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R022C00S208"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_hg8145x6",
+   "label": "Huawei HG8145X6",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1CDD.A"
+    },
+    "257.1": {
+     "text": "HG8145X6"
+    },
+    "7.0.1": {
+     "text": "V5R020C10S135"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
+  },
+  {
+   "name": "hwtc_hg8145x6_10",
+   "label": "Huawei HG8145X6-10",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "2C6D.A"
+    },
+    "257.1": {
+     "text": "HG8145X6-10"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R022C00S208"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "hwtc_hg8240h",
+   "label": "Huawei HG8240H",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "BF9.A"
+    },
+    "257.1": {
+     "text": "HG8240H"
+    },
+    "7.0.1": {
+     "text": "V3R017C10S100"
+    }
+   },
+   "operators": [
+    "TIME"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:23"
+  },
+  {
+   "name": "hwtc_hg8240h5",
+   "label": "Huawei HG8240H5 (Huawei OLT preset)",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "168D.A"
+    },
+    "257.1": {
+     "text": "HG8240H5"
+    },
+    "257.2": {
+     "v": 176
+    },
+    "7.0.1": {
+     "text": "V5R019C00S125"
+    }
+   },
+   "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:328, \"Huawei Mode\""
+  },
+  {
+   "name": "hwtc_hg8245q2",
+   "label": "Huawei HG8245Q2",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "B99.A"
+    },
+    "257.1": {
+     "text": "HG8245Q2"
+    },
+    "7.0.1": {
+     "text": "V3R019C10S375"
+    }
+   },
+   "operators": [
+    "Claro Brazil"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:36"
+  },
+  {
+   "name": "hwtc_hg8245w5",
+   "label": "Huawei HG8245W5",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1A3D.A"
+    },
+    "257.1": {
+     "text": "HG8245W5"
+    },
+    "257.2": {
+     "v": 134
+    },
+    "7.0.1": {
+     "text": "V5R020C10S202"
+    }
+   },
+   "src": "the model's own firmware"
+  },
+  {
+   "name": "zteg_byfly_belarus",
+   "label": "ByFly Belarus (ZTE) — V2.30.20P6T14S",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V3.0"
+    },
+    "7.0.1": {
+     "text": "V2.30.20P6T14S"
+    }
+   },
+   "operators": [
+    "ByFly"
+   ],
+   "src": "a GPON stick firmware's own build",
+   "note": "vendor ZTEG: the build says \"ZTE\" (that ZTEG is what goes on the wire is an inference) · the equipment id of the provider's ZTE box is not in the build: enter it from the box"
+  },
+  {
+   "name": "zteg_telia_lithuania_v11",
+   "label": "Telia Lithuania (ZTE) — V2.11.00P5T2",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V1.1"
+    },
+    "7.0.1": {
+     "text": "V2.11.00P5T2"
+    }
+   },
+   "operators": [
+    "Telia"
+   ],
+   "src": "a GPON stick firmware's own build",
+   "note": "vendor ZTEG: the build says \"ZTE\" (that ZTEG is what goes on the wire is an inference) · the equipment id of the provider's ZTE box is not in the build: enter it from the box"
+  },
+  {
+   "name": "zteg_telia_lithuania_v60",
+   "label": "Telia Lithuania (ZTE) — V6.0.10P1T15",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V6.0"
+    },
+    "7.0.1": {
+     "text": "V6.0.10P1T15"
+    }
+   },
+   "operators": [
+    "Telia"
+   ],
+   "src": "a GPON stick firmware's own build",
+   "note": "vendor ZTEG: the build says \"ZTE\" (that ZTEG is what goes on the wire is an inference) · the equipment id of the provider's ZTE box is not in the build: enter it from the box"
+  },
+  {
+   "name": "zteg_f601_v6010p1t12",
+   "label": "ZTE F601 — V6.0.10P1T12",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.10P1T12"
+    }
+   },
+   "src": "the model's own upgrade image (its header)",
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+  },
+  {
+   "name": "zteg_f601_v601p1t10",
+   "label": "ZTE F601 — V6.0.1P1T10",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.1P1T10"
+    }
+   },
+   "src": "the model's own upgrade image (its header)",
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+  },
+  {
+   "name": "zteg_f601_v601p1t12",
+   "label": "ZTE F601 — V6.0.1P1T12",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.1P1T12"
+    }
+   },
+   "src": "the model's own upgrade image (its header)",
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+  },
+  {
+   "name": "zteg_f670l_v1",
+   "label": "ZTE F670L v1 (Multilaser, Brazil)",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "7.0.1": {
+     "text": "V1.1.20P3N6B"
+    }
+   },
+   "src": "the model's own upgrade image (its header)",
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box"
+  },
+  {
+   "name": "zteg_f620",
+   "label": "ZTE F620",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V7.0"
+    },
+    "257.1": {
+     "text": "F620"
+    },
+    "7.0.1": {
+     "text": "V9.0.10P4N3"
+    }
+   },
+   "operators": [
+    "TM"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:35"
+  },
+  {
+   "name": "zteg_f620_olt",
+   "label": "ZTE F620 (ZTE OLT preset)",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V7.0"
+    },
+    "257.1": {
+     "text": "F620"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V9.0.10P4N3"
+    }
+   },
+   "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:336, \"ZTE Mode\""
+  },
+  {
+   "name": "zteg_f660",
+   "label": "ZTE F660",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V5.2"
+    },
+    "257.1": {
+     "text": "F660"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5.2.10P2T29"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "zteg_f6600p",
+   "label": "ZTE F6600P",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.0.05"
+    },
+    "257.1": {
+     "text": "F6600P"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT9.0.10P20N1"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "zteg_f670l",
+   "label": "ZTE F670L",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.0"
+    },
+    "257.1": {
+     "text": "F670L"
+    },
+    "7.0.1": {
+     "text": "V9.0.11P1N13"
+    }
+   },
+   "operators": [
+    "Indihome"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:34"
+  },
+  {
+   "name": "zteg_f670y",
+   "label": "ZTE F670Y",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V1.1.06"
+    },
+    "257.1": {
+     "text": "F670Y"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT1.1.10P1T11"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "zteg_f671y",
+   "label": "ZTE F671Y",
+   "evidence": "provisional",
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.1"
+    },
+    "257.1": {
+     "text": "F671Y"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT9.0.10P8N1"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "alcl_sfu_3fe_45458_afaa",
+   "label": "Nokia SFU 3FE-45458-AFAA (CIG), Movistar — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE45458AFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "Movistar"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its Movistar behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_47211_afaa",
+   "label": "Nokia SFU 3FE-47211-AFAA (CIG), BT Openreach — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211AFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "BT Openreach"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_47211_bfaa",
+   "label": "Nokia SFU 3FE-47211-BFAA (CIG), BT Openreach — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211BFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "BT Openreach"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_47211_bfab",
+   "label": "Nokia SFU 3FE-47211-BFAB (CIG), BT Openreach — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211BFAB"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "BT Openreach"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_47211_dhaa",
+   "label": "Nokia SFU 3FE-47211-DHAA (CIG), Bouygues Telecom — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211DHAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "Bouygues Telecom"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_49165_acaa",
+   "label": "Nokia SFU 3FE-49165-ACAA (CIG), its 97CL AU variant — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165ACAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its variant behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another · the firmware also requires its hardware function code 242 for this variant (a CIG G-97CL board; \"AU\": INFERENCE, Australia)"
+  },
+  {
+   "name": "alcl_sfu_3fe_49165_baaa",
+   "label": "Nokia SFU 3FE-49165-BAAA (CIG), Bouygues Telecom — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165BAAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "Bouygues Telecom"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_49165_cbaa",
+   "label": "Nokia SFU 3FE-49165-CBAA (CIG), BT Openreach — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165CBAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "BT Openreach"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_49715_acaa",
+   "label": "Nokia SFU 3FE-49715-ACAA (CIG), Cox — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49715ACAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "Cox"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_sfu_3fe_49715_acab",
+   "label": "Nokia SFU 3FE-49715-ACAB (CIG), Cox — UNVERIFIED",
+   "evidence": "provisional",
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49715ACAB"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
+   },
+   "operators": [
+    "Cox"
+   ],
+   "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
+   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+  },
+  {
+   "name": "alcl_g_010s_a_8afga95",
+   "label": "Nokia G-010S-A — 3FE46398AFGA95",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398AFGA95"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_8afgb89",
+   "label": "Nokia G-010S-A — 3FE46398AFGB89",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398AFGB89"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_8bfga06",
+   "label": "Nokia G-010S-A — 3FE46398BFGA06",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFGA06"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_8bfgb18",
+   "label": "Nokia G-010S-A — 3FE46398BFGB18",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFGB18"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_8bfib36",
+   "label": "Nokia G-010S-A — 3FE46398BFIB36",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFIB36"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_8bgcb22",
+   "label": "Nokia G-010S-A — 3FE46398BGCB22",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BGCB22"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_1afgb89",
+   "label": "Nokia G-010S-A — 3FE47111AFGB89",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE47111AFGB89"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_010s_a_1bfhb32",
+   "label": "Nokia G-010S-A — 3FE47111BFHB32",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE47111BFHB32"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the model's own firmware"
+  },
+  {
+   "name": "alcl_g_140w_g",
+   "label": "Nokia G-140W-G",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49090DBAA"
+    },
+    "257.1": {
+     "text": "G-140W-G"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE46606IJJJ09"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "alcl_g_140w_h",
+   "label": "Nokia G-140W-H",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE48054BDAA"
+    },
+    "257.1": {
+     "text": "G-140W-H"
+    },
+    "7.0.1": {
+     "text": "3FE48077HJIJ86"
+    }
+   },
+   "operators": [
+    "Oi Fibra"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:39"
+  },
+  {
+   "name": "alcl_g_240g_e",
+   "label": "Nokia G-240G-E",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE48153CBAA"
+    },
+    "257.1": {
+     "text": "G-240G-E"
+    },
+    "7.0.1": {
+     "text": "3FE46606BGCB45"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
+  },
+  {
+   "name": "alcl_gto100i_sfp",
+   "label": "Alcatel-style SFP (Ziza OP151S)",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE45458ACAA02"
+    },
+    "257.1": {
+     "text": "GTO100I_SFP"
+    },
+    "7.0.1": {
+     "text": "3FE45464AOCK21"
+    }
+   },
+   "src": "a GPON stick firmware's own build"
+  },
+  {
+   "name": "alcl_gw040",
+   "label": "Nokia GW040",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "V3"
+    },
+    "257.1": {
+     "text": "GW040"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "G6.16A.05RTMP2"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "alcl_i_240e_t",
+   "label": "Nokia I-240E-T",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE52959DEAA"
+    },
+    "257.1": {
+     "text": "I-240E-T"
+    }
+   },
+   "src": "the model's own firmware",
+   "note": "the firmware fills the last two of the 14 version characters at run time (Nokia's ICS: \"00\" when absent) · the firmware's equipment id has 10 leading \"_\" bytes whose use is not known"
+  },
+  {
+   "name": "alcl_i_240w_a",
+   "label": "Nokia I-240W-A",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE54945"
+    },
+    "257.1": {
+     "text": "I-240W-A"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE54869ACEC63"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "asky_rtf3505vw_n1",
+   "label": "Askey RTF3505VW-N1",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF3505VW-N1"
+    },
+    "257.1": {
+     "text": "RTF3505VW-N1"
+    },
+    "7.0.1": {
+     "text": "R3505VWN1001"
+    }
+   },
+   "operators": [
+    "Vivo (Vivo 1/São Paulo region)"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:37"
+  },
+  {
+   "name": "asky_rtf8207w",
+   "label": "Askey RTF8207W",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF8207W"
+    },
+    "257.1": {
+     "text": "RTF8207W"
+    },
+    "7.0.1": {
+     "text": "R82XXR230308"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:24"
+  },
+  {
+   "name": "asky_rtf8217",
+   "label": "Askey RTF8217",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF8217"
+    },
+    "257.1": {
+     "text": "RTF8217"
+    },
+    "7.0.1": {
+     "text": "R82XXR230308"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:25"
+  },
+  {
+   "name": "dlnk_dpn_fx3060v_v106",
+   "label": "D-Link DPN-FX3060V",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DLNK"
+    },
+    "256.2": {
+     "text": "A1"
+    },
+    "257.1": {
+     "text": "DPN-FX3060V"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1.0.6"
+    },
+    "7.1.1": {
+     "text": "V1.1.0"
+    }
+   },
+   "src": "the model's own firmware"
+  },
+  {
+   "name": "dlnk_dpn_fx3060v_v112",
+   "label": "D-Link DPN-FX3060V (D-Link OLT preset)",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DLNK"
+    },
+    "256.2": {
+     "text": "A1"
+    },
+    "257.1": {
+     "text": "DPN-FX3060V"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1.1.2"
+    }
+   },
+   "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:344, \"D-Link Mode\""
+  },
+  {
+   "name": "dsnw_h640go",
+   "label": "DASAN H640GO",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "H640GO"
+    },
+    "257.1": {
+     "text": "H640GO"
+    },
+    "7.0.1": {
+     "text": "4.01p1-3090"
+    }
+   },
+   "operators": [
+    "TAIFO"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:38"
+  },
+  {
+   "name": "dsnw_h640w",
+   "label": "DASAN H640W",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H640W"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "283031114W"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "dsnw_h646ew",
+   "label": "DASAN H646EW",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H646EW"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "VT5.2.3070175"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "dsnw_h646gm_v",
+   "label": "DASAN H646GM-V",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H646GM-V"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "VT5.2.2140068"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "dsnw_h660ew",
+   "label": "DASAN H660EW",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H660EW"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "1.31-0007"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "dsnw_h660wm",
+   "label": "DASAN H660WM",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "H660WM"
+    },
+    "257.1": {
+     "text": "H660WM"
+    },
+    "7.0.1": {
+     "text": "H660WMR210825"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:28"
+  },
+  {
+   "name": "gmtk_g040wq",
+   "label": "Gemtek G040WQ",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "GMTK"
+    },
+    "256.2": {
+     "text": "3FE47772AAAA"
+    },
+    "257.1": {
+     "text": "G040WQ"
+    },
+    "7.0.1": {
+     "text": "G040WQR201207"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:32"
+  },
+  {
+   "name": "gmtk_i040gb",
+   "label": "Gemtek I040GB",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "GMTK"
+    },
+    "256.2": {
+     "text": "3FE99995AAAA01"
+    },
+    "257.1": {
+     "text": "I040GB"
+    },
+    "7.0.1": {
+     "text": "I040GBN131231"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:27"
+  },
+  {
+   "name": "scom_rv6699_sc3014",
+   "label": "Sercomm RV6699 — SC3.0.14",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "V4"
+    },
+    "257.1": {
+     "text": "RV6699"
+    },
+    "7.0.1": {
+     "text": "SC3.0.14"
+    }
+   },
+   "operators": [
+    "MGTS"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:29"
+  },
+  {
+   "name": "scom_rv6699_sc3016",
+   "label": "Sercomm RV6699 — SC3.0.16",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "V4"
+    },
+    "257.1": {
+     "text": "RV6699"
+    },
+    "7.0.1": {
+     "text": "SC3.0.16"
+    }
+   },
+   "operators": [
+    "MGTS"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:30"
+  },
+  {
+   "name": "scom_se_24d",
+   "label": "Sercomm SE-24D",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "HW-V1.1"
+    },
+    "257.1": {
+     "text": "SE-24D"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1108"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "tplg_xz000_g3",
+   "label": "TP-Link XZ000-G3",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "TPLG"
+    },
+    "256.2": {
+     "text": "C40-100"
+    },
+    "257.1": {
+     "text": "XZ000-G3"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V3.1.4-220830"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "zyxe_pmg4506_t20b",
+   "label": "Zyxel PMG4506-T20B",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ZYXE"
+    },
+    "256.2": {
+     "text": "PMG4506-T20B"
+    },
+    "257.1": {
+     "text": "PMG4506-T20B"
+    },
+    "7.0.1": {
+     "text": "P4506R220712"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:31"
+  },
+  {
+   "name": "bdcm_1110",
+   "label": "BDCOM OLTs (Zaram PONSTICK profile)",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "BDCM"
+    },
+    "256.2": {
+     "text": "10.10.30G_01"
+    },
+    "257.1": {
+     "text": "1110"
+    }
+   },
+   "src": "a preset table of a GPON stick firmware"
+  },
+  {
+   "name": "cwtc_gn630e_pptp",
+   "label": "GN630E (PPTP)",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "CWTC"
+    },
+    "256.2": {
+     "text": "CW1.0"
+    },
+    "257.1": {
+     "text": "GN630E"
+    },
+    "257.2": {
+     "v": 176
+    }
+   },
+   "service_point": {
+    "class": 11
+   },
+   "operators": [
+    "Unifi"
+   ],
+   "src": "rel250925 (NijikaWRT) etc/mibs/unifi_pptp.ini:15,18 (ONU-G, ONU2-G)",
+   "note": "the profile sets no software version (V1.0.0.3A in it is the circuit pack's version, ME 6)"
+  },
+  {
+   "name": "cwtc_gn630e_veip",
+   "label": "GN630E (VEIP)",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "CWTC"
+    },
+    "256.2": {
+     "text": "CW1.0"
+    },
+    "257.1": {
+     "text": "GN630E"
+    },
+    "257.2": {
+     "v": 160
+    }
+   },
+   "service_point": {
+    "class": 329
+   },
+   "operators": [
+    "Unifi"
+   ],
+   "src": "rel250925 (NijikaWRT) etc/mibs/unifi_veip.ini:15,18 (ONU-G, ONU2-G)",
+   "note": "the profile sets no software version (V1.0.0.3A in it is the circuit pack's version, ME 6)"
+  },
+  {
+   "name": "edcr_edgg11000_128",
+   "label": "EDGG11000 — 1.2.8",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "EDCR"
+    },
+    "256.2": {
+     "text": "R1"
+    },
+    "257.1": {
+     "text": "EDGG11000"
+    },
+    "7.0.1": {
+     "text": "1.2.8"
+    }
+   },
+   "operators": [
+    "Movistar Chile"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:40"
+  },
+  {
+   "name": "edcr_edgg11000_c003",
+   "label": "EDGG11000 — GG-11000-C003",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "EDCR"
+    },
+    "256.2": {
+     "text": "GG-GAPL100v02"
+    },
+    "257.1": {
+     "text": "EDGG11000"
+    },
+    "7.0.1": {
+     "text": "GG-11000-C003"
+    }
+   },
+   "operators": [
+    "Vivo (Vivo 1/São Paulo region)"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:33"
+  },
+  {
+   "name": "fptf_ac1000f",
+   "label": "AC1000F",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "FPTF"
+    },
+    "256.2": {
+     "text": "02S2"
+    },
+    "257.1": {
+     "text": "AC1000F"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "VT5.5.10302NA"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "fptt_g_97cm",
+   "label": "G-97CM",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "FPTT"
+    },
+    "256.2": {
+     "text": "C40-100"
+    },
+    "257.1": {
+     "text": "G-97CM"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "R4.2.83B.002"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "fptt_g_97rg6w",
+   "label": "G-97RG6W",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "FPTT"
+    },
+    "256.2": {
+     "text": "03"
+    },
+    "257.1": {
+     "text": "G-97RG6W"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "R4.2.23.109"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "gthg_i040gw",
+   "label": "I040GW",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "GTHG"
+    },
+    "256.2": {
+     "text": "3FE99997HGW001"
+    },
+    "257.1": {
+     "text": "I040GW"
+    },
+    "7.0.1": {
+     "text": "I040GWR200110"
+    }
+   },
+   "operators": [
+    "Hinet"
+   ],
+   "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:26"
+  },
+  {
+   "name": "tdtc_g10x",
+   "label": "Tenda G103",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "TDTC"
+    },
+    "256.2": {
+     "text": "V103R00300000"
+    },
+    "257.1": {
+     "text": "G10x"
+    },
+    "257.2": {
+     "v": 160
+    }
+   },
+   "src": "the model's own firmware"
+  },
+  {
+   "name": "vnpt_gw020",
+   "label": "GW020",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "VNPT"
+    },
+    "256.2": {
+     "text": "V3"
+    },
+    "257.1": {
+     "text": "GW020"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "G2.16A.08RTM"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  },
+  {
+   "name": "vtgr_vg_421wd_v2",
+   "label": "vG-421WD-v2",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "VTGR"
+    },
+    "256.2": {
+     "text": "VG421WDM001"
+    },
+    "257.1": {
+     "text": "vG-421WD-v2"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "V2106220222"
+    }
+   },
+   "src": "a preset table of a Realtek stick firmware's web interface"
+  }
+ ]
+}

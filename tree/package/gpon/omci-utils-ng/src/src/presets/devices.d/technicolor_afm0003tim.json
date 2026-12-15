@@ -1,0 +1,14 @@
+{
+ "name": "technicolor_afm0003tim",
+ "label": "TIM Technicolor AFM0003TIM",
+ "oem": "Technicolor AFM0003TIM GPON SFP stick (TIM, Italy; ODM Hisense): Realtek RTL9601-family, luna SDK V1.9.0 (MIPS), Linux 2.6.30.9, Realtek omci_app, firmware V1_7_8_220201 (2022-02-01)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "technicolor_AFM0003TIM_V1_7_8_220201",
+ "lines": [],
+ "lines_src": "the model's own firmware, and a recording of a line"
+}

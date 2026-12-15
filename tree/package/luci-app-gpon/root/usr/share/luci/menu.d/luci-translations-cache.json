@@ -1,0 +1,10 @@
+{
+	"admin/translations/*": {
+		"action": {
+			"type": "function",
+			"module": "luci.controller.gpon.translations",
+			"function": "action_translations"
+		},
+		"auth": {}
+	}
+}

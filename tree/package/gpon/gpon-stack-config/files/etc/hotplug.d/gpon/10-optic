@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+# Copyright (C) 2010 OpenWrt.org
+# Copyright (C) 2011 lantiq.com
+
+
+if [ "$DEVICENAME" != "optic" ]; then
+	return
+fi
+
+. /lib/functions/omng_say.sh
+
+optic_config_save() {
+	local out rc nl='
+'
+	out=$(optic config_save 2>&1)
+	rc=$?
+	[ "$rc" -eq 0 ] && return 0
+	out=${out%%$nl*}
+	omng_say optic "Saving the laser table to /etc/optic failed (exit code $rc): ${out:-no message}" err
+}
+
+optic_timestamp() {
+	echo -n $1 > /etc/optic/goi_age.new && mv -f /etc/optic/goi_age.new /etc/optic/goi_age
+}
+
+if [ "$TIMESTAMP" ]; then
+	optic_timestamp $TIMESTAMP
+	optic_config_save
+fi
+

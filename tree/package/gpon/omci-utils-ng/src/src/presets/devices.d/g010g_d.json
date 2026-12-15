@@ -1,0 +1,22 @@
+{
+ "name": "g010g_d",
+ "label": "Nokia G-010G-D",
+ "oem": "Nokia G-010G-D single-port GPON SFU (Realtek RTL9607F, aarch64), Nokia's own OMCI stack omciMgr (the G-010S-A code line), firmware 3TN00816JJLJ25 (2024-08-15)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "ALCL",
+   "equipment_id_prefix": "__________G-010G-D",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "nokia_3TN00816JJLJ25",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

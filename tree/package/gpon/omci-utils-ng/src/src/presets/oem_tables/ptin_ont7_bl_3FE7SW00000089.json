@@ -1,0 +1,5103 @@
+{
+ "format": "oem-tables-1",
+ "oem": "ptin",
+ "image": "3FE7SW00000089",
+ "file": "bin/ptin_gpon_sfu_core.ko",
+ "sha256": "5cc97d9e56cc40b681dd1e3cb7b1fe80d296321fcc6b3e8e433f6fee8e59036f",
+ "src": "DATA: the model's own firmware",
+ "attrs_whole": false,
+ "classes_whole": true,
+ "std_types": {
+  "0": "the classes the dispatcher routes: one class set (the OLT-type latch moves values, not the set)"
+ },
+ "class_rule": "a class is the module's iff the dispatcher calls a handler of its own for it on some message type; any other class is answered by the default answer (result 0, empty) — the dispatcher's answers are evidence",
+ "actions_src": "bit a-1 = OMCI message type a with a class handler (the dispatcher map); AS READ",
+ "attrs_src": "the attributes some handler acts on, per mask bit; an EMPTY list only where every handler of the class ran on an instance the module holds and none acts on an attribute bit; null where the walk did not decide the class's attribute set — NOT READ (the reasons in the entry's `notes`)",
+ "access_src": "read = the Get handler writes answer bytes for the attribute's mask bit (null: its walk did not decide); write = the Set handler takes the bit's request bytes (null: it takes fixed offsets whatever the mask, or the same bytes for any mask); sbc = a Create stores request bytes the Get answers / the Set writes for the attribute; a class without the handler: false",
+ "size_src": "the bytes the Get writes for the bit (else the Set takes); null where the two differ or neither is contiguous — NOT READ",
+ "defined_src": "option 1 = the Get or the Set handler acts on the attribute's mask bit",
+ "pm_src": "a Get-current-data handler (message type 28)",
+ "table_src": "NOT READ: no attribute is typed a table",
+ "defaults_src": "NOT READ: no default is stated (an ONU-made class's instances are the rows)",
+ "upload_src": "NOT READ per attribute (the upload is walked whole: the rows)",
+ "defined_options": [
+  1
+ ],
+ "modes": [
+  {
+   "name": "huawei",
+   "std_types": [
+    0
+   ],
+   "src": "the latch an OLT set (CAPTURED); the other latch value (1, Alcatel) moves one instance id of the upload and Get values, never the class set — the evidence's `latch_modes`; the mode language (OLT vendor / version atoms) cannot state a latch set by the ORDER of the OLT's first Gets"
+  }
+ ],
+ "tables": [
+  {
+   "index": 1,
+   "class": 2,
+   "name": "ONU data",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 32000,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "9": [
+     "ptin_omci_get_me_ont_data"
+    ],
+    "11": [
+     "ptin_omci_get_all_alarms"
+    ],
+    "12": [
+     "ptin_omci_get_all_alarms_next"
+    ],
+    "13": [
+     "ptin_omci_ont_data_mib_upload"
+    ],
+    "14": [
+     "ptin_omci_ont_data_mib_upload_next"
+    ],
+    "15": [
+     "ptin_omci_ont_data_mib_reset"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "attributes not read: the Get answers attribute(s) [1] (its answer's mask holds the bit) with no byte the walk can place — the size was not read"
+   ]
+  },
+  {
+   "index": 2,
+   "class": 5,
+   "name": "Cardholder",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Actual plug-in unit type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Expected plug-in unit type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Expected port count",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Expected equipment id",
+     "type": "octets",
+     "size": 20,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Actual equipment id",
+     "type": "octets",
+     "size": 20,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Protection profile pointer",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Invoke protection switch",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_cardholder"
+    ],
+    "9": [
+     "ptin_omci_get_me_cardholder"
+    ]
+   },
+   "probe_instance": "0x0101"
+  },
+  {
+   "index": 3,
+   "class": 6,
+   "name": "Circuit pack",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Number of ports",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Serial number",
+     "type": "octets",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Version",
+     "type": "octets",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Vendor id",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Bridged or IP ind",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Equipment id",
+     "type": "octets",
+     "size": 20,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Card configuration",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Total T-CONT buffer number",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Total priority queue number",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Total traffic scheduler number",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_circuit_pack"
+    ],
+    "9": [
+     "ptin_omci_get_me_circuit_pack"
+    ]
+   },
+   "probe_instance": "0x0101"
+  },
+  {
+   "index": 4,
+   "class": 7,
+   "name": "Software image",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 8126720,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Version",
+     "type": "octets",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Is committed",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Is active",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Is valid",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "9": [
+     "ptin_omci_get_me_software_image"
+    ],
+    "19": [
+     "ptin_omci_start_software_download"
+    ],
+    "20": [
+     "ptin_omci_download_section"
+    ],
+    "21": [
+     "ptin_omci_end_software_download"
+    ],
+    "22": [
+     "ptin_omci_active_image"
+    ],
+    "23": [
+     "ptin_omci_commit_image"
+    ]
+   },
+   "probe_instance": "0x0000"
+  },
+  {
+   "index": 5,
+   "class": 11,
+   "name": "Physical path termination point Ethernet UNI",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Expected type",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Sensed type",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Auto detection configuration",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Ethernet loopback configuration",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Configuration ind",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Max frame size",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "DTE or DCE ind",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Pause time",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Bridged or IP ind",
+     "type": "octets",
+     "size": null,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "ARC",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "ARC interval",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "PPPoE filter",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Power control",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_physical_path_termination_point_ethernet_uni"
+    ],
+    "9": [
+     "ptin_omci_get_me_physical_path_termination_point_ethernet_uni"
+    ]
+   },
+   "probe_instance": "0x0101",
+   "notes": [
+    "attribute 2: presence from the upload-next case's mask 0xfffe (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 6: presence from the upload-next case's mask 0xfffe (no handler's walk sized the bit); size from omcid's own class"
+   ]
+  },
+  {
+   "index": 6,
+   "class": 24,
+   "name": "Ethernet performance monitoring history data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "FCS errors",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Excessive collision counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Late collision counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Frames too long",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Buffer overflows on receive",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Buffer overflows on transmit",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Single collision frame counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Multiple collisions frame counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "SQE counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Deferred transmission counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Internal MAC transmit error counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Carrier sense error counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Alignment error counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Internal MAC receive error counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_performance_monitoring_history_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_performance_monitoring_history_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_performance_monitoring_history_data"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_performance_monitoring_history_data"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_performance_monitoring_history_data"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 7,
+   "class": 44,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_vendor_specific"
+    ],
+    "6": [
+     "ptin_omci_delete_me_vendor_specific"
+    ],
+    "8": [
+     "ptin_omci_set_me_vendor_specific"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "attributes not read: the Create stores 1 request byte(s) that no Get or Set bit splits into attributes"
+   ]
+  },
+  {
+   "index": 8,
+   "class": 45,
+   "name": "MAC bridge service profile",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Spanning tree ind",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Learning ind",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Port bridging ind",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Priority",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Max age",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Hello time",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Forward delay",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Unknown MAC address discard",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "MAC learning depth",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_mac_bridge_service_profile"
+    ],
+    "6": [
+     "ptin_omci_delete_me_mac_bridge_service_profile"
+    ],
+    "8": [
+     "ptin_omci_set_me_mac_bridge_service_profile"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 9,
+   "class": 47,
+   "name": "MAC bridge port configuration data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Bridge id pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Port num",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "TP type",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "TP pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Port priority",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Port path cost",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Port spanning tree ind",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Deprecated 1",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Deprecated 2",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Outbound TD pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Inbound TD pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_mac_bridge_port_configuration"
+    ],
+    "6": [
+     "ptin_omci_delete_me_mac_bridge_port_configuration"
+    ],
+    "8": [
+     "ptin_omci_set_me_mac_bridge_port_configuration"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 10,
+   "class": 49,
+   "name": "MAC bridge port filter table data",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 160,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "6": [
+     "ptin_omci_delete_me_mac_bridge_port_filter_table_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_mac_bridge_port_filter_table_data"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0",
+    "attributes not read: the probes ran on an instance the module does not hold (none answered), so they read nothing of the class"
+   ]
+  },
+  {
+   "index": 11,
+   "class": 52,
+   "name": "MAC bridge port performance monitoring history data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Forwarded frame counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Delay exceeded discard counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "MTU exceeded discard counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Received frame counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Received and discarded counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_mac_bridge_port_performance_monitoring_history_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_mac_bridge_port_performance_monitoring_history_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_mac_bridge_port_performance_monitoring_history_data"
+    ],
+    "9": [
+     "ptin_omci_get_me_mac_bridge_port_performance_monitoring_history_data"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_mac_bridge_port_performance_monitoring_history_data"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 12,
+   "class": 78,
+   "name": "VLAN tagging operation configuration data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Upstream VLAN tagging operation mode",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Upstream VLAN tag TCI value",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Downstream VLAN tagging operation mode",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Association type",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Associated ME pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_vlan_tagging_operation_configuration_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_vlan_tagging_operation_configuration_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_vlan_tagging_operation_configuration_data"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 13,
+   "class": 82,
+   "name": "Physical path termination point video UNI",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "ARC",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "ARC interval",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Power control",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_physical_path_termination_point_video_uni"
+    ],
+    "9": [
+     "ptin_omci_get_me_physical_path_termination_point_video_uni"
+    ]
+   },
+   "probe_instance": "0x0103"
+  },
+  {
+   "index": 14,
+   "class": 84,
+   "name": "VLAN tagging filter data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "VLAN filter list",
+     "type": "octets",
+     "size": 24,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Forward operation",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Number of entries",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_vlan_tagging_filter_configuration"
+    ],
+    "6": [
+     "ptin_omci_delete_me_vlan_tagging_filter_configuration"
+    ],
+    "8": [
+     "ptin_omci_set_me_vlan_tagging_filter_configuration"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Create walk has 65 paths; the first answering 0 is the state probed"
+   ]
+  },
+  {
+   "index": 15,
+   "class": 89,
+   "name": "Ethernet performance monitoring history data 2",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "PPPoE filtered frame counter",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_performance_monitoring_history_data_2"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_performance_monitoring_history_data_2"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_performance_monitoring_history_data_2"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_performance_monitoring_history_data_2"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_performance_monitoring_history_data_2"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 16,
+   "class": 90,
+   "name": "Physical path termination point video ANI",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_physical_path_termination_point_video_ani"
+    ],
+    "9": [
+     "ptin_omci_get_me_physical_path_termination_point_video_ani"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0",
+    "attributes not read: the probes ran on an instance the module does not hold (none answered), so they read nothing of the class"
+   ]
+  },
+  {
+   "index": 17,
+   "class": 130,
+   "name": "IEEE 802.1p mapper service profile",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "TP pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Interwork TP pointer for P-bit priority 0",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Interwork TP pointer for P-bit priority 1",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Interwork TP pointer for P-bit priority 2",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Interwork TP pointer for P-bit priority 3",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Interwork TP pointer for P-bit priority 4",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Interwork TP pointer for P-bit priority 5",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Interwork TP pointer for P-bit priority 6",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Interwork TP pointer for P-bit priority 7",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Unmarked frame option",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "DSCP to P-bit mapping",
+     "type": "octets",
+     "size": 24,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Default P-bit assumption",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "TP type",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_802_1p_mapper_service_profile"
+    ],
+    "6": [
+     "ptin_omci_delete_me_802_1p_mapper_service_profile"
+    ],
+    "8": [
+     "ptin_omci_set_me_802_1p_mapper_service_profile"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 18,
+   "class": 131,
+   "name": "OLT-G",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "OLT vendor id",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Equipment id",
+     "type": "octets",
+     "size": 20,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Version",
+     "type": "octets",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_olt_g"
+    ],
+    "9": [
+     "ptin_omci_get_me_olt_g"
+    ]
+   },
+   "probe_instance": "0x0000"
+  },
+  {
+   "index": 19,
+   "class": 133,
+   "name": "ONU power shedding",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Restore power timer reset interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Data class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Voice class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Video overlay class shedding interval",
+     "type": "octets",
+     "size": null,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Video return class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "DSL class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "ATM class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "CES class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Frame class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "SDH/SONET class shedding interval",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Shedding status",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_ont_power_shedding"
+    ],
+    "9": [
+     "ptin_omci_get_me_ont_power_shedding"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "attribute 4: the Get writes 4 byte(s), the Set takes 2: size not decided"
+   ]
+  },
+  {
+   "index": 20,
+   "class": 171,
+   "name": "Extended VLAN tagging operation configuration data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Association type",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Input TPID",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Output TPID",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Downstream mode",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Associated ME pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "DSCP to P-bit mapping",
+     "type": "octets",
+     "size": 24,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_extended_vlan_tagging_configuration_operation_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_extended_vlan_tagging_configuration_operation_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_extended_vlan_tagging_configuration_operation_data"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 21,
+   "class": 256,
+   "name": "ONU-G",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 25166208,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Vendor id",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Version",
+     "type": "octets",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Serial number",
+     "type": "octets",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Traffic management option",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Deprecated",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Battery backup",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_ont_g"
+    ],
+    "9": [
+     "ptin_omci_get_me_ont_g"
+    ],
+    "24": [
+     "ptin_omci_synchronize_time"
+    ],
+    "25": [
+     "ptin_omci_reboot"
+    ]
+   },
+   "probe_instance": "0x0000"
+  },
+  {
+   "index": 22,
+   "class": 257,
+   "name": "ONU2-G",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Equipment id",
+     "type": "octets",
+     "size": 20,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "OMCC version",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Vendor product code",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Security capability",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Security mode",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Total priority queue number",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Total traffic scheduler number",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Deprecated",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Total GEM port-ID number",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_ont2_g"
+    ],
+    "9": [
+     "ptin_omci_get_me_ont2_g"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "attribute 9: presence from the upload-next case's mask 0x0780 (no handler's walk sized the bit); size from omcid's own class"
+   ]
+  },
+  {
+   "index": 23,
+   "class": 262,
+   "name": "T-CONT",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 128,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Alloc-ID",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Deprecated",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Policy",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_tcont"
+    ]
+   },
+   "probe_instance": "0x8000",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask",
+    "attribute 1: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 2: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 3: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class"
+   ]
+  },
+  {
+   "index": 24,
+   "class": 263,
+   "name": "ANI-G",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 131456,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "SR indication",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Total T-CONT number",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "GEM block length",
+     "type": "octets",
+     "size": null,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Piggyback DBA reporting",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Deprecated",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Signal fail threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Signal degrade threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "ARC",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "ARC interval",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Optical signal level",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Lower optical threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Upper optical threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "ONU response time",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Transmit optical level",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Lower transmit power threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Upper transmit power threshold",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_ani_g"
+    ],
+    "9": [
+     "ptin_omci_get_me_ani_g"
+    ],
+    "18": [
+     "ptin_omci_test_me_ani_g"
+    ]
+   },
+   "probe_instance": "0x8001",
+   "notes": [
+    "attribute 3: the Get writes 2 byte(s), the Set takes None: size not decided"
+   ]
+  },
+  {
+   "index": 25,
+   "class": 266,
+   "name": "GEM interworking termination point",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "GEM port network CTP connectivity pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Interworking option",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Service profile pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Interworking termination point pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "GAL profile pointer",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "GAL loopback configuration",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_gem_interworking_termination_point"
+    ],
+    "6": [
+     "ptin_omci_delete_me_gem_interworking_termination_point"
+    ],
+    "8": [
+     "ptin_omci_set_me_gem_interworking_termination_point"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 26,
+   "class": 267,
+   "name": "GEM port performance monitoring history data",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Lost packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Misinserted packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Received packets",
+     "type": "octets",
+     "size": 5,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Received blocks",
+     "type": "octets",
+     "size": 5,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Transmitted blocks",
+     "type": "octets",
+     "size": 5,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Impaired blocks",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_gem_port_protocol_monitoring_history_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_gem_port_protocol_monitoring_history_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_gem_port_protocol_monitoring_history_data"
+    ],
+    "9": [
+     "ptin_omci_get_me_gem_port_protocol_monitoring_history_data"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_gem_port_protocol_monitoring_history_data"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 27,
+   "class": 268,
+   "name": "GEM port network CTP",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_gem_port_network_ctp"
+    ],
+    "6": [
+     "ptin_omci_delete_me_gem_port_network_ctp"
+    ],
+    "8": [
+     "ptin_omci_set_me_gem_port_network_ctp"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Create walk has 65 paths; the first answering 0 is the state probed",
+    "the Set handler takes request offsets [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] for ANY non-empty mask: no attribute is decided by it",
+    "attributes not read: the Set takes the same request bytes for any non-empty mask",
+    "attributes not read: the Create stores 6 request byte(s) that no Get or Set bit splits into attributes"
+   ]
+  },
+  {
+   "index": 28,
+   "class": 272,
+   "name": "GAL Ethernet profile",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Maximum GEM payload size",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_gal_ethernet_profile"
+    ],
+    "6": [
+     "ptin_omci_delete_me_gal_ethernet_profile"
+    ],
+    "8": [
+     "ptin_omci_set_me_gal_ethernet_profile"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 29,
+   "class": 273,
+   "name": "Threshold data 1",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Threshold value 1",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold value 2",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Threshold value 3",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Threshold value 4",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Threshold value 5",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Threshold value 6",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Threshold value 7",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_threshold_data_1"
+    ],
+    "6": [
+     "ptin_omci_delete_me_threshold_data_1"
+    ],
+    "8": [
+     "ptin_omci_set_me_threshold_data_1"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 30,
+   "class": 274,
+   "name": "Threshold data 2",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Threshold value 8",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold value 9",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Threshold value 10",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Threshold value 11",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Threshold value 12",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Threshold value 13",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Threshold value 14",
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_threshold_data_2"
+    ],
+    "6": [
+     "ptin_omci_delete_me_threshold_data_2"
+    ],
+    "8": [
+     "ptin_omci_set_me_threshold_data_2"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 31,
+   "class": 280,
+   "name": "Traffic descriptor",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 40,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_gem_traffic_descriptor"
+    ],
+    "6": [
+     "ptin_omci_delete_me_gem_traffic_descriptor"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "attributes not read: the Create stores 2 request byte(s) that no Get or Set bit splits into attributes"
+   ]
+  },
+  {
+   "index": 32,
+   "class": 281,
+   "name": "Multicast GEM interworking termination point",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_multicast_gem_iw_termination_point"
+    ],
+    "6": [
+     "ptin_omci_delete_me_multicast_gem_iw_termination_point"
+    ],
+    "8": [
+     "ptin_omci_set_me_multicast_gem_iw_termination_point"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] whatever the mask",
+    "attributes not read: the Set takes request offsets [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] whatever the mask",
+    "attributes not read: the Create stores 6 request byte(s) that no Get or Set bit splits into attributes"
+   ]
+  },
+  {
+   "index": 33,
+   "class": 287,
+   "name": "OMCI",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 33554688,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "ME type table",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Message type table",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "9": [
+     "ptin_omci_get_me_omci"
+    ],
+    "26": [
+     "ptin_omci_get_next_me_omci"
+    ]
+   },
+   "probe_instance": "0x0000"
+  },
+  {
+   "index": 34,
+   "class": 290,
+   "name": "Dot1X port extension package",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Dot1X enable",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Action register",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Authenticator PAE state",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Backend authentication state",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Admin controlled directions",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Operational controlled directions",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Authenticator controlled port status",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Quiet period",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Server timeout period",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Re-authentication period",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Re-authentication enabled",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Key transmission enabled",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_dot1x_port_extension_package"
+    ],
+    "9": [
+     "ptin_omci_get_me_dot1x_port_extension_package"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0"
+   ]
+  },
+  {
+   "index": 35,
+   "class": 296,
+   "name": "Ethernet performance monitoring history data 3",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Drop events",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Broadcast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Multicast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "Undersize packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Fragments",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Jabbers",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Packets 64 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Packets 65 to 127 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Packets 128 to 255 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Packets 256 to 511 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Packets 512 to 1023 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Packets 1024 to 1518 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_performance_monitoring_history_data_3"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_performance_monitoring_history_data_3"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_performance_monitoring_history_data_3"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_performance_monitoring_history_data_3"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_performance_monitoring_history_data_3"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 36,
+   "class": 309,
+   "name": "Multicast operations profile",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "IGMP version",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "IGMP function",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Immediate leave",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Upstream IGMP TCI",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Upstream IGMP tag control",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Upstream IGMP rate",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Robustness",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Querier IP address",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Query interval",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Query max response time",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Last member query interval",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Unauthorized join request behaviour",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Downstream IGMP and multicast TCI",
+     "type": "u24",
+     "size": 3,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_multicast_operations_profile"
+    ],
+    "6": [
+     "ptin_omci_delete_me_multicast_operations_profile"
+    ],
+    "8": [
+     "ptin_omci_set_me_multicast_operations_profile"
+    ],
+    "9": [
+     "ptin_omci_get_me_multicast_operations_profile"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Create walk has 4 paths; the first answering 0 is the state probed"
+   ]
+  },
+  {
+   "index": 37,
+   "class": 310,
+   "name": "Multicast subscriber config info",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "ME type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Multicast operations profile pointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Max simultaneous groups",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Bandwidth enforcement",
+     "type": "octets",
+     "size": null,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_multicast_subscriber_config_info"
+    ],
+    "6": [
+     "ptin_omci_delete_me_multicast_subscriber_config_info"
+    ],
+    "8": [
+     "ptin_omci_set_me_multicast_subscriber_config_info"
+    ],
+    "9": [
+     "ptin_omci_get_me_multicast_subscriber_config_info"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "attribute 5: the Get writes 2 byte(s), the Set takes None: size not decided"
+   ]
+  },
+  {
+   "index": 38,
+   "class": 321,
+   "name": "Ethernet frame performance monitoring history data downstream",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Drop events",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Broadcast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Multicast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "CRC errored packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Undersize packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Oversize packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Packets 64 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Packets 65 to 127 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Packets 128 to 255 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Packets 256 to 511 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Packets 512 to 1023 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Packets 1024 to 1518 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_frame_performance_monitoring_history_data_downstream"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_frame_performance_monitoring_history_data_downstream"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_frame_performance_monitoring_history_data_downstream"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_frame_performance_monitoring_history_data_downstream"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_frame_performance_monitoring_history_data_downstream"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 39,
+   "class": 322,
+   "name": "Ethernet frame performance monitoring history data upstream",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "Drop events",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "name": "Octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "name": "Packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "Broadcast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "name": "Multicast packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "name": "CRC errored packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "name": "Undersize packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "name": "Oversize packets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "name": "Packets 64 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "name": "Packets 65 to 127 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 13,
+     "name": "Packets 128 to 255 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 14,
+     "name": "Packets 256 to 511 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 15,
+     "name": "Packets 512 to 1023 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "name": "Packets 1024 to 1518 octets",
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_frame_performance_monitoring_history_data_upstream"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_frame_performance_monitoring_history_data_upstream"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_frame_performance_monitoring_history_data_upstream"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_frame_performance_monitoring_history_data_upstream"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_frame_performance_monitoring_history_data_upstream"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 40,
+   "class": 350,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_huawei_unknown_0x15E"
+    ],
+    "9": [
+     "ptin_omci_get_me_huawei_unknown_0x15E"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "attribute 2: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 3: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 5: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 6: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)"
+   ]
+  },
+  {
+   "index": 41,
+   "class": 351,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 12,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_huawei_unknown_0x15f"
+    ],
+    "6": [
+     "ptin_omci_delete_me_huawei_unknown_0x15f"
+    ],
+    "8": [
+     "ptin_omci_set_me_huawei_unknown_0x15f"
+    ],
+    "9": [
+     "ptin_omci_get_me_huawei_unknown_0x15f"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_huawei_unknown_0x15f"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 42,
+   "class": 352,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u32",
+     "size": 4,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_huawei_unknown_0x160"
+    ],
+    "6": [
+     "ptin_omci_delete_me_huawei_unknown_0x160"
+    ],
+    "8": [
+     "ptin_omci_set_me_huawei_unknown_0x160"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Create walk has 2 paths; the first answering 0 is the state probed"
+   ]
+  },
+  {
+   "index": 43,
+   "class": 367,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 128,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 16,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_huawei_unknown_0x16f"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0"
+   ]
+  },
+  {
+   "index": 44,
+   "class": 65281,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": null,
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ont_aggregate_gem_port_protocol_monitoring_history_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ont_aggregate_gem_port_protocol_monitoring_history_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_ont_aggregate_gem_port_protocol_monitoring_history_data"
+    ],
+    "9": [
+     "ptin_omci_get_me_ont_aggregate_gem_port_protocol_monitoring_history_data"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ont_aggregate_gem_port_protocol_monitoring_history_data"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask",
+    "attributes not read: the Get walk did not decide attribute(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]",
+    "attributes not read: the Set takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 45,
+   "class": 65282,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 11,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_ethernet_traffic_monitoring_history_data"
+    ],
+    "6": [
+     "ptin_omci_delete_me_ethernet_traffic_monitoring_history_data"
+    ],
+    "8": [
+     "ptin_omci_set_me_ethernet_traffic_monitoring_history_data"
+    ],
+    "9": [
+     "ptin_omci_get_me_ethernet_traffic_monitoring_history_data"
+    ],
+    "28": [
+     "ptin_omci_get_current_data_me_ethernet_traffic_monitoring_history_data"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 46,
+   "class": 65287,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_vlan_mapper"
+    ],
+    "6": [
+     "ptin_omci_delete_me_vlan_mapper"
+    ],
+    "8": [
+     "ptin_omci_set_me_vlan_mapper"
+    ]
+   },
+   "probe_instance": "0x0001"
+  },
+  {
+   "index": 47,
+   "class": 65295,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "9": [
+     "ptin_omci_get_me_ont_optical_supervision"
+    ]
+   },
+   "probe_instance": "0x8001"
+  },
+  {
+   "index": 48,
+   "class": 65296,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 8,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 9,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 10,
+     "type": "octets",
+     "size": 12,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_alcatel_ont_generic_v2"
+    ],
+    "9": [
+     "ptin_omci_get_me_alcatel_ont_generic_v2"
+    ]
+   },
+   "probe_instance": "0x0000"
+  },
+  {
+   "index": 49,
+   "class": 65297,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 5,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 7,
+     "type": "octets",
+     "size": null,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_alcatel_uni_supplemental_1_v2"
+    ],
+    "9": [
+     "ptin_omci_get_me_alcatel_uni_supplemental_1_v2"
+    ]
+   },
+   "probe_instance": "0x0101",
+   "notes": [
+    "attribute 7: the Get writes 1 byte(s), the Set takes None: size not decided"
+   ]
+  },
+  {
+   "index": 50,
+   "class": 65300,
+   "std": 0,
+   "created_by": "olt",
+   "actions": 134218152,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": null,
+     "sbc": true,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "4": [
+     "ptin_omci_create_me_alcatel_gem_port_prototcol_monitoring_history_data_part_2"
+    ],
+    "6": [
+     "ptin_omci_delete_me_alcatel_gem_port_prototcol_monitoring_history_data_part_2"
+    ],
+    "8": [
+     "ptin_omci_set_me_alcatel_gem_port_prototcol_monitoring_history_data_part_2"
+    ],
+    "9": [
+     "ptin_omci_get_me_alcatel_gem_port_prototcol_monitoring_history_data_part_2"
+    ],
+    "28": [
+     "ptin_omci_get_me_alcatel_gem_port_prototcol_monitoring_history_data_part_2"
+    ]
+   },
+   "probe_instance": "0x0001",
+   "notes": [
+    "the Set handler takes request offsets [10, 11] whatever the mask"
+   ]
+  },
+  {
+   "index": 51,
+   "class": 65302,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 128,
+   "pm": false,
+   "attrs": null,
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_alcatel_non_alu_generic_1"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0",
+    "attributes not read: the probes ran on an instance the module does not hold (none answered), so they read nothing of the class"
+   ]
+  },
+  {
+   "index": 52,
+   "class": 65303,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "pm": false,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
+   "handlers": {
+    "8": [
+     "ptin_omci_set_me_alcatel_rf_video_uni_supplental_1"
+    ],
+    "9": [
+     "ptin_omci_get_me_alcatel_rf_video_uni_supplental_1"
+    ]
+   },
+   "probe_instance": "0x0000",
+   "notes": [
+    "no instance the module answers for was found: the probe instance is 0"
+   ]
+  }
+ ]
+}

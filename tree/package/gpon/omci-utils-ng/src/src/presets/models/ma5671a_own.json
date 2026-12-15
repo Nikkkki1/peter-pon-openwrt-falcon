@@ -1,0 +1,1221 @@
+{
+ "format": "oem-model-1",
+ "id": "ma5671a_own",
+ "label": "Huawei MA5671A (its own firmware)",
+ "engine": {
+  "family": "lantiq",
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "HWTC"
+  },
+  "256.2": {
+   "text": "CC4.A"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "text": "MA5671A-G1"
+  },
+  "257.2": {
+   "v": 160,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 204,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "V8R017C00S201"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  },
+  "7.1.1": {
+   "per_unit": "the other slot's own release (units were seen with several). Nothing is presented from the model, so image 1 presents image 0's version",
+   "src": "the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware, and a recording of a line"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the model's own firmware"
+ },
+ "mib": {
+  "file": "ma5671a_own.ini",
+  "classes": [
+   {
+    "class": 290,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "values": {
+     "1": "00",
+     "2": "03",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "00",
+     "12": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 370,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "0000000000000000",
+     "4": "00",
+     "5": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 65437,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 158
+     }
+    ],
+    "values": {
+     "1": "02",
+     "2": "02",
+     "3": "00",
+     "4": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "02"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout (attribute 1, the Alloc-ID, not taken) — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 277,
+    "ids": [
+     128,
+     129,
+     130,
+     131,
+     132,
+     133,
+     134,
+     135,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "values": {
+     "1": "01",
+     "2": "0000",
+     "3": "0000",
+     "4": "ea60",
+     "5": "ffff",
+     "8": "00",
+     "9": "0001",
+     "10": "00000000",
+     "11": "ffff",
+     "12": "ffff",
+     "14": "0000",
+     "15": "0f"
+    },
+    "values_by_id": {
+     "128": {
+      "6": "01010000",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "129": {
+      "6": "01010001",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "130": {
+      "6": "01010002",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "131": {
+      "6": "01010003",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "132": {
+      "6": "01010004",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "133": {
+      "6": "01010005",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "134": {
+      "6": "01010006",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "135": {
+      "6": "01010007",
+      "7": "ff42",
+      "13": "05550aab02ab0555",
+      "16": "03"
+     },
+     "32768": {
+      "6": "80000000",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32769": {
+      "6": "80000001",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32770": {
+      "6": "80000002",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32771": {
+      "6": "80000003",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32772": {
+      "6": "80000004",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32773": {
+      "6": "80000005",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32774": {
+      "6": "80000006",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32775": {
+      "6": "80000007",
+      "7": "ff00",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32776": {
+      "6": "80010000",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32777": {
+      "6": "80010001",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32778": {
+      "6": "80010002",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32779": {
+      "6": "80010003",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32780": {
+      "6": "80010004",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32781": {
+      "6": "80010005",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32782": {
+      "6": "80010006",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32783": {
+      "6": "80010007",
+      "7": "ff01",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32784": {
+      "6": "80020000",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32785": {
+      "6": "80020001",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32786": {
+      "6": "80020002",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32787": {
+      "6": "80020003",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32788": {
+      "6": "80020004",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32789": {
+      "6": "80020005",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32790": {
+      "6": "80020006",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32791": {
+      "6": "80020007",
+      "7": "ff02",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32792": {
+      "6": "80030000",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32793": {
+      "6": "80030001",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32794": {
+      "6": "80030002",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32795": {
+      "6": "80030003",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32796": {
+      "6": "80030004",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32797": {
+      "6": "80030005",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32798": {
+      "6": "80030006",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32799": {
+      "6": "80030007",
+      "7": "ff03",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32800": {
+      "6": "80040000",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32801": {
+      "6": "80040001",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32802": {
+      "6": "80040002",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32803": {
+      "6": "80040003",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32804": {
+      "6": "80040004",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32805": {
+      "6": "80040005",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32806": {
+      "6": "80040006",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32807": {
+      "6": "80040007",
+      "7": "ff04",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32808": {
+      "6": "80050000",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32809": {
+      "6": "80050001",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32810": {
+      "6": "80050002",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32811": {
+      "6": "80050003",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32812": {
+      "6": "80050004",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32813": {
+      "6": "80050005",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32814": {
+      "6": "80050006",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32815": {
+      "6": "80050007",
+      "7": "ff05",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32816": {
+      "6": "80060000",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32817": {
+      "6": "80060001",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32818": {
+      "6": "80060002",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32819": {
+      "6": "80060003",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32820": {
+      "6": "80060004",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32821": {
+      "6": "80060005",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32822": {
+      "6": "80060006",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32823": {
+      "6": "80060007",
+      "7": "ff06",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32824": {
+      "6": "80070000",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32825": {
+      "6": "80070001",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32826": {
+      "6": "80070002",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32827": {
+      "6": "80070003",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32828": {
+      "6": "80070004",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32829": {
+      "6": "80070005",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32830": {
+      "6": "80070006",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     },
+     "32831": {
+      "6": "80070007",
+      "7": "ff07",
+      "13": "0d5612ab0aab0d56",
+      "16": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 278,
+    "ids": [
+     65280,
+     65281,
+     65282,
+     65283,
+     65284,
+     65285,
+     65286,
+     65287,
+     65346,
+     65347
+    ],
+    "values": {
+     "4": "00"
+    },
+    "values_by_id": {
+     "65280": {
+      "1": "8000",
+      "2": "0000",
+      "3": "02"
+     },
+     "65281": {
+      "1": "8001",
+      "2": "0000",
+      "3": "02"
+     },
+     "65282": {
+      "1": "8002",
+      "2": "0000",
+      "3": "02"
+     },
+     "65283": {
+      "1": "8003",
+      "2": "0000",
+      "3": "02"
+     },
+     "65284": {
+      "1": "8004",
+      "2": "0000",
+      "3": "02"
+     },
+     "65285": {
+      "1": "8005",
+      "2": "0000",
+      "3": "02"
+     },
+     "65286": {
+      "1": "8006",
+      "2": "0000",
+      "3": "02"
+     },
+     "65287": {
+      "1": "8007",
+      "2": "0000",
+      "3": "02"
+     },
+     "65346": {
+      "1": "0000",
+      "2": "ff43",
+      "3": "01"
+     },
+     "65347": {
+      "1": "0000",
+      "2": "0000",
+      "3": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "2": "001f"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 308,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   }
+  ],
+  "configuration": {
+   "mib_file": {
+    "v": "/etc/mibs/data_1g_8q.ini",
+    "kind": "operator",
+    "src": "the model's own firmware"
+   },
+   "uni": {
+    "v": "one PPTP Ethernet UNI, 0x0101 (the text's line 55)",
+    "kind": "module",
+    "src": "the model's own firmware"
+   },
+   "lct_visibility": {
+    "v": "the PPTP visible (the vendor daemon's visibility check answers non-zero)",
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   },
+   "template_loader": {
+    "v": "the vendor's",
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   }
+  },
+  "builds": [
+   "V8R017C00S201"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: the model's own firmware"
+ },
+ "unsupported": "refuse",
+ "unsupported_src": "DATA: a recording of a line",
+ "dying_gasp": false,
+ "dying_gasp_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "1"
+ },
+ "policy_src": "DATA: the model's own firmware",
+ "classes": [
+  {
+   "class": 347,
+   "name": "IPv6 host config data",
+   "evidence": "model",
+   "src": "DATA: the model's own firmware",
+   "absent": [
+    15
+   ]
+  },
+  {
+   "class": 350,
+   "name": "Huawei 350",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 5,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 6,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 7,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 11,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 12,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 13,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 14,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 15,
+     "size": 6,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 353,
+   "name": "Huawei 353",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 14,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 370,
+   "name": "Huawei 370",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 8,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "name": "Auto detection configuration",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 1,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 373,
+   "name": "Huawei 373",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 5,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 6,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 7,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 9,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 10,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 11,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 12,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 13,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 14,
+     "size": 1,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 376,
+   "name": "Huawei 376",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R",
+     "table": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65427,
+   "name": "Huawei 65427",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 2,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 16,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65437,
+   "name": "Huawei 65437",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65456,
+   "name": "Huawei 65456",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "ext_lengths": {
+  "v": [
+   {
+    "actions": [
+     "create",
+     "delete",
+     "set",
+     "get",
+     "get_next",
+     "get_current_data",
+     "test",
+     "set_table",
+     "mib_reset",
+     "start_download",
+     "download_section",
+     "end_download",
+     "activate_image",
+     "commit_image",
+     "synchronize_time",
+     "reboot"
+    ],
+    "result": [
+     2,
+     4,
+     5,
+     7
+    ],
+    "len": 1
+   },
+   {
+    "actions": [
+     "create"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "set"
+    ],
+    "result": [
+     0,
+     3,
+     9
+    ],
+    "len": 5
+   },
+   {
+    "actions": [
+     "get",
+     "get_current_data"
+    ],
+    "result": [
+     0,
+     9
+    ],
+    "len": 7
+   },
+   {
+    "actions": [
+     "get_next"
+    ],
+    "result": 0,
+    "len": 3
+   },
+   {
+    "actions": [
+     "get_all_alarms",
+     "mib_upload",
+     "download_section",
+     "end_download"
+    ],
+    "len": 2
+   },
+   {
+    "actions": [
+     "start_download"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "delete",
+     "test",
+     "set_table",
+     "mib_reset",
+     "synchronize_time",
+     "reboot",
+     "activate_image",
+     "commit_image"
+    ],
+    "len": 1
+   }
+  ],
+  "evidence": "model",
+  "src": "DATA: the model's own firmware"
+ }
+}

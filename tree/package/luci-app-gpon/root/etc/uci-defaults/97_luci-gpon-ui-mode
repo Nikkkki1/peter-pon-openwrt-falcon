@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+ROOT="${UI_MODE_ROOT:-}"
+TEMPLATE="$ROOT/usr/share/peterpon/menu.d/luci-app-gpon-expert.json"
+MENU="$ROOT/usr/share/luci/menu.d/luci-app-gpon-expert.json"
+
+if [ "$(uci -q get gpon.ui.expert)" = 1 ] && [ -f "$TEMPLATE" ]; then
+	cp "$TEMPLATE" "$MENU.tmp" && mv -f "$MENU.tmp" "$MENU"
+else
+	rm -f "$MENU"
+fi
+rm -f "$ROOT"/tmp/luci-indexcache* 2>/dev/null
+exit 0

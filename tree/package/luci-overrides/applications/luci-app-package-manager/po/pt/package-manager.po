@@ -1,0 +1,445 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2009-05-26 19:03+0200\n"
+"PO-Revision-Date: 2026-04-26 16:04+0000\n"
+"Last-Translator: Volenski <volenski@users.noreply.hosted.weblate.org>\n"
+"Language: pt\n"
+"Language-Team: Portuguese <https://hosted.weblate.org/projects/openwrt/luciapplicationspackage-manager/pt/>\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"X-Peterpon-Template: da1a31764556fcc5\n"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:943
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1008
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1022
+#, python-format
+msgid "%s Configuration"
+msgstr "Configuração de %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1205
+#, python-format
+msgid "%s used (%1024mB used of %1024mB, %1024mB free)"
+msgstr "%s usado (%1024mB usados de %1024mB, %1024mB livres)"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1245
+#, python-format
+msgid ""
+"<strong>Warning!</strong> Package operations can <a %s>break your system</a>."
+msgstr ""
+"<strong>Aviso!</strong> As operações com pacotes podem <a %s>danificar o "
+"sistema</a>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1273
+msgid "Actions"
+msgstr "Ações"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:877
+msgid "Allow overwriting conflicting package files"
+msgstr "Permitir substituir ficheiros de pacotes em conflito"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1057
+msgid "Automatically remove unused dependencies"
+msgstr "Remover automaticamente dependências não utilizadas"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1328
+msgid "Available"
+msgstr "Disponível"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:980
+msgid ""
+"Below is a listing of the various configuration files used by <em>apk</em>. "
+"The configuration in the other files may be changed but is usually not "
+"preserved by <em>sysupgrade</em>."
+msgstr ""
+"Segue-se uma lista dos vários ficheiros de configuração usados pelo <em>apk</"
+"em>. A configuração nos outros ficheiros pode ser alterada, mas normalmente "
+"não é preservada pelo <em>sysupgrade</em>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:979
+msgid ""
+"Below is a listing of the various configuration files used by <em>opkg</em>. "
+"Use <em>opkg.conf</em> for global settings and <em>customfeeds.conf</em> for "
+"custom repository entries. The configuration in the other files may be "
+"changed but is usually not preserved by <em>sysupgrade</em>."
+msgstr ""
+"Segue-se uma lista dos vários ficheiros de configuração usados pelo "
+"<em>opkg</em>. Utilize o <em>opkg.conf</em> para definições globais e o "
+"<em>customfeeds.conf</em> para entradas de repositórios personalizados. A "
+"configuração nos outros ficheiros pode ser alterada, mas normalmente não é "
+"preservada pelo <em>sysupgrade</em>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:885
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:932
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:997
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1063
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1166
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1260
+msgid "Clear"
+msgstr "Limpar"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1277
+#, python-format
+msgid "Configure %s"
+msgstr "Configurar %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:829
+msgid "Dependencies"
+msgstr "Dependências"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:835
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1042
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1347
+msgid "Description"
+msgstr "Descrição"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:840
+msgid "Details for package <em>%h</em>"
+msgstr "Detalhes do pacote <em>%h</em>"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1252
+msgid "Disk space"
+msgstr "Espaço em disco"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1140
+msgid "Dismiss"
+msgstr "Fechar"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1282
+msgid "Display LuCI translation packages"
+msgstr "Mostrar pacotes de tradução do LuCI"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1299
+msgid "Display all available translation packages"
+msgstr "Mostrar todos os pacotes de tradução disponíveis"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1285
+msgid ""
+"Display base translation packages and translation packages for already "
+"installed languages only"
+msgstr ""
+"Mostrar apenas os pacotes de tradução base e os pacotes de tradução dos "
+"idiomas já instalados"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:417
+#, python-format
+msgid "Displaying %d-%d of %d"
+msgstr "A mostrar %d-%d de %d"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1265
+msgid "Download and install package"
+msgstr "Transferir e instalar o pacote"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1118
+msgid "Errors"
+msgstr "Erros"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1086
+msgid "Executing package manager"
+msgstr "A executar o gestor de pacotes"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1257
+msgid "Filter"
+msgstr "Filtro"
+
+#: applications/luci-app-package-manager/root/usr/share/rpcd/acl.d/luci-app-package-manager.json:3
+msgid "Grant access to package management"
+msgstr "Conceder acesso à gestão de pacotes"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1312
+msgid "Hide all translation packages"
+msgstr "Ocultar todos os pacotes de tradução"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:893
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:909
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1176
+msgid "Install"
+msgstr "Instalar"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1243
+#, python-format
+msgid "Install additional software and upgrade existing packages with %s."
+msgstr "Instale software adicional e atualize os pacotes existentes com o %s."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:865
+msgid "Install suggested translation packages as well"
+msgstr "Instalar também os pacotes de tradução sugeridos"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:362
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:563
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1329
+msgid "Installed"
+msgstr "Instalado"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:916
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1153
+msgid ""
+"Installing packages from untrusted sources is a potential security risk! "
+"Really attempt to install <em>%h</em>?"
+msgstr ""
+"Instalar pacotes de fontes não fidedignas é um potencial risco de segurança! "
+"Pretende mesmo tentar instalar <em>%h</em>?"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:350
+msgid "Install…"
+msgstr "Instalar…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:944
+msgid "Loading configuration data…"
+msgstr "A carregar os dados de configuração…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1194
+msgid "Loading package information…"
+msgstr "A carregar as informações do pacote…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1156
+msgid "MD5"
+msgstr "MD5"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:926
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1152
+msgid "Manually install package"
+msgstr "Instalar pacote manualmente"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:551
+msgid "Needs upgrade"
+msgstr "Requer atualização"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1338
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1356
+msgid "Next page"
+msgstr "Página seguinte"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:431
+msgid "No information available"
+msgstr "Sem informação disponível"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:418
+msgid "No packages"
+msgstr "Sem pacotes"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:435
+msgid "No packages matching \"<strong>%h</strong>\"."
+msgstr "Nenhum pacote corresponde a \"<strong>%h</strong>\"."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:584
+msgid "Not available"
+msgstr "Não disponível"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:569
+msgid "Not installed"
+msgstr "Não instalado"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1268
+msgid "OK"
+msgstr "OK"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1344
+msgid "Package name"
+msgstr "Nome do pacote"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1267
+msgid "Package name or URL…"
+msgstr "Nome do pacote ou URL…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1336
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1354
+msgid "Previous page"
+msgstr "Página anterior"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:923
+msgid "Really attempt to install <em>%h</em>?"
+msgstr "Pretende mesmo tentar instalar <em>%h</em>?"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1071
+msgid "Remove"
+msgstr "Remover"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1047
+msgid "Remove package <em>%h</em>"
+msgstr "Remover o pacote <em>%h</em>"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:337
+msgid "Remove…"
+msgstr "Remover…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:822
+#, python-format
+msgid "Require approx. %1024mB size for %d package(s) to install."
+msgstr "São necessários cerca de %1024mB para instalar %d pacote(s)."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:558
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:577
+msgid "Require version %h %h, installed %h"
+msgstr "Requer a versão %h %h, instalada %h"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:582
+msgid ""
+"Required dependency package <em>%h</em> is not available in any repository."
+msgstr ""
+"O pacote de dependência obrigatório <em>%h</em> não está disponível em "
+"nenhum repositório."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:549
+msgid "Requires update to %h %h"
+msgstr "Requer atualização para %h %h"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:436
+msgid "Reset"
+msgstr "Repor"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1157
+msgid "SHA256"
+msgstr "SHA256"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1019
+msgid "Save"
+msgstr "Guardar"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1009
+msgid "Saving configuration data…"
+msgstr "A guardar os dados de configuração…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:843
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1050
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1155
+msgid "Size"
+msgstr "Tamanho"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1346
+#, python-format
+msgid "Size (%s)"
+msgstr "Tamanho (%s)"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1240
+#: applications/luci-app-package-manager/root/usr/share/luci/menu.d/luci-app-package-manager.json:3
+msgid "Software"
+msgstr "Software"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:846
+msgid "Suggested translations"
+msgstr "Traduções sugeridas"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:825
+msgid "Suggested translations require approx. %1024mB additional space."
+msgstr ""
+"As traduções sugeridas requerem aproximadamente %1024mB de espaço adicional."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1123
+#, python-format
+msgid "The <em>%s %h</em> command failed with code <code>%d</code>."
+msgstr "O comando <em>%s %h</em> falhou com o código <code>%d</code>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:554
+#, python-format
+msgid ""
+"The installed version of package <em>%h</em> is not compatible, require %s "
+"while %s is installed."
+msgstr ""
+"A versão instalada do pacote <em>%h</em> não é compatível: é necessária a "
+"%s, mas está instalada a %s."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:919
+msgid "The package <em>%h</em> is not available in any configured repository."
+msgstr ""
+"O pacote <em>%h</em> não está disponível em nenhum dos repositórios "
+"configurados."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:572
+#, python-format
+msgid ""
+"The repository version of package <em>%h</em> is not compatible, require %s "
+"but only %s is available."
+msgstr ""
+"A versão do pacote <em>%h</em> no repositório não é compatível: é necessária "
+"a %s, mas só está disponível a %s."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1259
+msgid "Type to filter…"
+msgstr "Escreva para filtrar…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1142
+#, python-format
+msgid "Unable to execute <em>%s %s</em> command: %s"
+msgstr "Não foi possível executar o comando <em>%s %s</em>: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:973
+#, python-format
+msgid "Unable to read %s: %s"
+msgstr "Não foi possível ler %s: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1014
+#, python-format
+msgid "Unable to save %s: %s"
+msgstr "Não foi possível guardar %s: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1275
+msgid "Update lists…"
+msgstr "Atualizar listas…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1330
+msgid "Updates"
+msgstr "Atualizações"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:326
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:357
+msgid "Upgrade…"
+msgstr "Atualizar…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1276
+msgid "Upload Package…"
+msgstr "Carregar pacote…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:842
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1049
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1345
+msgid "Version"
+msgstr "Versão"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:560
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:579
+msgid "Version incompatible"
+msgstr "Versão incompatível"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1088
+#, python-format
+msgid "Waiting for the <em>%s %h</em> command to complete…"
+msgstr "A aguardar a conclusão do comando <em>%s %h</em>…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1308
+msgctxt "Display translation packages"
+msgid "all"
+msgstr "todos"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1295
+msgctxt "Display translation packages"
+msgid "filtered"
+msgstr "filtrados"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1321
+msgctxt "Display translation packages"
+msgid "none"
+msgstr "nenhum"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:758
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1038
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1253
+msgid "unknown"
+msgstr "desconhecido"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:756
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1036
+msgid "~%1024mB compressed"
+msgstr "~%1024mB comprimidos"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:754
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1034
+msgid "~%1024mB installed"
+msgstr "~%1024mB instalados"

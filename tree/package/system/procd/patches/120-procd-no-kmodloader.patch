@@ -1,0 +1,52 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: no kmodloader at init (the kernel has no module support)
+
+The falcon kernel is built without loadable-module support (CONFIG_MODULES
+off): every driver it runs is linked in, /proc/modules does not
+exist, and kmodloader can only fail ("failed to open /proc/modules").  init
+no longer forks it for /etc/modules-boot.d/ before preinit, and no longer
+waits up to 12 s for it; ubox does not install it (its Makefile).
+
+
+--- a/initd/init.c
++++ b/initd/init.c
+@@ -120,8 +120,6 @@
+ int
+ main(int argc, char **argv)
+ {
+-	pid_t pid;
+-
+ 	ulog_open(ULOG_KMSG, LOG_DAEMON, "init");
+ 
+ 	sigaction(SIGTERM, &sa_shutdown, NULL);
+@@ -135,30 +133,6 @@
+ 	cmdline();
+ 	watchdog_init(1);
+ 
+-	pid = fork();
+-	if (!pid) {
+-		char *kmod[] = { "/sbin/kmodloader", "/etc/modules-boot.d/", NULL };
+-
+-		if (debug < 3)
+-			patch_stdio("/dev/null");
+-
+-		execvp(kmod[0], kmod);
+-		ERROR("Failed to start kmodloader: %m\n");
+-		exit(EXIT_FAILURE);
+-	}
+-	if (pid <= 0) {
+-		ERROR("Failed to start kmodloader instance: %m\n");
+-	} else {
+-		const struct timespec req = {0, 10 * 1000 * 1000};
+-		int i;
+-
+-		for (i = 0; i < 1200; i++) {
+-			if (waitpid(pid, NULL, WNOHANG) > 0)
+-				break;
+-			nanosleep(&req, NULL);
+-			watchdog_ping();
+-		}
+-	}
+ 	uloop_init();
+ 	preinit();
+ 	uloop_run();

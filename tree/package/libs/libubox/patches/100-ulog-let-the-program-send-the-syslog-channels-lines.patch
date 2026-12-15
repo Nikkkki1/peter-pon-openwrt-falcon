@@ -1,0 +1,94 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] ulog: let the program send the syslog channel's lines itself
+
+ulog's syslog channel calls vsyslog(3).  The C library's syslog() sends on a
+blocking socket: while the log daemon's socket queue is full -- a log daemon
+that is alive but does not read -- every ulog() call on that channel waits.
+For PID 1 (procd, which feeds the hardware watchdog) waiting is not an option.
+
+Add ulog_syslog_writer(): the program supplies the function that sends the
+lines of the ULOG_SYSLOG channel (priority as given to ulog(), facility and
+ident as given to ulog_open()); syslog(3) is then neither opened nor used.
+NULL restores syslog(3).  Nothing changes for a program that does not call it.
+
+--- a/ulog.h
++++ b/ulog.h
+@@ -19,6 +19,7 @@
+ #ifndef __LIBUBOX_ULOG_H
+ #define __LIBUBOX_ULOG_H
+ 
++#include <stdarg.h>
+ #include <syslog.h>
+ 
+ #include "udebug.h"
+@@ -35,6 +36,17 @@
+ 
+ void ulog_threshold(int threshold);
+ 
++/*
++ * Send the lines of the ULOG_SYSLOG channel through the program's own writer
++ * instead of syslog(3): priority as given to ulog(), facility and ident as given
++ * to ulog_open().  For a program that must never wait for the log daemon (the
++ * C library's syslog() blocks while the log socket's queue is full).  NULL
++ * restores syslog(3).
++ */
++typedef void (*ulog_syslog_writer_t)(int priority, int facility, const char *ident,
++				     const char *fmt, va_list ap);
++void ulog_syslog_writer(ulog_syslog_writer_t writer);
++
+ void ulog(int priority, const char *fmt, ...)
+ 	__attribute__ ((format (printf, 2, 3)));
+ 
+--- a/ulog.c
++++ b/ulog.c
+@@ -30,6 +30,7 @@
+ static int _ulog_initialized = 0;
+ static const char *_ulog_ident = NULL;
+ static struct udebug_buf *udb = NULL;
++static ulog_syslog_writer_t syslog_writer = NULL;
+ 
+ static const char *ulog_default_ident(void)
+ {
+@@ -82,7 +83,7 @@
+ 	if (_ulog_ident == NULL && _ulog_channels != ULOG_STDIO)
+ 		_ulog_ident = ulog_default_ident();
+ 
+-	if (_ulog_channels & ULOG_SYSLOG)
++	if ((_ulog_channels & ULOG_SYSLOG) && !syslog_writer)
+ 		openlog(_ulog_ident, 0, _ulog_facility);
+ 
+ 	_ulog_initialized = 1;
+@@ -118,7 +119,10 @@
+ __attribute__((format(printf, 2, 0)))
+ static void ulog_syslog(int priority, const char *fmt, va_list ap)
+ {
+-	vsyslog(priority, fmt, ap);
++	if (syslog_writer)
++		syslog_writer(priority, _ulog_facility, _ulog_ident, fmt, ap);
++	else
++		vsyslog(priority, fmt, ap);
+ }
+ 
+ void ulog_udebug(struct udebug_buf *_udb)
+@@ -126,6 +130,12 @@
+ 	udb = _udb;
+ }
+ 
++void ulog_syslog_writer(ulog_syslog_writer_t writer)
++{
++	ulog_close();
++	syslog_writer = writer;
++}
++
+ void ulog_open(int channels, int facility, const char *ident)
+ {
+ 	ulog_close();
+@@ -140,7 +150,7 @@
+ 	if (!_ulog_initialized)
+ 		return;
+ 
+-	if (_ulog_channels & ULOG_SYSLOG)
++	if ((_ulog_channels & ULOG_SYSLOG) && !syslog_writer)
+ 		closelog();
+ 
+ 	_ulog_initialized = 0;

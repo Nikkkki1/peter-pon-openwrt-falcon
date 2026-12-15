@@ -1,0 +1,171 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: mtd: spi-nor: macronix: c22018 takes its read modes and quad enable from its own SFDP
+
+JEDEC ID c22018 is shared by the MX25L12805D (no SFDP, no
+multi-line read) and the E, F and G parts that replaced it, which carry
+SFDP. spi-nor 6.18 gives the entry static parameters only (backport 439:
+.size SZ_16M, .no_sfdp_flags SECT_4K), and the core parses SFDP for an
+entry with a size only when its no-SFDP flags name a dual/quad/octal read
+- and then those reads become the fallback, which the 05D cannot do. So
+no c22018 part got more than a single-line read, and spi-falcon's window
+served it with 3Bh 1-1-2 (units in service report
+SFCON 0x2358813B), never with 6Bh 1-1-4.
+
+Add a default_init fixup to the entry. It runs where the core's own
+deprecated path would parse SFDP (spi_nor_init_params_deprecated(), after
+spi_nor_no_sfdp_init_params() and macronix_nor_default_init()), saves the
+parameters, the flags and the command extension, calls
+spi_nor_parse_sfdp(), keeps the read commands and their hwcaps from it,
+and restores everything else. The reads are kept only when the parse
+succeeded, the quad enable it leaves is spi_nor_sr1_bit6_quad_enable()
+(the Macronix method, BFPT QER 010b; a JESD216 rev 0 BFPT has no QER and
+leaves the Macronix default), and it kept 3-byte addressing (a 4BAIT
+that converts the opcodes to their 4-byte forms also sets addr_nbytes to
+4). Otherwise nothing is kept.
+
+What changes, for a c22018 part whose SFDP passes those tests (a part in
+service, SFDP published_match MX25L12845G, BFPT rev 1.6: 1-1-2 3Bh / 8,
+1-2-2 BBh / 4, 1-1-4 6Bh / 8, 1-4-4 EBh / 2+4, 4-4-4 EBh, QER 010b; its
+4BAIT grants no 4-byte opcode): spi-nor may select a multi-line read.
+spi-falcon admits only 3Bh 1-1-2 and 6Bh 1-1-4 among multi-line ops
+(the 914 patch), so with the board DT's spi-rx-bus-width <4> spi-nor selects
+6Bh 1-1-4 with 8 dummy clocks, and spi_nor_init() runs
+spi_nor_quad_enable() before the dirmap is created:
+spi_nor_sr1_bit6_quad_enable() reads SR1 (05h) and, when bit 6 is clear,
+issues WREN + Write Status 01h with ONE byte (SR1 | 0x40) and reads it
+back - never 35h, never a second byte (the 921 patch keeps every other status
+write one byte too). The QE bit is non-volatile, so a later boot reads it
+set and writes nothing. spi-falcon then serves 6Bh from the window only
+if the first 256 bytes read the same with 3Bh and 6Bh, else it warns once
+and stays on 3Bh (the 914 patch) - a board whose IO2/IO3 are not wired; 3Bh
+does not depend on QE. The entry's quad enable is
+mx25l12805d_quad_enable(), that write wrapped: a part whose SR1.SRWD is
+set while WP# is low refuses it (spi_nor_sr1_bit6_quad_enable() reads
+SR1 back without bit 6: -EIO), and spi_nor_init() would then fail the
+probe - no root file system, and on this board no recovery but serial.
+The wrapper warns once and returns 0 instead: spi-nor keeps 6Bh as its
+template, the window's 256-byte compare fails on a part without QE, and
+every read goes out as 3Bh 1-1-2. The part in
+service reads SR1 0x00.
+
+What does not change, for every c22018 part: size (16 MiB), page size
+(256), the erase map and so the erase (64 KiB D8h, the 4 KiB 20h type
+declared beside it; the BFPT's 32 KiB 52h type is never added), the
+address width (3 bytes), page program (02h 1-1-1), the flags (the 921
+patch's one-byte Write Status, no SNOR_F_SOFT_RESET although the BFPT declares a
+soft reset, the locking flags from .flags), set_4byte_addr_mode, and so
+the lock / unlock paths, which keep QE (they rewrite the BP bits only).
+For the MX25L12805D the only difference is one RDSFDP (5Ah) at probe,
+whose signature check fails on its idle bus; its parameters are the ones
+it has always had. (Upstream sends RDSFDP to every part since
+90a8ed3c63b9, "mtd: spi-nor: rework flash parameter initialization".)
+
+Upstream handled the same ID re-use in 7.4: 1dde2faa82fd ("mtd: spi-nor:
+Add support for MX25L12833F and MX25L12845G") and 01739ccea21b (backport
+439) over the core rework 90a8ed3c63b9, which parses SFDP for every part
+on top of the static parameters and lets it override them. This patch
+is that behaviour for this one entry and for the reads and the quad
+enable only; the rest stays this tree's static set (6.18 has no core
+path that tries SFDP with a single-line fallback).
+
+
+--- a/drivers/mtd/spi-nor/macronix.c
++++ b/drivers/mtd/spi-nor/macronix.c
+@@ -97,16 +97,94 @@
+ 	 * The core's default 16-bit Write Status reads "SR2" with 35h and
+ 	 * writes it back as the second byte, which on the F and G parts is
+ 	 * the configuration register with its one-time programmable TB bit.
+-	 * Only the lock/unlock paths write the status register here (this
+-	 * entry has no quad read, so no quad enable), but those must not do
+-	 * either: one byte, no 35h.
++	 * The lock/unlock paths write the status register here, and so does
++	 * the quad enable on a part whose SFDP grants quad reads
++	 * (mx25l12805d_quad_enable(): spi_nor_sr1_bit6_quad_enable(), which
++	 * always writes one byte); none of them may do either: one byte, no
++	 * 35h.
+ 	 */
+ 	nor->flags &= ~SNOR_F_HAS_16BIT_SR;
+ 
+ 	return 0;
+ }
+ 
++/*
++ * The quad enable of a c22018 part whose SFDP reads were taken: SR1 bit 6,
++ * the Macronix method. A part that refuses the write - SR1.SRWD set while
++ * WP# is held low: Write Status is ignored and the read-back fails with
++ * -EIO - must not fail the probe: the root file system is on this part and
++ * a probe failure leaves the unit without root, recoverable only over
++ * serial. Warn once and go on: spi-nor keeps the quad read it selected, and
++ * spi-falcon issues it only if the first 256 bytes read the same with 3Bh
++ * and 6Bh (the 914 patch); without QE they do not, and the window stays on 3Bh
++ * 1-1-2, which does not use QE.
++ */
++static int
++mx25l12805d_quad_enable(struct spi_nor *nor)
++{
++	int ret = spi_nor_sr1_bit6_quad_enable(nor);
++
++	if (ret)
++		dev_warn_once(nor->dev,
++			      "quad enable bit not set (%d): quad reads only if they match dual reads\n",
++			      ret);
++	return 0;
++}
++
++static void
++mx25l12805d_default_init(struct spi_nor *nor)
++{
++	struct spi_nor_flash_parameter *params = nor->params, *base;
++	struct spi_nor_read_command reads[SNOR_CMD_READ_MAX];
++	enum spi_nor_cmd_ext cmd_ext_type = nor->cmd_ext_type;
++	u32 flags = nor->flags, read_caps;
++	bool take;
++
++	/*
++	 * The MX25L12805D has no SFDP and no multi-line read; the E, F and G
++	 * parts sharing its ID have SFDP, and their BFPT states their reads
++	 * (MX25L12845G: 1-1-2 3Bh, 1-1-4 6Bh with 8 dummy clocks, ...) and,
++	 * from JESD216 rev A on, the quad enable method (QER 010b: SR1 bit 6,
++	 * Write Status with one byte). This entry's no-SFDP flags give a
++	 * single-line read only, so the core never parses SFDP for it.
++	 * Parse it here and take from it ONLY the read commands and their
++	 * hwcaps, and only when the part's quad enable is the Macronix one,
++	 * SR1 bit 6 (already set by macronix_nor_default_init()), and the
++	 * parse kept 3-byte addressing (a 4BAIT that converts the opcodes to
++	 * their 4-byte forms sets addr_nbytes to 4 too); the quad enable is
++	 * then mx25l12805d_quad_enable(), which never fails the probe.
++	 * Everything else -
++	 * size, page size, the erase map and so the 64 KiB D8h erase, the
++	 * address width, the flags (one-byte Write Status, no soft reset,
++	 * locking) - stays the no-SFDP set this entry has always had, which
++	 * is also all the MX25L12805D gets: its idle bus fails the signature
++	 * and nothing is taken.
++	 */
++	base = kmemdup(params, sizeof(*params), GFP_KERNEL);
++	if (!base)
++		return;
++
++	take = !spi_nor_parse_sfdp(nor) &&
++	       params->quad_enable == spi_nor_sr1_bit6_quad_enable &&
++	       params->addr_nbytes == 3;
++	read_caps = params->hwcaps.mask & SNOR_HWCAPS_READ_MASK;
++	memcpy(reads, params->reads, sizeof(reads));
++
++	memcpy(params, base, sizeof(*params));
++	kfree(base);
++	nor->flags = flags;
++	nor->cmd_ext_type = cmd_ext_type;
++	if (!take)
++		return;
++
++	params->hwcaps.mask &= ~SNOR_HWCAPS_READ_MASK;
++	params->hwcaps.mask |= read_caps;
++	memcpy(params->reads, reads, sizeof(reads));
++	params->quad_enable = mx25l12805d_quad_enable;
++}
++
+ static const struct spi_nor_fixups mx25l12805d_fixups = {
++	.default_init = mx25l12805d_default_init,
+ 	.late_init = mx25l12805d_late_init_fixups,
+ };
+ 

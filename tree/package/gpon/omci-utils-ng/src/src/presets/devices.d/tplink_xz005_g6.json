@@ -1,0 +1,14 @@
+{
+ "name": "tplink_xz005_g6",
+ "label": "TP-Link XZ005-G6",
+ "oem": "TP-Link XZ005-G6 GPON ONT: Realtek RTL9602C, luna SDK V1.9.0 (MIPS), Linux 2.6.30.9, TP-Link's build of the Realtek omci_app, firmware V1.9.0-251121 (2025-11-21, an operator build)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "tplink_XZ005_G6_V1_9_0_251121",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

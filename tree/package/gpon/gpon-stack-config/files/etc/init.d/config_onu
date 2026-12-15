@@ -1,0 +1,33 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=23
+STOP=15
+USE_PROCD=1
+
+
+start_service() {
+	return 0
+}
+
+stop_service() {
+	config_onu init
+	local update_goi=`uci -q get gpon.goi.overwrite`
+	if [ "$update_goi" == "1" ]; then
+		config_onu update
+	fi
+}
+
+reload_service() {
+	config_onu reload
+}
+
+restart() {
+	reload_service
+}
+
+service_triggers() {
+	procd_add_config_trigger "config.change" "gpon" /etc/init.d/config_onu reload
+	procd_add_config_trigger "config.change" "network" /etc/init.d/config_onu reload
+	procd_add_config_trigger "config.change" "sfp_pins" /etc/init.d/config_onu reload
+}

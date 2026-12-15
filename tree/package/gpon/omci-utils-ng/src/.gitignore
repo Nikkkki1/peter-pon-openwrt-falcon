@@ -1,0 +1,11 @@
+# build output, incl. the test scratch dirs
+build/
+# a crashed qemu-user guest leaves its core in the working directory: never tracked
+qemu_*.core
+core*
+# the three test templates: made from the vendor's templates by tools/vendor_mibs.py --fixtures (the vendor's text is not kept here)
+src/omcid/test/fixtures/mibs/
+# the MIB texts, written at build time from their documents (src/presets/mib_text.py: persona/<name>.json -> persona/<name>.ini)
+src/presets/persona/*.ini
+# the EEPROM default images' header, written at build time (src/sfp_i2c/sfp_defaults.py)
+src/sfp_i2c/sfp_defaults.h

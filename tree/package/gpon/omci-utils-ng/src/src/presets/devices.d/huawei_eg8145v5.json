@@ -1,0 +1,14 @@
+{
+ "name": "huawei_eg8145v5",
+ "label": "Huawei EG8145V5 (V500R020C10SPC195B235)",
+ "oem": "Huawei EG8145V5 GPON HGU, Huawei OMCI core, build V500R020C10SPC195B235",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "huawei_V500R020C10SPC195B235",
+ "lines": [],
+ "lines_src": "no match: the device is in force only by name (the landing's step 1 lists the HWTC sessions it does not resolve)"
+}

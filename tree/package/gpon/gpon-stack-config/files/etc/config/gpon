@@ -1,0 +1,81 @@
+
+config gpon 'ploam'
+	# The ploam, gtc, ethernet and gpe options are read by the bring-up only (config_onu boot), each handed to one driver
+	# verb — and named after the parameter it becomes there (the driver's own CLI help: gtc_cfg_set, gtc_init, psm_cfg_set's
+	# mode, gpe_init). The original firmware named them nT01, nRogue…, bDlosEnable, ePower, bUNI_PortEnable0..3, nPeNumber;
+	# the migration table /usr/libexec/omci-ng/gpon_config_migrate renames them in a kept configuration that still uses
+	# those names, at the upgrade and after a restored backup.
+	option ploam_timeout_1 '11000'
+	option ploam_timeout_2 '100'
+	option rogue_msg_id_upstream_reset '255'
+	option rogue_msg_repeat_upstream_reset '3'
+	option rogue_msg_id_device_reset '255'
+	option rogue_msg_repeat_device_reset '3'
+	option rogue_msg_enable '0'
+
+config gpon 'gtc'
+	option dlos_enable '0'
+	option dlos_inversion '0'
+	option dlos_window_size '0'
+	option dlos_trigger_threshold '0'
+	option psm_mode '0'
+	option laser_gap '0'
+	option laser_offset '0'
+	option laser_en_end_ext '0'
+	option laser_en_start_ext '0'
+	# The original firmware's nDyingGaspHyst / nDyingGaspMsg / nDyingGaspEnable are not shipped — nothing consumes them (its
+	# onu.sh read two into locals no verb receives, and wrote the U-Boot nDyingGaspEnable 0 itself, unconditionally). The
+	# migration table gpon_config_migrate removes them from a kept config.
+
+config gpon 'ethernet'
+	# one per LAN port: gpe_init's ictrll[i] and octrll[i] both take it (originally: bUNI_PortEnable0..3)
+	option uni_port_enable0 '1'
+	option uni_port_enable1 '1'
+	option uni_port_enable2 '1'
+	option uni_port_enable3 '1'
+
+config gpon 'gpe'
+	# All six packet engines of the FALC ON GPE run (the original firmware: '4'). The Nokia/Alcatel G-010S-P/G-010S-A
+	# official firmwares and the Zyxel PMG3000 run '6' on the same SoC; gpe_init accepts 1..6. The migration table
+	# gpon_config_migrate moves an untouched '4' to '6' in a kept config.
+	option num_pe '6'
+
+config gpon 'onu'
+	# vendor_id / equipment_id ARE what the OLT receives: config_onu writes them into the emulated EEPROM; omcid presents
+	# them, and ont_version and omcid_version (ME 7), from these options (a typed software version always applies);
+	# "\0" = a zero byte, "\xHH" = any byte. What the owner sets is what is sent.
+	# The config ships with NO identity at all — like the GPON serial: a built-in default identity sent to every OLT can get
+	# the ONU deactivated. The anchor is the U-Boot env / stored EEPROM, synced both ways by config_onu (at boot the env is
+	# copied into this config, so a fresh flash is never blank; a LuCI change writes the env back: vendor / equipment via the
+	# EEPROM, ont / omcid via nOntVersion / nOmcidVersion). With these unset and the env empty, omcid presents the ONT
+	# model's own values (the device gpon.onu.persona names or matches), else its own built-in identity.
+	# Do NOT add an identity default here.
+	# disable_rx_los_status: 1 = do not report RX_LOS toward the SFP host = the LAN link stays up whatever the fibre does
+	# (the vendor's own key and polarity; the original firmware ships it absent). Applied through mod_optic's
+	# rx_los_host_disable parameter and the LOS pin, by config_onu at boot and on every Save & Apply.
+	# To restore the original behaviour, uncheck "LAN always enabled" in LuCI (the key is DELETED — never write '0': the
+	# LOS half tests for an empty value, as the original did).
+	option disable_rx_los_status '1'
+	# 1 = reboot cleanly when light is present but the ONU stays in O1 ~2 min (config_onu's knob phase); default 0.
+	option o1_watchdog '0'
+	# 1 = reboot cleanly when the driver's LAN traffic watchdog finds the LAN upstream path stuck (config_onu's knob phase); 0 = only log it; default 0.
+	option lan_watchdog '0'
+	# 1 = police the LAN port's path to the CPU at lan_policer_cir / lan_policer_cbs (absent: omcid's 8000000 / 240000; config_onu's knob phase); default 0 = not policed.
+	option lan_policer '0'
+	# veip_layout: with uni_type 'veip', no mib_file and an ONT model without a MIB template of its own (the model's template
+	# decides the shape), omcid builds data_1v_8q.ini as shipped (VEIP 0x0101) unless `option veip_layout 'prx126'`: the 8311 / PRX126 shape
+	# (VEIP + its hidden PPTP 0x0e01, VEIP cardholder / circuit pack 0x010e, queues related to 0x0e01, TCP/UDP pointer
+	# 0xffff; pon_slot, when set, gives the slot instead of 14). Absent = 'stock'.
+	# LuCI: ONU Configuration → What the OLT sees → Changes to the profile → VEIP Layout (Expert).
+	# olt_fw_download: what omcid does with a software
+	# image the OLT pushes (ME 7). 'pretend' (absent = the same): the download runs, the image is kept in RAM for you
+	# (/tmp/olt_fw/olt_image.bin while memory allows) and NEVER installed; after the OLT's Activate, ME 7 reports that image
+	# as running (a pretence, kept in /etc/omci-ng/olt_fw.state) and the ONU re-registers in place of the vendor's reboot.
+	# 'refuse': the answers of the original omcid on this kernel (the store fails, Activate / Commit refused), nothing kept.
+	# Either way no flash slot and no U-Boot variable is ever written. omcid reads it at its start and at every Save & Apply (a
+	# change is applied by an in-process re-registration). LuCI: ONU Configuration (Expert).
+	# (An OLT's ME 158 remote-debug command is answered, never run, always logged.)
+	option olt_fw_download 'pretend'
+
+config gpon 'goi'
+

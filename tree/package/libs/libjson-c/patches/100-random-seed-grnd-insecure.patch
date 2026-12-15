@@ -1,0 +1,31 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] random_seed: take the hash seed with GRND_INSECURE
+
+A hash-table seed needs no CRNG-grade bytes. With GRND_NONBLOCK the call fails until the CRNG is ready and the
+/dev/urandom fallback makes Linux >= 5.18 run its jitter-entropy generator synchronously (~0.9 s on a 400 MHz MIPS
+at boot). GRND_INSECURE never blocks and never triggers it; kernels without it (EINVAL) keep the old path.
+
+
+--- a/random_seed.c
++++ b/random_seed.c
+@@ -182,6 +182,20 @@
+ 
+ 	ssize_t ret;
+ 
++	/*
++	 * OpenWrt MA5671A: a hash seed needs no CRNG-grade bytes. GRND_INSECURE (Linux >= 5.6) never blocks and
++	 * never makes the kernel run its jitter-entropy generator; GRND_NONBLOCK fails with EAGAIN until the CRNG is
++	 * ready, and the /dev/urandom fallback below then runs try_to_generate_entropy() synchronously (6.12
++	 * urandom_read_iter): ~0.9 s of CPU on a 400 MHz MIPS, in whichever process first builds a json-c hash table
++	 * at boot. Older kernels reject the flag with EINVAL: fall back to GRND_NONBLOCK as before.
++	 */
++#ifdef GRND_INSECURE
++	do
++	{
++		ret = getrandom(seed, sizeof(*seed), GRND_INSECURE);
++	} while ((ret == -1) && (errno == EINTR));
++	if (ret == -1 && errno == EINVAL)
++#endif
+ 	do
+ 	{
+ 		ret = getrandom(seed, sizeof(*seed), GRND_NONBLOCK);

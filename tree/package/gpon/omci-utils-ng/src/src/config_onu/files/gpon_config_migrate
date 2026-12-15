@@ -1,0 +1,308 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+CHANGED=" "
+. /lib/functions/omng_say.sh
+changed() {
+	case "$CHANGED" in *" $1 "*) ;; *) CHANGED="$CHANGED$1 " ;; esac
+}
+# a step that could not be made: one line naming it, counted for the last line
+FAILED=0
+failed() {
+	FAILED=$((FAILED + 1))
+	omng_say config_onu "The settings migration could not $1."
+}
+has() {
+	uci -q get "$1" >/dev/null
+}
+
+RETIRED='
+gpon gtc nDyingGaspEnable a dying-gasp setting of the original firmware that no program used
+gpon gtc nDyingGaspHyst a dying-gasp setting of the original firmware that no program used
+gpon gtc nDyingGaspMsg a dying-gasp setting of the original firmware that no program used
+gpon onu omci_status the status file of the original firmware, which nothing read
+gpon onu mib_customized the identity switch of the original firmware; the identity settings apply without it
+gpon onu omci_iop_mask the interoperability switches of the original firmware; the Compatibility switches of a custom profile on the ONT Profile page set them
+gpon onu cp_hw_ver_sync the card identity switch of the original firmware; the Card identity of a custom profile on the ONT Profile page sets it
+gpon onu mod_omcc the switch of the OMCC version field; gpon.onu.omcc_version applies without it
+gpon onu iopmask a VLAN rule switch of the community firmware, which this firmware does not have
+gpon onu igmp_version the IGMP version of the VLAN rules of the community firmware, which this firmware does not have
+gpon onu mod_omcid the switch of the software version fields; gpon.onu.omcid_version applies without it
+sfp_eeprom default vendor_name an EEPROM field no program used; sfp_eeprom.default.a0_vendor_name sets the vendor name
+sfp_eeprom default vendor_partno an EEPROM field no program used; sfp_eeprom.default.a0_vendor_pn sets the part number
+sfp_eeprom default vendor_rev an EEPROM field no program used; sfp_eeprom.default.a0_vendor_rev sets the revision
+sfp_eeprom default vendor_oui an EEPROM field no program used; sfp_eeprom.default.a0_vendor_oui sets the vendor OUI
+sfp_eeprom default serial_no an EEPROM field no program used; sfp_eeprom.default.a0_vendor_sn sets the serial number
+sfp_eeprom default datecode an EEPROM field no program used; sfp_eeprom.default.a0_date_code sets the date code
+sfp_eeprom default addr_eeprom_0 an EEPROM address no program used
+sfp_eeprom default addr_eeprom_1 an EEPROM address no program used
+'
+retired() {
+	[ "$CLEAN" = 1 ] && return 0
+	sw=$(uci -q get gpon.onu.mod_omcid)
+	if has gpon.onu.mod_omcid && [ "$sw" != "1" ]; then
+		for o in omcid_version omcid_version2; do
+			has "gpon.onu.$o" || continue
+			uci -q delete "gpon.onu.$o" || { failed "remove the setting gpon.onu.$o"; continue; }
+			changed gpon
+			omng_say config_onu "Removed the setting gpon.onu.$o: it was stored while its switch was off, so the OLT never received it; enter it again to send it."
+		done
+	fi
+	while read -r cfg sec opt why; do
+		[ -n "$why" ] || continue
+		has "$cfg.$sec.$opt" || continue
+		uci -q delete "$cfg.$sec.$opt" || { failed "remove the setting $cfg.$sec.$opt"; continue; }
+		changed "$cfg"
+		omng_say config_onu "Removed the setting $cfg.$sec.$opt, which this firmware does not read: $why."
+	done <<EOF
+$RETIRED
+EOF
+	return 0
+}
+
+
+npassword() {
+	[ "$CLEAN" = 1 ] && return 0
+	v=$(uci -q get gpon.ploam.nPassword) || return 0     # absent: nothing to do (nothing committed)
+	set -f                                   # the value is split into words, never globbed (a '*' in it is a character)
+	hex=""
+	n=0
+	form=1
+	for w in $v; do
+		n=$((n + 1))
+		case "$w" in
+			0[xX][0-9a-fA-F]) hex="${hex}0${w#??}" ;;
+			0[xX][0-9a-fA-F][0-9a-fA-F]) hex="${hex}${w#??}" ;;
+			*) form=0 ;;
+		esac
+	done
+	set +f
+	[ "$n" -eq 10 ] || form=0
+	hex=$(echo "$hex" | tr 'A-F' 'a-f')
+	v=""
+	keep=0
+	if [ "$form" = 1 ] && [ "$hex" != "30303030303030303030" ]; then
+		cur=$(uci -q get gpon.onu.ploam_password)
+		env=$(/usr/sbin/fw_printenv -n nPassword 2>/dev/null)
+		if [ -z "$cur" ] && [ -z "$env" ]; then
+			moved=1
+			made=0
+			uci -q get gpon.onu >/dev/null || { made=1; uci -q set gpon.onu=gpon; } || moved=0
+			uci -q set gpon.onu.ploam_password="$hex" || moved=0
+			uci -q set gpon.onu.ploam_password_fmt=hex || moved=0
+			if [ "$moved" = 1 ]; then
+				omng_say config_onu "The PLOAM password moved from the old option gpon.ploam.nPassword to gpon.onu.ploam_password."
+			else
+				# a password is never removed by a step that did not complete: the old option stays, and what the move
+				# staged is taken back (the section too when the move made it), so no half-written password is saved
+				if [ "$made" = 1 ]; then
+					uci -q revert gpon.onu
+				else
+					uci -q revert gpon.onu.ploam_password
+					uci -q revert gpon.onu.ploam_password_fmt
+				fi
+				keep=1
+				failed "move the PLOAM password from the old option gpon.ploam.nPassword to gpon.onu.ploam_password"
+			fi
+		fi
+		cur=""
+		env=""
+	fi
+	hex=""
+	[ "$keep" = 1 ] && return 0
+	if uci -q delete gpon.ploam.nPassword; then
+		[ "$form" = 1 ] || omng_say config_onu "The old option gpon.ploam.nPassword held no PLOAM password the module could use: removed."
+	else
+		failed "remove the old option gpon.ploam.nPassword"
+	fi
+	changed gpon
+}
+
+RENAMES='
+gpon ploam nT01 ploam_timeout_1
+gpon ploam nT02 ploam_timeout_2
+gpon ploam nRogueMsgIdUpstreamReset rogue_msg_id_upstream_reset
+gpon ploam nRogueMsgRepeatUpstreamReset rogue_msg_repeat_upstream_reset
+gpon ploam nRogueMsgIdDeviceReset rogue_msg_id_device_reset
+gpon ploam nRogueMsgRepeatDeviceReset rogue_msg_repeat_device_reset
+gpon ploam nRogueEnable rogue_msg_enable
+gpon gtc bDlosEnable dlos_enable
+gpon gtc bDlosInversion dlos_inversion
+gpon gtc nDlosWindowSize dlos_window_size
+gpon gtc nDlosTriggerThreshold dlos_trigger_threshold
+gpon gtc nLaserGap laser_gap
+gpon gtc nLaserOffset laser_offset
+gpon gtc nLaserEnEndExt laser_en_end_ext
+gpon gtc nLaserEnStartExt laser_en_start_ext
+gpon gtc ePower psm_mode
+gpon ethernet bUNI_PortEnable0 uni_port_enable0
+gpon ethernet bUNI_PortEnable1 uni_port_enable1
+gpon ethernet bUNI_PortEnable2 uni_port_enable2
+gpon ethernet bUNI_PortEnable3 uni_port_enable3
+gpon gpe nPeNumber num_pe
+nmea message nmea_format format
+synce ethernet nSyncE_Mode synce_mode
+synce ethernet bSyncE_SGMII_Squelch sgmii_squelch_enable
+'
+renames() {
+	[ "$CLEAN" = 1 ] && return 0
+	done_list=""
+	while read -r cfg sec old new; do
+		[ -n "$new" ] || continue
+		has "$cfg.$sec.$old" || continue
+		if has "$cfg.$sec.$new"; then
+			uci -q delete "$cfg.$sec.$old"
+		else
+			uci -q rename "$cfg.$sec.$old=$new"
+		fi || { failed "rename the setting $cfg.$sec.$old to $new"; continue; }
+		changed "$cfg"
+		done_list="$done_list $cfg.$sec.$old"
+	done <<EOF
+$RENAMES
+EOF
+	[ -n "$done_list" ] && omng_say config_onu "Settings renamed to the names the GPON driver uses:$done_list."
+	done_list=""
+	return 0
+}
+
+six_pe() {
+	[ "$CLEAN" = 1 ] && return 0
+	[ "$(uci -q get gpon.gpe.num_pe)" = "4" ] || return 0
+	uci -q set gpon.gpe.num_pe='6' || { failed "set gpon.gpe.num_pe from the vendor's 4 to 6"; return 0; }
+	changed gpon
+}
+
+private_mode() {
+	[ -f /etc/config/gpon ] && chmod 600 /etc/config/gpon
+	return 0
+}
+
+RETIRED_FILES='
+/etc/config/omci the paths of the original OMCI daemon, which nothing read
+'
+leftovers() {
+	while read -r f why; do
+		[ -n "$why" ] || continue
+		[ -f "$f" ] || continue
+		rm -f "$f" && omng_say config_onu "Removed the file $f, which this firmware does not read: $why."
+		[ -f "$f" ] && failed "remove the file $f"
+	done <<EOF
+$RETIRED_FILES
+EOF
+	[ "$CLEAN" = 1 ] && return 0
+	i=0
+	while [ "$i" -lt 64 ] && has "sfp_pins.@pin[$i]"; do
+		n=$(uci -q get "sfp_pins.@pin[$i].name")
+		case "$n" in
+			tx_fault|mod_def)
+				uci -q delete "sfp_pins.@pin[$i]" || { failed "remove the sfp_pins entry $n"; return 0; }
+				changed sfp_pins
+				omng_say config_onu "Removed the sfp_pins entry $n, which this firmware does not read: a pin of the original firmware that no program used."
+				;;
+			*) i=$((i + 1)) ;;
+		esac
+	done
+	return 0
+}
+
+mac_home() {
+	/usr/sbin/omng config_onu mac_home >/dev/null 2>&1 || failed "give each interface's MAC address its one home (omng config_onu mac_home)"
+	return 0
+}
+
+host_link() {
+	[ -e /etc/config/gpon ] || return 0
+	has gpon.onu.host_link && return 0
+	sg=$(/usr/sbin/fw_printenv -n sgmii_mode 2>/dev/null)
+	sg=${sg%%=*}
+	case "$sg" in
+		1|3|4|sgmii|serdes|serdes_noaneg)
+			if [ -z "$(uci -q get sfp_eeprom.default.a0_br_nominal)" ]; then
+				if uci -q set sfp_eeprom.default.a0_br_nominal=factory; then
+					changed sfp_eeprom
+					omng_say config_onu "U-Boot's sgmii_mode ($sg) is no longer read: the EEPROM keeps showing the router the speed it showed (sfp_eeprom.default.a0_br_nominal factory), and the link speed to the router stays automatic."
+				else
+					# (the choice is not stored either: the next upgrade or restore tries again)
+					failed "keep the EEPROM speed U-Boot's sgmii_mode showed (sfp_eeprom.default.a0_br_nominal factory)"
+					return 0
+				fi
+			fi ;;
+	esac
+	sg=""
+	uci -q get gpon.onu >/dev/null || uci -q set gpon.onu=gpon || { failed "add the section gpon.onu"; return 0; }
+	uci -q set gpon.onu.host_link=auto || { failed "set gpon.onu.host_link to auto"; return 0; }
+	changed gpon
+	return 0
+}
+
+report_retired() {
+	all=$(uci -q show gpon; uci -q show sfp_eeprom; uci -q show pon_watch)
+	while read -r cfg sec opt why; do
+		[ -n "$why" ] || continue
+		case "$all" in *"
+$cfg.$sec.$opt="*|"$cfg.$sec.$opt="*) omng_say config_onu "The setting $cfg.$sec.$opt is set, but this firmware does not read it: $why." ;; esac
+	done <<EOF
+$RETIRED
+EOF
+	return 0
+}
+if [ "${1:-}" = --report-retired ]; then
+	report_retired
+	exit 0
+fi
+
+# ---- one read-only look before the steps: a configuration that holds nothing the rows above change (no retired option, no old
+# name, no gpon.ploam.nPassword, no num_pe '4', no tx_fault / mod_def pin) skips their per-option probes — on a clean unit that
+# is one `uci show` per configuration instead of one `uci get` per row. Anything else, a configuration uci cannot read
+# included, runs every step as before. A configuration file that is not there holds nothing to change.
+clean() {
+	all=""
+	for c in gpon sfp_eeprom nmea synce sfp_pins; do
+		[ -e "/etc/config/$c" ] || continue
+		t=$(uci -q show "$c") || return 1
+		all="$all
+$t"
+	done
+	while read -r cfg sec opt why; do
+		[ -n "$why" ] || continue
+		case "$all" in *"
+$cfg.$sec.$opt="*) return 1 ;; esac
+	done <<EOF
+$RETIRED
+EOF
+	while read -r cfg sec old new; do
+		[ -n "$new" ] || continue
+		case "$all" in *"
+$cfg.$sec.$old="*) return 1 ;; esac
+	done <<EOF
+$RENAMES
+EOF
+	case "$all" in *"
+gpon.ploam.nPassword="*|*"
+gpon.gpe.num_pe='4'"*|*".name='tx_fault'"*|*".name='mod_def'"*) return 1 ;; esac
+	return 0
+}
+CLEAN=0
+clean && CLEAN=1
+all=""
+t=""
+
+retired
+npassword
+renames
+six_pe
+private_mode
+leftovers
+mac_home
+host_link
+case "$CHANGED" in *" gpon "*) uci -q commit gpon || failed "save /etc/config/gpon" ;; esac
+case "$CHANGED" in *" sfp_eeprom "*) uci -q commit sfp_eeprom || failed "save /etc/config/sfp_eeprom" ;; esac
+case "$CHANGED" in *" sfp_pins "*) uci -q commit sfp_pins || failed "save /etc/config/sfp_pins" ;; esac
+case "$CHANGED" in *" nmea "*) uci -q commit nmea || failed "save /etc/config/nmea" ;; esac
+case "$CHANGED" in *" synce "*) uci -q commit synce || failed "save /etc/config/synce" ;; esac
+if [ "$FAILED" -gt 0 ]; then
+	s=s
+	[ "$FAILED" = 1 ] && s=
+	omng_say config_onu "The settings migration finished with $FAILED failed step$s, each named above; every other step was made."
+fi
+exit 0

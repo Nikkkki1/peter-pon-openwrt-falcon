@@ -1,0 +1,14 @@
+{
+ "name": "ma5671a_own",
+ "label": "Huawei MA5671A (its own firmware)",
+ "oem": "Huawei MA5671A GPON SFP ONT, Huawei's own firmware: the Lantiq OMCI daemon v7.5.1 (compiled Oct 25 2016)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "model": "ma5671a_own",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

@@ -1,0 +1,600 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: spi: falcon: 100 MHz SCK and direct-mapped (EBU Direct Access) reads
+
+A fixed SCK of 100 MHz, with no option to change it at run time.
+
+ - The SCK comes from the device tree's spi-max-frequency (the MA5671A
+   board: 100 MHz = EBU 100 MHz / 1) for every operation - reads, status
+   and ID reads, page program, erases, register writes - except the
+   opcodes the datasheets cap at 50 MHz: READ 03h, 4READ 13h and RES ABh
+   (S25FL128S Table 48; W25Q128FV fR), which run at the "base" rate, the
+   same EBU clock divided down to <= 50 MHz (EBUCC never toggles). Measured
+   (S25FL128S, U-Boot, SCK 100 MHz): 1 MiB erase + page
+   program + read-back CRC-exact twice, re-read at 25 MHz exact.
+
+ - spi-mem dirmap: the read template spi-nor creates (FAST_READ 0Bh or
+   READ 03h, 1-1-1, three address bytes) is served from the EBU's
+   chip-select 0 window (physical 0x10000000 through KSEG0, cached) with
+   SFCON programmed for Dual Output Read 3Bh (1-1-2, one dummy byte) and
+   DA_KEEP_CS, so sequential words stream without a new command. Each
+   word arrives byte-reversed and is swapped back; an unaligned head or
+   tail is cut out of its word. The D-cache lines of the range are
+   invalidated before every read, so a program or erase through SFCMD
+   is never hidden by stale lines. At most 4 KiB per call under
+   ebu_lock. Write templates are refused, so writes, erases and register
+   accesses keep the exec_op (SFCMD) path. Measured (U-Boot,
+   7 MiB CRC-exact): 10 MB/s cached against 3.5 MB/s for the SFCMD loop
+   at the same SCK.
+
+ - Before every SFCMD command (exec_op and the legacy transfer path)
+   DA_KEEP_CS is cleared in SFCON, ending a direct-read stream; the next
+   direct read sets it again.
+
+ - shutdown: end a stream with a status read and restore the boot
+   loader's SFCON.
+
+
+--- a/drivers/spi/spi-falcon.c
++++ b/drivers/spi/spi-falcon.c
+@@ -6,13 +6,19 @@
+ 
+ #include <linux/module.h>
+ #include <linux/device.h>
++#include <linux/io.h>
++#include <linux/minmax.h>
+ #include <linux/platform_device.h>
++#include <linux/sizes.h>
+ #include <linux/spi/spi.h>
+ #include <linux/spi/spi-mem.h>
+ #include <linux/delay.h>
+ #include <linux/of.h>
+ #include <linux/of_platform.h>
++#include <linux/swab.h>
++#include <linux/unaligned.h>
+ 
++#include <asm/addrspace.h>
+ #include <lantiq_soc.h>
+ 
+ #define DRV_NAME		"sflash-falcon"
+@@ -90,11 +96,242 @@
+ #define CLOCK_100M	100000000
+ #define CLOCK_50M	50000000
+ 
++/*
++ * SCK clock and direct-mapped reads.
++ *
++ * SCK = EBU clock / div, with the EBU clock 50 or 100 MHz (SYS1.EBUCC bit 0)
++ * and div = SFTIME.SCK_PER / 2 = 1..7 (odd SCK_PER values are not supported).
++ * The device tree's spi-max-frequency picks the "fast" rate (the highest one
++ * <= it); the "base" rate is the fast one divided down to <= 50 MHz on the
++ * SAME EBU clock, so EBUCC never toggles between operations. With the MA5671A
++ * device tree's 100 MHz: fast = EBU 100 MHz / 1, base = EBU 100 MHz / 2.
++ *
++ * Every operation runs at the fast rate - the direct-mapped reads below (3Bh),
++ * FAST_READ, SFDP, status/ID reads, page program, erases and register writes -
++ * EXCEPT the opcodes the datasheets cap at 50 MHz, which run at the base rate:
++ * READ 03h and 4READ 13h (S25FL128S Table 48: 50 MHz; W25Q128FV: fR 50 MHz
++ * "for Read Data instruction (03h)", fC1 104 MHz "for all other instructions")
++ * and RES ABh (S25FL128S Table 48: 50 MHz). Every other S25FL128S single-line
++ * command is rated 104 or 133 MHz (Table 48). Measured on an S25FL128S,
++ * U-Boot at SCK 100 MHz: 1 MiB erase + page program + read-back CRC-exact
++ * twice, re-read at 25 MHz exact.
++ *
++ * Direct reads ("Direct Access Mode" of the EBU): the flash appears in the
++ * chip-select 0 window (physical 0x10000000; with DEV_SIZE A23_0 the part
++ * repeats every 16 MiB) and a CPU load from it is turned into a serial-flash
++ * read with the opcode, dummy length and line widths held in SFCON. Measured
++ * (7 MiB CRC-exact): Dual Output Read 3Bh
++ * (1-1-2, one dummy byte = 8 clocks) with DA_KEEP_CS at SCK 100 MHz reads
++ * 10 MB/s through the cached window (8.3 MB/s uncached) against 3.5 MB/s for
++ * the 4-bytes-per-SFCMD loop at the same SCK; FAST_READ 0Bh 1-1-1 with the
++ * same SFCON bits returns wrong data; without DA_KEEP_CS (CS released after
++ * every load) the window is slower than the SFCMD loop. Each 32-bit word comes
++ * back BYTE-REVERSED: its least significant byte is the flash byte at the
++ * lowest address - the same layout as SFDATA after an SFCMD read.
++ */
++#define FALCON_SFLASH_DIV_MAX	7
++#define FALCON_SFLASH_BASE_MAX_HZ	CLOCK_50M
++
++/* opcodes */
++#define FALCON_SFLASH_OP_READ	0x03	/* READ: 50 MHz max (S25FL128S, W25Q128) */
++#define FALCON_SFLASH_OP_FAST_READ 0x0B
++#define FALCON_SFLASH_OP_READ4B	0x13	/* 4READ: 50 MHz max (S25FL128S) */
++#define FALCON_SFLASH_OP_RDSR	0x05
++#define FALCON_SFLASH_OP_RES	0xAB	/* RES: 50 MHz max (S25FL128S) */
++
++/* Serial Flash Configuration Register (SFCON): the Direct Access fields */
++#define SFCON_DA_PORTW_MASK	0xE0000000
++#define SFCON_DA_PORTW_1_1_2	0x20000000	/* cmd, addr 1 line; data 2 */
++#define SFCON_RD_ABORT_EN	0x10000000
++#define SFCON_BIDIR		0x00080000
++#define SFCON_NO_BUSY_ERR	0x00040000
++#define SFCON_DA_KEEP_CS	0x00008000
++#define SFCON_EARLY_ABORT	0x00004000
++#define SFCON_DA_ALEN_MASK	0x00003000	/* 0: three address bytes */
++#define SFCON_RD_DUMLEN_MASK	0x00000F00
++#define SFCON_RD_DUMLEN_OFFSET	8
++#define SFCON_RD_OPC_MASK	0x000000FF
++/* the direct read: Dual Output Read, one dummy byte (8 clocks on one line) */
++#define FALCON_SFLASH_DA_OPC	0x3B
++#define FALCON_SFLASH_DA_DUMMY	1
++
++/* the window: DEV_SIZE A23_0 = 24 address bits, then it repeats */
++#define FALCON_SFLASH_WIN_SIZE	SZ_16M
++
++struct falcon_sflash_clk {
++	u8 ebu100;	/* EBU clock 100 MHz (else 50 MHz) */
++	u8 div;		/* SCK = EBU clock / div, 1..7 */
++};
++
+ struct falcon_sflash {
+ 	u32 sfcmd; /* for caching of opcode, direction, ... */
+ 	struct spi_controller *host;
++	/* all below: under ebu_lock */
++	struct falcon_sflash_clk fast;	/* dummy-cycle reads */
++	struct falcon_sflash_clk base;	/* every other operation */
++	struct falcon_sflash_clk hw;	/* what EBUCC/SFTIME hold now */
++	bool hw_valid;
++	bool da_open;	/* SFCON holds DA_KEEP_CS: a direct-read stream may be open */
++	u32 sfcon_rom;	/* SFCON as the boot loader left it (DEV_SIZE A23_0) */
++	u32 sfcon_da;	/* SFCON for direct reads, DA_KEEP_CS set */
++	const void *win;	/* the chip-select 0 window, cached; NULL: none */
+ };
+ 
++static unsigned long falcon_sflash_clk_hz(struct falcon_sflash_clk c)
++{
++	return (c.ebu100 ? CLOCK_100M : CLOCK_50M) / c.div;
++}
++
++/*
++ * The highest SCK <= hz; below the slowest rate, the slowest. A tie between
++ * the two EBU clocks goes to 50 MHz (searched first, strict '>').
++ */
++static struct falcon_sflash_clk falcon_sflash_pick(unsigned long hz)
++{
++	struct falcon_sflash_clk best = { 0, FALCON_SFLASH_DIV_MAX }, c;
++	unsigned long best_hz = 0, f;
++
++	for (c.ebu100 = 0; c.ebu100 <= 1; c.ebu100++) {
++		for (c.div = 1; c.div <= FALCON_SFLASH_DIV_MAX; c.div++) {
++			f = falcon_sflash_clk_hz(c);
++			if (f <= hz && f > best_hz) {
++				best = c;
++				best_hz = f;
++			}
++		}
++	}
++	return best;
++}
++
++/* the base rate for a fast one: same EBU clock, divided down to <= 50 MHz */
++static struct falcon_sflash_clk falcon_sflash_base_of(struct falcon_sflash_clk c)
++{
++	while (c.div < FALCON_SFLASH_DIV_MAX &&
++	       falcon_sflash_clk_hz(c) > FALCON_SFLASH_BASE_MAX_HZ)
++		c.div++;
++	return c;
++}
++
++/* ebu_lock held; no command pending (the previous one was waited for) */
++static void falcon_sflash_clk_apply(struct falcon_sflash *priv,
++				    struct falcon_sflash_clk c)
++{
++	if (!priv->hw_valid || priv->hw.ebu100 != c.ebu100) {
++		if (c.ebu100)
++			ltq_sys1_w32_mask(0, EBUCC_EBUDIV_SELF100, EBUCC);
++		else
++			ltq_sys1_w32_mask(EBUCC_EBUDIV_SELF100, 0, EBUCC);
++	}
++	if (!priv->hw_valid || priv->hw.div != c.div)
++		/* setup period of serial clock (rise edge at the half period) */
++		ltq_ebu_w32_mask(SFTIME_SCKF_POS_MASK
++				 | SFTIME_SCKR_POS_MASK
++				 | SFTIME_SCK_PER_MASK,
++				 (c.div << SFTIME_SCKR_POS_OFFSET)
++				 | (c.div << (SFTIME_SCK_PER_OFFSET + 1)),
++				 SFTIME);
++	priv->hw = c;
++	priv->hw_valid = true;
++}
++
++/* the op class: may this operation run at the fast rate? */
++static bool falcon_sflash_op_fast(const struct spi_mem_op *op)
++{
++	switch (op->cmd.opcode) {
++	case FALCON_SFLASH_OP_READ:	/* 50 MHz max: S25FL128S, W25Q128 */
++	case FALCON_SFLASH_OP_READ4B:	/* 50 MHz max: S25FL128S */
++	case FALCON_SFLASH_OP_RES:	/* 50 MHz max: S25FL128S */
++		return false;
++	default:
++		return true;
++	}
++}
++
++/*
++ * SFCON for direct reads, from the value the boot loader left: 3Bh, one dummy
++ * byte, 1-1-2, bidirectional data lines, three address bytes, 24-bit device,
++ * DA_KEEP_CS; no read abort, no early abort, direct reads error-terminated
++ * while SFSTAT.BUSY (never set here). DPS, PB_SIZE and EOBDM are kept (page
++ * buffer and auto-busy polling, unused by this driver). From the ROM's
++ * 0x435801BB this gives 0x2358813B, the value measured on this SoC.
++ */
++static u32 falcon_sflash_da_sfcon(u32 sfcon)
++{
++	sfcon &= ~(SFCON_DA_PORTW_MASK | SFCON_RD_ABORT_EN |
++		   SFCON_DEV_SIZE_MASK | SFCON_NO_BUSY_ERR |
++		   SFCON_DA_KEEP_CS | SFCON_EARLY_ABORT | SFCON_DA_ALEN_MASK |
++		   SFCON_RD_DUMLEN_MASK | SFCON_RD_OPC_MASK);
++	return sfcon | SFCON_DA_PORTW_1_1_2 | SFCON_DEV_SIZE_A23_0 |
++	       SFCON_BIDIR | SFCON_DA_KEEP_CS |
++	       (FALCON_SFLASH_DA_DUMMY << SFCON_RD_DUMLEN_OFFSET) |
++	       FALCON_SFLASH_DA_OPC;
++}
++
++/*
++ * ebu_lock held: end a direct-read stream before ANY command through SFCMD.
++ * With DA_KEEP_CS the flash stays selected after a direct read, waiting for
++ * the next sequential byte; an SFCMD command must not run into that stream.
++ * The order measured under U-Boot: SFCON with DA_KEEP_CS
++ * cleared first, then the SFCMD command - the EBU also documents that it
++ * deselects a kept chip select before a different command. The read-back
++ * makes sure the SFCON write has landed before the caller writes SFCMD.
++ */
++static void falcon_sflash_da_close(struct falcon_sflash *priv)
++{
++	if (!priv->da_open)
++		return;
++	ltq_ebu_w32(priv->sfcon_da & ~SFCON_DA_KEEP_CS, SFCON);
++	ltq_ebu_r32(SFCON);
++	priv->da_open = false;
++}
++
++/* ebu_lock held: (re)arm direct reads after an SFCMD command */
++static void falcon_sflash_da_open(struct falcon_sflash *priv)
++{
++	if (priv->da_open)
++		return;
++	ltq_ebu_w32(priv->sfcon_da, SFCON);
++	ltq_ebu_r32(SFCON);
++	priv->da_open = true;
++}
++
++/*
++ * Copy len flash bytes starting at offs out of the window. Aligned 32-bit
++ * loads only; each word's least significant byte is the flash byte at the
++ * lowest address (the window returns every word byte-reversed), so
++ * swab32() puts it first and the big-endian store keeps flash order. An
++ * unaligned head or tail is cut out of its whole word.
++ *
++ * Plain loads, not __raw_readl(): on MIPS that one ends in rmb() (a SYNC
++ * after every word). The window is mapped cached and is invalidated by the
++ * caller, and the SFCON read-back before it already ordered the setup.
++ */
++static void falcon_sflash_win_copy(const void *win, u32 offs, u8 *buf,
++				   size_t len)
++{
++	const u32 *p = win + (offs & ~3U);
++	unsigned int skip = offs & 3;
++	u32 v;
++
++	if (skip && len) {
++		v = READ_ONCE(*p) >> (8 * skip);
++		p++;
++		for (; skip < 4 && len; skip++, len--) {
++			*buf++ = v & 0xFF;
++			v >>= 8;
++		}
++	}
++	for (; len >= 4; len -= 4, p++, buf += 4)
++		put_unaligned_be32(swab32(READ_ONCE(*p)), buf);
++	if (len) {
++		v = READ_ONCE(*p);
++		for (; len; len--) {
++			*buf++ = v & 0xFF;
++			v >>= 8;
++		}
++	}
++}
++
+ static int
+ falcon_sflash_xfer(struct spi_device *spi, struct spi_transfer *t,
+ 		   unsigned long flags)
+@@ -115,6 +352,9 @@
+ 		state_end
+ 	} state = state_init;
+ 
++	/* ebu_lock held by the caller: no SFCMD into a direct-read stream */
++	falcon_sflash_da_close(priv);
++
+ 	do {
+ 		switch (state) {
+ 		case state_init: /* detect phase of upper layer sequence */
+@@ -308,33 +548,22 @@
+ 
+ static int falcon_sflash_setup(struct spi_device *spi)
+ {
+-	unsigned int i;
++	struct falcon_sflash *priv = spi_controller_get_devdata(spi->controller);
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&ebu_lock, flags);
+ 
+-	if (spi->max_speed_hz >= CLOCK_100M) {
+-		/* set EBU clock to 100 MHz */
+-		ltq_sys1_w32_mask(0, EBUCC_EBUDIV_SELF100, EBUCC);
+-		i = 1; /* divider */
+-	} else {
+-		/* set EBU clock to 50 MHz */
+-		ltq_sys1_w32_mask(EBUCC_EBUDIV_SELF100, 0, EBUCC);
+-
+-		/* search for suitable divider */
+-		for (i = 1; i < 7; i++) {
+-			if (CLOCK_50M / i <= spi->max_speed_hz)
+-				break;
+-		}
+-	}
++	falcon_sflash_da_close(priv);
+ 
+-	/* setup period of serial clock */
+-	ltq_ebu_w32_mask(SFTIME_SCKF_POS_MASK
+-		     | SFTIME_SCKR_POS_MASK
+-		     | SFTIME_SCK_PER_MASK,
+-		     (i << SFTIME_SCKR_POS_OFFSET)
+-		     | (i << (SFTIME_SCK_PER_OFFSET + 1)),
+-		     SFTIME);
++	/*
++	 * The rates: fast = the highest SCK <= spi-max-frequency, base =
++	 * the same EBU clock divided down to <= 50 MHz (READ 03h, 4READ 13h and
++	 * RES ABh only). The fast rate is programmed now.
++	 */
++	priv->fast = falcon_sflash_pick(spi->max_speed_hz);
++	priv->base = falcon_sflash_base_of(priv->fast);
++	priv->hw_valid = false;
++	falcon_sflash_clk_apply(priv, priv->fast);
+ 
+ 	/*
+ 	 * set some bits of unused_wd, to not trigger HOLD/WP
+@@ -365,6 +594,12 @@
+ 	priv->sfcmd = 0;
+ 	m->actual_length = 0;
+ 
++	/* the legacy path cannot classify its operations: base rate */
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_da_close(priv);
++	falcon_sflash_clk_apply(priv, priv->base);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++
+ 	spi_flags = FALCON_SPI_XFER_BEGIN;
+ 	list_for_each_entry(t, &m->transfers, transfer_list) {
+ 		if (list_is_last(&t->transfer_list, &m->transfers))
+@@ -478,11 +713,15 @@
+ 	return true;
+ }
+ 
+-static int falcon_sflash_exec_op(struct spi_mem *mem,
+-				 const struct spi_mem_op *op)
++/*
++ * One operation through SFCMD at SCK clk. Every command this driver sends
++ * through SFCMD on the spi-mem path goes through here; falcon_sflash_xfer()
++ * is the legacy path's. Both end a direct-read stream first.
++ */
++static int falcon_sflash_run_op(struct falcon_sflash *priv, struct device *dev,
++				unsigned int cs, const struct spi_mem_op *op,
++				struct falcon_sflash_clk clk)
+ {
+-	struct spi_device *spi = mem->spi;
+-	struct device *dev = &spi->dev;
+ 	unsigned int bytelen = op->data.nbytes;
+ 	unsigned int len, i;
+ 	unsigned long flags;
+@@ -490,7 +729,7 @@
+ 	int ret = 0;
+ 
+ 	/* the invariant part of SFCMD: CS, opcode, and the address/dummy lengths */
+-	sfcmd  = (spi_get_chipselect(spi, 0) << SFCMD_CS_OFFSET) & SFCMD_CS_MASK;
++	sfcmd  = (cs << SFCMD_CS_OFFSET) & SFCMD_CS_MASK;
+ 	sfcmd |= SFCMD_KEEP_CS_KEEP_SELECTED;
+ 	sfcmd |= op->cmd.opcode & SFCMD_OPC_MASK;
+ 	sfcmd |= (op->addr.nbytes << SFCMD_ALEN_OFFSET) & SFCMD_ALEN_MASK;
+@@ -503,6 +742,10 @@
+ 	 */
+ 	spin_lock_irqsave(&ebu_lock, flags);
+ 
++	/* no SFCMD into a direct-read stream; then this operation's SCK */
++	falcon_sflash_da_close(priv);
++	falcon_sflash_clk_apply(priv, clk);
++
+ 	if (op->addr.nbytes)
+ 		ltq_ebu_w32(lower_32_bits(op->addr.val), SFADDR);
+ 
+@@ -574,16 +817,112 @@
+ 	return ret;
+ }
+ 
++static int falcon_sflash_exec_op(struct spi_mem *mem,
++				 const struct spi_mem_op *op)
++{
++	struct spi_device *spi = mem->spi;
++	struct falcon_sflash *priv = spi_controller_get_devdata(spi->controller);
++
++	/*
++	 * The SCK for this operation: the fast rate, but READ 03h, 4READ 13h
++	 * and RES ABh at the base rate. op->max_freq is not consulted: spi_mem_exec_op()
++	 * fills it with spi-max-frequency, and a LOWER per-op limit never gets
++	 * here (no per_op_freq capability: spi_mem_default_supports_op()
++	 * refuses such an op). priv->fast/base change only in ->setup().
++	 */
++	return falcon_sflash_run_op(priv, &spi->dev, spi_get_chipselect(spi, 0),
++				    op, falcon_sflash_op_fast(op) ?
++				    priv->fast : priv->base);
++}
++
++/*
++ * Direct-mapped reads: spi-nor creates a read dirmap from its read
++ * operation (drivers/mtd/spi-nor/core.c spi_nor_create_read_dirmap()) and,
++ * when that succeeds, reads every data byte through ->dirmap_read()
++ * (spi_nor_spimem_read_data()). A write template is refused here, so
++ * spi-mem marks it nodirmap and every write, erase and register access keeps
++ * going through ->exec_op() (spi-mem.c spi_mem_dirmap_create()).
++ *
++ * The template is spi-nor's own read op (FAST_READ 0Bh 1-1-1, or READ 03h
++ * without m25p,fast-read) and supports_op() is unchanged: the window is an
++ * implementation of "read these bytes", issued on the wire as Dual Output
++ * Read 3Bh (1-1-2, 8 dummy clocks) - an opcode both fitted parts (S25FL128S,
++ * W25Q128) implement with the same address and dummy phases as 0Bh.
++ */
++static bool falcon_sflash_da_tmpl_ok(const struct spi_mem_dirmap_info *info)
++{
++	const struct spi_mem_op *op = &info->op_tmpl;
++
++	return op->data.dir == SPI_MEM_DATA_IN &&
++	       op->cmd.nbytes == 1 && op->cmd.buswidth <= 1 && !op->cmd.dtr &&
++	       (op->cmd.opcode == FALCON_SFLASH_OP_READ ||
++		op->cmd.opcode == FALCON_SFLASH_OP_FAST_READ) &&
++	       op->addr.nbytes == 3 && op->addr.buswidth <= 1 &&
++	       !op->addr.dtr &&
++	       op->dummy.buswidth <= 1 && !op->dummy.dtr &&
++	       op->data.buswidth <= 1 && !op->data.dtr &&
++	       info->offset < FALCON_SFLASH_WIN_SIZE &&
++	       info->length <= FALCON_SFLASH_WIN_SIZE - info->offset;
++}
++
++static int falcon_sflash_dirmap_create(struct spi_mem_dirmap_desc *desc)
++{
++	struct spi_controller *host = desc->mem->spi->controller;
++	struct falcon_sflash *priv = spi_controller_get_devdata(host);
++
++	if (!priv->win || !falcon_sflash_da_tmpl_ok(&desc->info))
++		return -EOPNOTSUPP;
++	return 0;
++}
++
++/*
++ * At most FALCON_SFLASH_MAX_DATA per call (spi-mem's contract allows a short
++ * read; spi-nor loops), so the IRQ-off window under ebu_lock stays bounded:
++ * 4 KiB at ~10 MB/s is ~0.4 ms, a third of the SFCMD loop's 4 KiB.
++ */
++static ssize_t falcon_sflash_dirmap_read(struct spi_mem_dirmap_desc *desc,
++					 u64 offs, size_t len, void *buf)
++{
++	struct spi_controller *host = desc->mem->spi->controller;
++	struct falcon_sflash *priv = spi_controller_get_devdata(host);
++	u64 addr = desc->info.offset + offs;
++	unsigned long flags;
++
++	if (addr >= FALCON_SFLASH_WIN_SIZE)
++		return -EINVAL;
++	len = min_t(size_t, len, FALCON_SFLASH_MAX_DATA);
++	len = min_t(size_t, len, FALCON_SFLASH_WIN_SIZE - addr);
++
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_clk_apply(priv, priv->fast);
++	falcon_sflash_da_open(priv);
++	/*
++	 * The window is mapped cached (one line refill = one 32-byte burst,
++	 * +20 % measured). A program or erase through SFCMD changes the
++	 * flash behind the cache, so drop the lines of this range before
++	 * reading it: they are never dirty (nothing stores to the window).
++	 */
++	dma_cache_inv((unsigned long)priv->win + addr, len);
++	falcon_sflash_win_copy(priv->win, addr, buf, len);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++
++	return len;
++}
++
+ static const struct spi_controller_mem_ops falcon_sflash_mem_ops = {
+ 	.adjust_op_size	= falcon_sflash_adjust_op_size,
+ 	.supports_op	= falcon_sflash_supports_op,
+ 	.exec_op	= falcon_sflash_exec_op,
++	.dirmap_create	= falcon_sflash_dirmap_create,
++	.dirmap_read	= falcon_sflash_dirmap_read,
+ };
+ 
+ static int falcon_sflash_probe(struct platform_device *pdev)
+ {
+ 	struct falcon_sflash *priv;
+ 	struct spi_controller *host;
++	struct resource *res;
++	unsigned long flags;
+ 	int ret;
+ 
+ 	host = spi_alloc_host(&pdev->dev, sizeof(*priv));
+@@ -593,6 +932,25 @@
+ 	priv = spi_controller_get_devdata(host);
+ 	priv->host = host;
+ 
++	/*
++	 * The chip-select 0 window (the node's reg, physical 0x10000000) is
++	 * reached through KSEG0, the architecture's unmapped CACHED alias of
++	 * the low 512 MiB - as ioremap() itself returns KSEG1 for the uncached
++	 * case (arch/mips/mm/ioremap.c). ioremap_cache() would map 16 MiB
++	 * through the TLB for the same cache attribute.
++	 */
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (res && resource_size(res) >= FALCON_SFLASH_WIN_SIZE &&
++	    res->start + FALCON_SFLASH_WIN_SIZE - 1 < 0x20000000)
++		priv->win = (const void *)CKSEG0ADDR(res->start);
++
++	spin_lock_irqsave(&ebu_lock, flags);
++	priv->sfcon_rom = (ltq_ebu_r32(SFCON) & ~(SFCON_DEV_SIZE_MASK |
++						  SFCON_DA_KEEP_CS)) |
++			  SFCON_DEV_SIZE_A23_0;
++	spin_unlock_irqrestore(&ebu_lock, flags);
++	priv->sfcon_da = falcon_sflash_da_sfcon(priv->sfcon_rom);
++
+ 	host->mode_bits = SPI_MODE_3;
+ 	host->flags = SPI_CONTROLLER_HALF_DUPLEX;
+ 	host->setup = falcon_sflash_setup;
+@@ -607,12 +965,43 @@
+ 	host->mem_ops = &falcon_sflash_mem_ops;
+ 	host->dev.of_node = pdev->dev.of_node;
+ 
++	platform_set_drvdata(pdev, host);
++
+ 	ret = devm_spi_register_controller(&pdev->dev, host);
+ 	if (ret)
+ 		spi_controller_put(host);
+ 	return ret;
+ }
+ 
++/*
++ * Leave the controller as the boot loader left it: end a direct-read stream
++ * (a status read is "a different command", so the EBU deselects the kept
++ * chip select before it) and restore the boot loader's SFCON.
++ */
++static void falcon_sflash_shutdown(struct platform_device *pdev)
++{
++	struct spi_controller *host = platform_get_drvdata(pdev);
++	struct falcon_sflash *priv;
++	struct spi_mem_op op = SPI_MEM_OP(SPI_MEM_OP_CMD(FALCON_SFLASH_OP_RDSR, 1),
++					  SPI_MEM_OP_NO_ADDR,
++					  SPI_MEM_OP_NO_DUMMY,
++					  SPI_MEM_OP_DATA_IN(1, NULL, 1));
++	unsigned long flags;
++	u8 sr;
++
++	if (!host)
++		return;
++	priv = spi_controller_get_devdata(host);
++	op.data.buf.in = &sr;
++
++	mutex_lock(&host->io_mutex);
++	falcon_sflash_run_op(priv, &pdev->dev, 0, &op, priv->fast);
++	spin_lock_irqsave(&ebu_lock, flags);
++	ltq_ebu_w32(priv->sfcon_rom, SFCON);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++	mutex_unlock(&host->io_mutex);
++}
++
+ static const struct of_device_id falcon_sflash_match[] = {
+ 	{ .compatible = "lantiq,sflash-falcon" },
+ 	{},
+@@ -621,6 +1010,7 @@
+ 
+ static struct platform_driver falcon_sflash_driver = {
+ 	.probe	= falcon_sflash_probe,
++	.shutdown = falcon_sflash_shutdown,
+ 	.driver = {
+ 		.name	= DRV_NAME,
+ 		.of_match_table = falcon_sflash_match,

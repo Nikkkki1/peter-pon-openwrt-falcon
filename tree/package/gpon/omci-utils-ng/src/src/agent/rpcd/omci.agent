@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-2.0-only
+'use strict';
+
+import { mkdtemp, open, unlink, rmdir, readfile, chmod } from 'fs';
+import { cursor } from 'uci';
+import * as uloop from 'uloop';
+
+const OMNG = '/usr/sbin/omng';
+// (OMNG_AGENT_ROOT: the tests' sandbox prefix of the token file, as `omng agent` reads every path; unset in rpcd)
+const TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_agent.token';
+// the journal's status document (agent.uc render_doc): its open experiment with who opened it, its note and its changes
+const AGENT_DOC = (getenv('OMNG_AGENT_ROOT') ?? '') + '/var/run/omci-ng/agent.json';
+const LOGIN_USER = 'omci-agent';
+const TMP = '/tmp';
+const SECS = 28;
+const REPLY_MAX = 512 * 1024;
+const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'issue', 'inspect', 'wait', 'telemetry', 'model_report' ];
+const MONITOR = [ 'telemetry' ];
+const MON_TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_monitor.token';
+const MON_USER = 'omci-monitor';
+const WRITE = [ 'try', 'confirm', 'revert', 'extend', 'do', 'run' ];
+// the methods that take a `stdin` text: try (profile:-) — nothing else reads standard input
+const STDIN_VERBS = { try: true };
+
+function refusal(code, error) {
+	return { ok: false, code: code, error: error, rc: 2 };
+}
+
+// the call's words, checked: an array of at most 64 strings, each at most 4096 bytes, none holding a NUL
+function words_of(args) {
+	if (args == null)
+		return [];
+	if (type(args) != 'array' || length(args) > 64)
+		return null;
+	for (let w in args)
+		if (type(w) != 'string' || length(w) > 4096 || index(w, '\0') >= 0)
+			return null;
+	return args;
+}
+
+// run `omng agent VERB --json WORDS…` WITHOUT blocking rpcd: the words in a private file, the program a uloop process of rpcd's
+// own loop, `done(answer)` called when it exits — the answer is the verb's --json object + rc, or a failure object. -> true when
+// it started (done comes later), else the failure object (done is not called)
+function run_async(verb, words, stdin, done) {
+	const dir = mkdtemp(TMP + '/omci-agent.XXXXXX');
+	if (!dir)
+		return { ok: false, code: 'failed', error: 'no temporary directory for the call', rc: 6 };
+	// `--json` right after the verb, BEFORE the caller's words: after them it would follow a `run`'s `--` and reach the
+	// command as its last argument (`uptime: unrecognized option: json`), and the switch-off refusal would not see it
+	let argv = verb + '\0--json\0';
+	for (let w in words)
+		argv += w + '\0';
+	const f = open(dir + '/argv', 'w');
+	f.write(argv);
+	f.close();
+	chmod(dir + '/argv', 0600);
+	let input = '/dev/null';
+	if (type(stdin) == 'string') {
+		const g = open(dir + '/stdin', 'w');
+		g.write(stdin);
+		g.close();
+		input = dir + '/stdin';
+	}
+	function cleanup() {
+		unlink(dir + '/argv');
+		unlink(dir + '/stdin');
+		unlink(dir + '/out');
+		unlink(dir + '/rc');
+		rmdir(dir);
+	}
+	// (a fixed shell text: the caller's words only in the argv file; the paths are this call's own directory)
+	const pr = uloop.process('/bin/sh', [ '-c', sprintf('timeout %d "$0" agent --argv-file "$1/argv" <"$2" >"$1/out" 2>/dev/null; ' +
+		'echo "$?" >"$1/rc"', SECS), OMNG, dir, input ], null, function() {
+		const out = readfile(dir + '/out') ?? '';
+		const m = match(readfile(dir + '/rc') ?? '', /^([0-9]+)/);
+		cleanup();
+		const rc = m ? +m[1] : -1;
+		let d = null;
+		try { d = json(trim(out)); } catch (e) { d = null; }
+		const stopped = rc == 143 || rc == 124;
+		if (length(out) > REPLY_MAX)
+			d = { ok: false, code: 'too-large', rc: 6, bytes: length(out),
+				error: sprintf('the answer is %d bytes, more than one HTTP reply carries (%d): ask for less — trace --last N / ' +
+					'--since SEQ, events --max N, live --metrics LIST, one get target per call — or read it over ssh',
+					length(out), REPLY_MAX) };
+		else if (type(d) != 'object')
+			d = { ok: false, code: stopped ? 'timeout' : 'failed', rc: rc,
+				error: stopped ? 'the call took longer than 28 seconds and was stopped' : 'the agent program gave no answer' };
+		else
+			d.rc = rc;
+		done(d);
+	});
+	if (!pr) {
+		cleanup();
+		return { ok: false, code: 'failed', error: 'the agent program could not be started', rc: 6 };
+	}
+	return true;
+}
+
+// a deferred call: the reply comes when the program exits (shape: the answer, through shape() when given)
+function deferred(req, verb, words, stdin, shape) {
+	const started = run_async(verb, words, stdin, function(d) {
+		req.reply(shape ? shape(d) : d);
+	});
+	if (started !== true)
+		return shape ? shape(started) : started;
+	return req.defer();
+}
+
+function method(verb) {
+	const takes_stdin = !!STDIN_VERBS[verb];
+	return {
+		args: takes_stdin ? { args: [], stdin: 'stdin' } : { args: [] },
+		call: function(req) {
+			const a = req.args ?? {};
+			const words = words_of(a.args);
+			if (words == null)
+				return refusal('usage', 'args must be a list of at most 64 strings');
+			return deferred(req, verb, words, (takes_stdin && type(a.stdin) == 'string') ? a.stdin : null, null);
+		}
+	};
+}
+
+const PROMPT_HEAD = 'You are helping me with my GPON SFP module (MA5671A, Peter-Pon firmware) at %s.\n';
+const PROMPT_LOGIN = 'Connect: JSON-RPC at http://%s/ubus, object "omci.agent", login user "%s" password "%s" (it reaches only this API and ends when I switch access off); or ssh root@%s if I give you ssh.\n';
+const PROMPT_NOLOGIN = 'Connect: ssh root@%s, or JSON-RPC at http://%s/ubus, object "omci.agent" (its own login is shown here once agent access is on).\n';
+const PROMPT_TAIL = 'Run `omng agent help`: it prints an index; fetch only the topics the task needs with `omng agent help TOPIC[,TOPIC]`.\n' +
+	'Make every change with `omng agent try` (it undoes itself unless confirmed).\n' +
+	'When done: run `omng agent report`, tell me which file to send, and remind me to switch agent access off. A bug for the firmware: `omng agent issue --symptom "..."`.\n';
+
+// the token (line 1 of the token file, 32 hex digits) — only while the API is on and the login is ready
+function token_of(st) {
+	if (st.enabled !== true || st.login?.ready !== true)
+		return null;
+	const t = trim(split(readfile(TOKEN) ?? '', '\n')[0] ?? '');
+	return match(t, /^[0-9a-f]{32}$/) ? t : null;
+}
+
+// the monitoring key (line 1 of its token file) — only while it is on and its login is ready
+function mon_token_of(st) {
+	if (st.monitor?.enabled !== true || st.monitor?.ready !== true)
+		return null;
+	const t = trim(split(readfile(MON_TOKEN) ?? '', '\n')[0] ?? '');
+	return match(t, /^[0-9a-f]{32}$/) ? t : null;
+}
+
+// the open experiment as the pages read it: status's summary (its time left and verdict, read now) and, when the journal's status
+// document describes the same experiment, who opened it, its note and its changes (a credential's value hidden there) — what
+// the pages tell their own trials by (the ONT Profile page's note, an imported profile's) and list
+function open_of(st) {
+	const o = st.open;
+	if (type(o) != 'object')
+		return null;
+	let d = null;
+	try { d = json(readfile(AGENT_DOC) ?? ''); } catch (e) { d = null; }
+	const v = (type(d) == 'object' && type(d.agent) == 'object') ? d.agent.open : null;
+	if (type(v) != 'object' || v.id != o.id)
+		return o;
+	return { ...o, by: v.by ?? null, note: v.note ?? null, started_s: v.started_s ?? null, changes: v.changes ?? null };
+}
+
+// the page's answer from `omng agent status --json`
+function page_of(st, addr, last) {
+	const hist = (type(st.history) == 'array') ? slice(st.history, -last) : [];
+	const tok = token_of(st);
+	const prompt = sprintf(PROMPT_HEAD, addr) + (tok ? sprintf(PROMPT_LOGIN, addr, LOGIN_USER, tok, addr) : sprintf(PROMPT_NOLOGIN, addr, addr)) +
+		PROMPT_TAIL;
+	return { ok: st.ok === true, enabled: st.enabled === true, http: st.http === true, prompt: prompt, login: st.login ?? null,
+		guide_path: st.guide_path ?? '/usr/share/omci-ng/agent/GUIDE.md', guide_method: 'omci.agent help {"args":["--all"]}',
+		open: open_of(st), attempts_24h: st.attempts_24h ?? null, timer: st.timer ?? null,
+		monitor: { enabled: st.monitor?.enabled === true, ready: st.monitor?.ready === true, user: MON_USER, token: mon_token_of(st),
+			url: sprintf('http://%s/ubus', addr), object: 'omci.monitor', method: 'telemetry' },
+		history: hist, error: (st.ok === true) ? null : (st.error ?? 'no status') };
+}
+
+function page(req, a) {
+	let addr = (type(a.address) == 'string' && match(a.address, /^[A-Za-z0-9.:\[\]-]{1,64}$/)) ? a.address : null;
+	if (!addr) {
+		const c = cursor();
+		addr = c.get('network', 'lct', 'ipaddr') ?? '192.168.1.10';
+		if (type(addr) == 'array') addr = addr[0];
+		addr = split('' + addr, '/')[0];
+	}
+	const last = (type(a.last) == 'int' && a.last > 0 && a.last <= 10) ? a.last : 10;
+	return deferred(req, 'status', [], null, (st) => page_of(st, addr, last));
+}
+
+
+// a monitoring method: no caller words at all (the monitoring login reads; it never passes arguments to a program)
+function mon_method(verb) {
+	return { args: {}, call: function(req) { return deferred(req, verb, [], null, null); } };
+}
+
+const methods = {};
+for (let v in [ ...READ, ...WRITE ])
+	methods[v] = method(v);
+methods.page = { args: { address: 'address', last: 10 }, call: function(req) { return page(req, req.args ?? {}); } };
+const monitor = {};
+for (let v in MONITOR)
+	monitor[v] = mon_method(v);
+
+return { 'omci.agent': methods, 'omci.monitor': monitor };

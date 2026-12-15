@@ -1,0 +1,54 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-theme-footstrap: a table in an app's own sideways scroller is not carded mid-scroll
+
+fitTables() asks whether a table sits in somebody else's `overflow-x` box only at rest, and never
+keeps that answer on the table's slot. Mid-scroll a freshly re-drawn table took the cramped guess
+(cards below 568 px of column), so a table re-drawn by every poll inside such a box was carded
+under the reader's thumb and un-carded when he stopped (an interrupt table on a 390 px phone: 152
+-> 517 px and back, every second).
+
+Ask before the mid-scroll branch and keep the answer on the slot: mid-scroll a slot with an answer
+reads it, one without asks inScroller() (computed style only, no layout); at rest it is always
+asked again.
+
+
+--- a/htdocs/luci-static/resources/fs-select.js
++++ b/htdocs/luci-static/resources/fs-select.js
+@@ -338,6 +338,24 @@
+ 		const key = t.id ? '#' + t.id : 'at' + Array.from(home.querySelectorAll('.table')).indexOf(t);
+ 		const known = slots.get(key);
+ 
++		/* Somebody else's scroller, asked mid-scroll too and kept on the slot like any other answer.
++		 * Asked only at rest, a table re-drawn every poll tick inside an app's own sideways-scrolling
++		 * box took the mid-scroll branch's cramped guess and was carded under the reader's thumb, then
++		 * un-carded at rest (an interrupt table on a 390px phone: 152 -> 517px and back, every second).
++		 * With the answer kept, a fresh table mid-scroll reads it; one with no answer yet asks
++		 * `inScroller()` (computed style up to the content root, no layout) rather than guess. At rest
++		 * it is always asked again, so a box that stops scrolling is re-decided there. */
++		const foreign = (fit.scrolling() && known) ? !!known.foreign : fit.inScroller(t);
++		if (foreign) {
++			t.classList.add('fs-fitted');
++			t.classList.remove('fs-stacked', 'fs-drop-xs');
++			if (!(known && known.foreign)) {
++				slots.set(key, { foreign: true, stack: false, drop: false, breakCol: -1 });
++				_slots.set(home, slots);
++			}
++			return;
++		}
++
+ 		if (fit.scrolling()) {
+ 			if (!known && cw === undefined) cw = chrome.contentWidth();
+ 			applyDecision(t, known || { stack: cw < CRAMPED, drop: false, breakCol: -1 });
+@@ -345,12 +363,6 @@
+ 			return;
+ 		}
+ 
+-		if (fit.inScroller(t)) {
+-			t.classList.add('fs-fitted');
+-			t.classList.remove('fs-stacked', 'fs-drop-xs');
+-			return;
+-		}
+-
+ 		/* the column count, read from the tree: asking forces no layout */
+ 		const shape = shapeOf(t);
+ 

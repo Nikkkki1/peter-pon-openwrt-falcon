@@ -1,0 +1,266 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] gpio: falcon: pins whose edge capture their owner acks; a pin's owner may route its bank's interrupt
+
+WHAT. Four changes to this tree's forward-port of gpio-falcon (the 103 and 106 patches):
+
+ 1. falcon_gpio_irq_set_owner_ack(irq, on): for a requested child IRQ, the cascade dispatches the pin WITHOUT acking
+    its edge capture (IRNCR); its owner acks it at the source. Cleared when the IRQ is freed.
+ 2. The cascade line is requested IRQF_NOBALANCING (never moved from /proc/irq).
+ 3. falcon_gpio_irq_route_cascade(irq, cpu): before requesting a pin, its owner routes the bank's cascade to one CPU (the
+    ICU of that CPU delivers it); for cpu != 0 the bank is then RESERVED for that pin — another pin's request is refused
+    (-EBUSY, logged) because every other GPIO handler on this board belongs to a driver that runs on CPU0 (the GPON
+    island) — and freeing the pin routes the cascade back to CPU0.
+ 4. With an owner-acked pin on the bank, a cascade interrupt that finds NO capture pending at all returns IRQ_HANDLED,
+    not IRQ_NONE: the owner served and acked its edge between the ICU dispatch and the handler's
+    IRNCR read. Pending foreign pins still return IRQ_NONE.
+
+WHY. On an SMP kernel the SFP EEPROM engine (a program on thread context 2, mod_sfp_i2c) shares its
+VPE with a Linux CPU, so GPIO1 pin 7's interrupt (an I2C START from the host) both wakes the engine from WAIT and enters
+Linux. The engine acks the capture itself when it has served the transaction; if the cascade acked it first, the line
+could drop before the engine's thread context resumed. With the owner ack the line stays asserted until the engine has
+seen it, and mod_sfp_i2c's handler masks/unmasks the pin by the engine's published state (IRNENCLR/IRNENSET, atomic).
+The engine is bound to the VPE whose ICU the cascade is enabled on; mod_sfp_i2c routes GPIO1 to CPU1 (the engine shares VPE1
+with CPU1, away from CPU0's GPON interrupts), and moving the cascade from /proc/irq would silently stop its wakes,
+hence NOBALANCING.
+Change 4: the engine acks a capture as soon as it has served the edge, Linux's dispatch reads the ICU
+first and IRNCR later; an ack landing between the two left the handler with nothing pending, and IRQ_NONE counts towards
+the core's spurious detector (kernel/irq/spurious.c: 99,900 unhandled in 100,000 disable the line) — a disabled cascade
+would leave the engine without wakes for good. Measured: 72 such interrupts in 5,000 software-triggered edges with CPU1
+under an IPI load, 1 in 5,000 idle (with an engine that holds an idle-bus edge 30 us).
+
+
+--- a/drivers/gpio/gpio-falcon.c
++++ b/drivers/gpio/gpio-falcon.c
+@@ -20,6 +20,7 @@
+ #include <linux/spinlock.h>
+ 
+ #include <lantiq_soc.h>
++#include <falcon_gpio.h>
+ 
+ /* --- Falcon GPIO port register offsets (0x80 window) --- */
+ #define GPIO_OUT	0x00
+@@ -57,6 +58,19 @@
+ 	 * exactly while this is non-zero.
+ 	 */
+ 	u32		irq_owned;
++	/*
++	 * Owned pins whose edge capture (IRNCR) the cascade must NOT ack: their
++	 * owner acks it at the source (falcon_gpio_irq_set_owner_ack()).  A
++	 * subset of irq_owned, written under irq_lock, read locklessly.
++	 */
++	u32		irq_owner_ack;
++	/*
++	 * Non-zero while the bank's cascade is routed to a CPU other than CPU0
++	 * (falcon_gpio_irq_route_cascade()): the ONE pin allowed an IRQ on this
++	 * bank.  Any other pin's request is refused, so no handler of another
++	 * driver (all expect CPU0 on this board) can follow the cascade there.
++	 */
++	u32		irq_exclusive;
+ 	raw_spinlock_t	irq_lock;
+ 	bool		foreign_warned;
+ };
+@@ -197,6 +211,16 @@
+ 		return ret;
+ 
+ 	raw_spin_lock_irqsave(&p->irq_lock, flags);
++	if (p->irq_exclusive && !(p->irq_exclusive & BIT(hwirq))) {
++		u32 owner = p->irq_exclusive;
++
++		raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++		dev_err(gc->parent,
++			"%s: pin %lu refused: the bank's interrupt is routed to another CPU for pin %lu alone\n",
++			p->name, (unsigned long)hwirq, __ffs(owner));
++		gpiochip_relres_irq(gc, hwirq);
++		return -EBUSY;
++	}
+ 	foreign = port_r32(p, GPIO_IRNEN) & ~p->irq_owned;
+ 	if (foreign)
+ 		dev_warn(gc->parent,
+@@ -219,13 +243,17 @@
+ 	struct falcon_gpio_port *p = gpiochip_get_data(gc);
+ 	irq_hw_number_t hwirq = irqd_to_hwirq(d);
+ 	unsigned long flags;
+-	bool last;
++	bool last, routed;
+ 
+ 	raw_spin_lock_irqsave(&p->irq_lock, flags);
+ 	last = p->irq_owned == BIT(hwirq);
++	routed = p->irq_exclusive == BIT(hwirq);
++	if (routed)
++		WRITE_ONCE(p->irq_exclusive, 0);
+ 	if (last)
+-		disable_irq_nosync(p->cascade_irq);	/* non-lazy: clears ICU0 IER */
++		disable_irq_nosync(p->cascade_irq);	/* non-lazy: clears the IER bit on every ICU */
+ 	WRITE_ONCE(p->irq_owned, p->irq_owned & ~BIT(hwirq));
++	WRITE_ONCE(p->irq_owner_ack, p->irq_owner_ack & ~BIT(hwirq));
+ 	/*
+ 	 * The line was masked by irq_shutdown() before we got here; drop any
+ 	 * edge it captured first, so a pin nobody owns any more cannot keep
+@@ -237,6 +265,9 @@
+ 	/* no cascade handler may still be running once the last child is gone */
+ 	if (last)
+ 		synchronize_irq(p->cascade_irq);
++	/* the bank's interrupt goes back to CPU0, where every other user of it expects it */
++	if (routed)
++		irq_set_affinity(p->cascade_irq, cpumask_of(0));
+ 
+ 	gpiochip_relres_irq(gc, hwirq);
+ }
+@@ -270,6 +301,19 @@
+ 	int off;
+ 
+ 	if (!mine) {
++		/*
++		 * Nothing of ours pending. With a pin whose capture its OWNER acks
++		 * (falcon_gpio_irq_set_owner_ack()) that is expected: the owner --
++		 * the SFP EEPROM engine on a hardware thread, GPIO1 pin 7 -- may
++		 * serve and ack its edge between the ICU dispatch that brought us
++		 * here and the IRNCR read above.  That interrupt was handled, by
++		 * its owner; IRQ_NONE would feed the spurious-IRQ detector, which
++		 * disables the line after 99,900 such in 100,000 -- and with it
++		 * every later wake of that thread.  Foreign pins still pending
++		 * keep IRQ_NONE.
++		 */
++		if (!irncr && READ_ONCE(p->irq_owner_ack))
++			return IRQ_HANDLED;
+ 		if (irncr && !p->foreign_warned) {
+ 			p->foreign_warned = true;
+ 			dev_warn(p->gpio_chip.parent,
+@@ -279,13 +323,101 @@
+ 		return IRQ_NONE;
+ 	}
+ 
+-	port_w32(p, mine, GPIO_IRNCR);	/* ack at source, own pins only */
++	/* ack at source, own pins only — except those whose owner acks them */
++	port_w32(p, mine & ~READ_ONCE(p->irq_owner_ack), GPIO_IRNCR);
+ 	for_each_set_bit(off, &mine, p->gpio_chip.ngpio)
+ 		generic_handle_domain_irq(p->gpio_chip.irq.domain, off);
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++/**
++ * falcon_gpio_irq_set_owner_ack() - leave a pin's edge capture to its handler
++ * @irq: a requested Linux IRQ of a falcon GPIO pin
++ * @on: true: the cascade dispatches the pin without acking IRNCR; false: back
++ *	to the default (the cascade acks before dispatching)
++ *
++ * For a pin whose capture is shared with another master that acks it itself
++ * (the SFP EEPROM engine on a thread context acks GPIO1 pin 7 when it has
++ * served the transaction): the Linux handler sees the capture still pending
++ * and decides, and the line stays asserted until that master acks — so a
++ * hardware thread parked in WAIT on the same VPE cannot have its wake taken
++ * away by the Linux handler.  Cleared when the IRQ is freed.
++ * Return: 0, or -EINVAL when @irq is not a falcon GPIO pin's.
++ */
++int falcon_gpio_irq_set_owner_ack(unsigned int irq, bool on)
++{
++	struct irq_data *d = irq_get_irq_data(irq);
++	struct falcon_gpio_port *p;
++	unsigned long flags;
++	u32 bit;
++
++	if (!d || irq_data_get_irq_chip(d) != &falcon_gpio_irqchip)
++		return -EINVAL;
++	p = gpiochip_get_data(irq_data_get_irq_chip_data(d));
++	bit = BIT(irqd_to_hwirq(d));
++
++	raw_spin_lock_irqsave(&p->irq_lock, flags);
++	if (!(p->irq_owned & bit)) {
++		raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++		return -EINVAL;
++	}
++	WRITE_ONCE(p->irq_owner_ack, on ? (p->irq_owner_ack | bit) : (p->irq_owner_ack & ~bit));
++	raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(falcon_gpio_irq_set_owner_ack);
++
++/**
++ * falcon_gpio_irq_route_cascade() - deliver one pin's bank interrupt to a chosen CPU
++ * @irq: the Linux IRQ of a falcon GPIO pin (gpio_to_irq()), BEFORE it is requested
++ * @cpu: an online CPU; 0 = the default (icu_map's)
++ *
++ * The bank's cascade line is delivered by ONE ICU — CPU n's for an effective
++ * affinity of {n} (arch/mips/lantiq/irq.c ltq_enable_irq()).  For @cpu != 0 the
++ * bank is RESERVED for this pin until its IRQ is freed: another pin's request
++ * is refused (-EBUSY), because every other GPIO handler on this board belongs
++ * to a driver that must run on CPU0.  Freeing the pin's IRQ routes the cascade
++ * back to CPU0.  The SFP EEPROM engine (mod_sfp_i2c) uses it to put GPIO1 —
++ * the I2C START that wakes its thread context — on the VPE the engine shares,
++ * CPU1's.
++ * Return: 0; -EINVAL (not a falcon pin, @cpu offline, no cascade, or a kernel
++ * without SMP); -EBUSY (the bank already has a requested IRQ).
++ */
++int falcon_gpio_irq_route_cascade(unsigned int irq, unsigned int cpu)
++{
++	struct irq_data *d = irq_get_irq_data(irq);
++	struct falcon_gpio_port *p;
++	unsigned long flags;
++	int ret;
++
++	if (!d || irq_data_get_irq_chip(d) != &falcon_gpio_irqchip)
++		return -EINVAL;
++	if (cpu >= nr_cpu_ids || !cpu_online(cpu))
++		return -EINVAL;
++	p = gpiochip_get_data(irq_data_get_irq_chip_data(d));
++	if (!p->cascade_irq)
++		return -EINVAL;
++
++	raw_spin_lock_irqsave(&p->irq_lock, flags);
++	if (p->irq_owned) {
++		raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++		return -EBUSY;
++	}
++	WRITE_ONCE(p->irq_exclusive, cpu ? BIT(irqd_to_hwirq(d)) : 0);
++	raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++
++	/* the cascade is disabled (no child yet): its first enable programs @cpu's ICU */
++	ret = irq_set_affinity(p->cascade_irq, cpumask_of(cpu));
++	if (ret) {
++		raw_spin_lock_irqsave(&p->irq_lock, flags);
++		WRITE_ONCE(p->irq_exclusive, 0);
++		raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++	}
++	return ret;
++}
++EXPORT_SYMBOL_GPL(falcon_gpio_irq_route_cascade);
++
+ static int falcon_gpio_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -354,8 +486,17 @@
+ 	if (virq > 0) {
+ 		raw_spin_lock_init(&p->irq_lock);
+ 		p->cascade_irq = virq;
++		/*
++		 * NOBALANCING: the cascade's CPU is the VPE whose ICU sees the
++		 * bank's interrupt, and a hardware thread waiting on that VPE
++		 * (the SFP EEPROM engine, GPIO1) is bound to it — moving the
++		 * line from /proc/irq would silently stop that thread's wakes.
++		 * Its CPU is CPU0 (icu_map) unless the pin's owner routes it
++		 * (falcon_gpio_irq_route_cascade()); never from user space.
++		 */
+ 		ret = devm_request_irq(dev, virq, falcon_gpio_irq_handler,
+-				       IRQF_NO_AUTOEN, "gpio_cascade", p);
++				       IRQF_NO_AUTOEN | IRQF_NOBALANCING,
++				       "gpio_cascade", p);
+ 		if (ret)
+ 			return ret;
+ 	}
+--- /dev/null
++++ b/arch/mips/include/asm/mach-lantiq/falcon/falcon_gpio.h
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* falcon_gpio.h — what drivers/gpio/gpio-falcon.c offers beyond gpiolib */
++#ifndef _FALCON_GPIO_H
++#define _FALCON_GPIO_H
++
++#include <linux/types.h>
++
++/* leave a requested pin's edge capture (IRNCR) to its owner instead of acking it in the cascade (gpio-falcon.c) */
++int falcon_gpio_irq_set_owner_ack(unsigned int irq, bool on);
++/* deliver a pin's bank interrupt to @cpu (before requesting the pin); the bank is then that pin's alone until it is freed */
++int falcon_gpio_irq_route_cascade(unsigned int irq, unsigned int cpu);
++
++#endif

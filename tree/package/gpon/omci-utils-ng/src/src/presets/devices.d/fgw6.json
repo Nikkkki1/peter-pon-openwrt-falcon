@@ -1,0 +1,76 @@
+{
+ "name": "fgw6",
+ "label": "MEO FGW6 (Altice Labs GR141IG)",
+ "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware 3GN9030300r32",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "model",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware",
+  "recording"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "GR141IG",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "fgw6",
+ "lines": [
+  {
+   "operator": "MEO",
+   "country": "PT",
+   "olt_vendor": "PTIN",
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
+  }
+ ],
+ "operators": [
+  "MEO"
+ ],
+ "operators_src": "DATA: the model's own firmware",
+ "router_advice": [
+  {
+   "kind": "wan_vlan",
+   "vid": 12,
+   "tagged": true,
+   "required": true,
+   "evidence": "model",
+   "lines": 1,
+   "src": "DATA: a recording of a line"
+  },
+  {
+   "kind": "wan_proto",
+   "proto": "dhcp",
+   "required": true,
+   "evidence": "model",
+   "lines": 1,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "dhcp_vendor_class",
+   "text": "meods00",
+   "required": false,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "igmp_version",
+   "v": 2,
+   "required": true,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "wan_mac_gateway",
+   "required": true,
+   "evidence": "provisional",
+   "lines": 1,
+   "src": "a recording of a line"
+  }
+ ]
+}

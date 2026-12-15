@@ -1,0 +1,213 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] gpio: falcon: give each bank its pin ranges, so a GPIO request switches the pad to GPIO
+
+THE PROBLEM. A GPIO request never changed a pad's function. The falcon GPIO chips use
+gpiochip_generic_request / gpiochip_generic_free, and in 6.18 both return at once while the
+chip's OWN list of pin ranges is empty (drivers/gpio/gpiolib.c gpiochip_generic_request:
+`if (list_empty(&gc->gpiodev->pin_ranges)) return 0;`, the same in _free). This tree's driver
+(the 103 and 916 patches) registered its range only on the pin controller's side (pinctrl_add_gpio_range through
+pinctrl_falcon_add_gpio_range), which that test never sees, and the device tree has no
+gpio-ranges. So the pin controller's gpio_request_enable (pinctrl-lantiq.c
+ltq_pmx_gpio_request_enable -> pinctrl-falcon.c falcon_mux_apply) never ran: a requested line
+drove the GPIO block's output register while the pad kept whatever function it had (on the
+MA5671A, GPIO 34 -- the write-protect pin of a board's SFP memory chip -- stayed on its SPI
+function).
+
+WHAT THE VENDOR'S KERNEL DOES. The vendor's kernel 3.10 switches the pad at the request and leaves
+it switched after the free: under the vendor's firmware, exporting GPIO 32 takes the serial TX
+pad away, and it comes back only after an unexport plus a write of 0 to the pad's mux register.
+The vendor U-Boot does the same in its own GPIO code.
+
+THE CHANGE. Each bank gets its pin ranges the way gpiolib intends for a driver without
+gpio-ranges in its device tree: gpio_chip.add_pin_ranges -> gpiochip_add_pin_range(gc, <the pin
+controller's device name>, 0, bank * 32, n), called by gpiolib from gpiochip_add_data() once the
+dynamic base is assigned. n = the pins of the bank, from its first, that have a row in the
+controller's mux table (falcon_mfp[]: 15 in bank 0, 14 in bank 1, 25 in bank 2, none in banks 3
+and 4), capped at the bank's line count (a package whose bank 0 has fewer pads -- a
+Zyxel board registers no pad 5 or 6 -- gets fewer). Banks 3 and 4 get no range, so their requests
+switch nothing, as before (with a range they would fail: no mux row). The private range and
+pinctrl_falcon_add_gpio_range() go; pinctrl_falcon_gpio_pins() tells the GPIO driver the
+controller's name and the count (-EPROBE_DEFER until the controller is registered). The pin
+numbering is unchanged: line n of bank b is pin b * 32 + n, whatever base gpiolib assigned.
+
+WHAT A REQUEST NOW WRITES. ltq_pmx_gpio_request_enable writes the index of GPIO in the pin's
+mux row: 0 for io1, io2, io3 (whose row is GPIO, GPIO), 1 for every other pin. The free writes
+nothing (the controller has no gpio_disable_free): the pad stays GPIO until something else sets
+it. The controller is not strict, so a request wins over a pin group a device tree state claimed.
+The pads our drivers, our userland and our device tree request:
+
+  pad   mux row             writes  requested by
+  io34  SPI  GPIO             1     mod_sfp_i2c init, output high (the chip's write protect) -- the fix
+  io39  I2C  GPIO             1     mod_sfp_i2c init (the router's SDA)
+  io40  I2C  GPIO             1     mod_sfp_i2c init (the router's SCL)
+  io3   GPIO GPIO             0     mod_optic init, "RX_LOS", output high (both values are GPIO)
+  io5   NTR  GPIO PPS         1     mod_onu init (the GPIO 5 probe: request, drive high, float,
+                                    read, free); the LOS pin (sfp_pins los 5): mod_onu's claim when
+                                    the rx_los status is on, else config_onu's sysfs export, driven low
+  io2   GPIO GPIO             0     mod_optic tx_fault (the G-010S-A's row)
+  io32  ASC  GPIO             1     config_onu's module-present export (the G-010S-A's row; the
+                                    serial console's TX pad -- as under the vendor's kernel)
+  io45  SLIC GPIO PCM ASC     1     mod_optic tx_fault (the Zyxel's row)
+  io7/8 MDIO GPIO             1     exported as inputs in one capture; exporter not identified
+  (any) per its row           -     optic signal-detect port and the SyncE pins: only when configured
+TX_DISABLE is 255 (no pin) on every board row we ship. io32/io33 also change function through
+mod_onu's asc0 states (the device tree's lantiq,mux), which is not a GPIO request.
+The MA5671A device tree has no GPIO consumer (the SoC I2C master node, which names io39/io40, is
+disabled) and no hog.
+
+HOW TO CHECK. Before and after, on a unit:
+  cat /sys/kernel/debug/pinctrl/*/pinconf-pins    (the "mux N" of each pad)
+  cat /sys/kernel/debug/pinctrl/*/pinmux-pins     (each requested pin names its GPIO owner)
+  cat /sys/kernel/debug/pinctrl/*/gpio-ranges     (three ranges: gpio0 pins 0-14, gpio1 32-45,
+                                                          gpio2 64-88)
+  devmem 0x1E800408 32                                  (PADCTRL1 MUX2 = io34: reads 1)
+The diff of the pinconf-pins dumps must be exactly the pads of the table that are requested on
+that board, each to the value shown.
+
+HAZARD, io5. On the MA5671A io5 is the SFP RX_LOS line to the router. With this patch the
+mod_onu probe's request switches io5 to GPIO, so its drive-high step (a few microseconds, once
+per boot, ~0.5 s after the kernel starts) reaches the pin, and the pad stays a GPIO input after
+the free; later drives of the LOS pin reach it too. The vendor's kernel 3.10 does the same (it switches
+at the request).
+
+
+diff -urN a/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h b/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
+--- a/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
++++ b/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
+@@ -69,7 +69,7 @@
+ 
+ /* allow the gpio and pinctrl drivers to talk to each other */
+ extern int pinctrl_falcon_get_range_size(int id);
+-extern void pinctrl_falcon_add_gpio_range(struct pinctrl_gpio_range *range);
++extern int pinctrl_falcon_gpio_pins(unsigned int bank, const char **devname);
+ 
+ /*
+  * to keep the irq code generic we need to define this to 0 as falcon
+diff -urN a/drivers/gpio/gpio-falcon.c b/drivers/gpio/gpio-falcon.c
+--- a/drivers/gpio/gpio-falcon.c
++++ b/drivers/gpio/gpio-falcon.c
+@@ -51,7 +51,7 @@
+ 
+ /* pinmux helpers exported (non-static) by drivers/pinctrl/pinctrl-falcon.c */
+ extern int  pinctrl_falcon_get_range_size(int id);
+-extern void pinctrl_falcon_add_gpio_range(struct pinctrl_gpio_range *range);
++extern int  pinctrl_falcon_gpio_pins(unsigned int bank, const char **devname);
+ 
+ struct falcon_gpio_port {
+ 	struct gpio_chip gpio_chip;
+@@ -59,6 +59,7 @@
+ 	unsigned int	cascade_irq;
+ 	struct clk	*clk;
+ 	char		name[8];
++	unsigned int	bank;		/* lantiq,bank: line n is SoC pin bank * 32 + n */
+ 	/*
+ 	 * Pins of this bank whose child IRQ Linux has requested (bit = hwirq).
+ 	 * Written only under irq_lock from irq_request/release_resources;
+@@ -426,12 +427,36 @@
+ }
+ EXPORT_SYMBOL_GPL(falcon_gpio_irq_route_cascade);
+ 
++/*
++ * The pads a GPIO request switches. gpiochip_generic_request() reaches the
++ * pin controller only through the chip's OWN pin ranges and returns at once
++ * while it has none, so the bank's lines are mapped here to the controller's
++ * pins: line n of bank b is pin b * 32 + n, for as many pins as the
++ * controller has a mux row (falcon_mfp[]). A request then sets the pad's mux
++ * to GPIO (ltq_pmx_gpio_request_enable() writes the index of GPIO in the
++ * pin's row), as the 3.10 driver did through pinctrl_request_gpio(); a free
++ * leaves the pad as it is (the controller has no gpio_disable_free). A bank
++ * without mux rows (3 and 4) gets no range: its requests switch nothing.
++ * gpiolib calls this from gpiochip_add_data() after the base is assigned and
++ * before the irqchip, unless the node has a gpio-ranges property.
++ */
++static int falcon_gpio_add_pin_ranges(struct gpio_chip *gc)
++{
++	struct falcon_gpio_port *p = container_of(gc, struct falcon_gpio_port, gpio_chip);
++	const char *pctl = NULL;
++	int n = pinctrl_falcon_gpio_pins(p->bank, &pctl);
++
++	if (n <= 0)
++		return n;	/* -EPROBE_DEFER: no pin controller yet; 0: no mux row */
++	return gpiochip_add_pin_range(gc, pctl, 0, p->bank * PINS_PER_PORT,
++				      min_t(unsigned int, n, gc->ngpio));
++}
++
+ static int falcon_gpio_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct device_node *node = dev->of_node;
+ 	struct falcon_gpio_port *p;
+-	struct pinctrl_gpio_range *range;
+ 	u32 bank;
+ 	int size, virq, ret;
+ 
+@@ -445,9 +470,6 @@
+ 	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
+ 	if (!p)
+ 		return -ENOMEM;
+-	range = devm_kzalloc(dev, sizeof(*range), GFP_KERNEL);
+-	if (!range)
+-		return -ENOMEM;
+ 
+ 	p->port = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(p->port))
+@@ -459,11 +481,13 @@
+ 	clk_activate(p->clk);
+ 
+ 	snprintf(p->name, sizeof(p->name), "gpio%u", bank);
++	p->bank = bank;
+ 	p->gpio_chip.label		= p->name;
+ 	p->gpio_chip.parent		= dev;
+ 	p->gpio_chip.owner		= THIS_MODULE;
+ 	p->gpio_chip.request		= gpiochip_generic_request;
+ 	p->gpio_chip.free		= gpiochip_generic_free;
++	p->gpio_chip.add_pin_ranges	= falcon_gpio_add_pin_ranges;
+ 	p->gpio_chip.direction_input	= falcon_gpio_direction_input;
+ 	p->gpio_chip.direction_output	= falcon_gpio_direction_output;
+ 	p->gpio_chip.get		= falcon_gpio_get;
+@@ -513,14 +537,6 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	range->name	= "FALCON GPIO";
+-	range->id	= bank;
+-	range->base	= p->gpio_chip.base;	/* the base gpiolib assigned */
+-	range->pin_base	= bank * PINS_PER_PORT;	/* pinctrl's pins keep the SoC numbering */
+-	range->npins	= p->gpio_chip.ngpio;
+-	range->gc	= &p->gpio_chip;
+-	pinctrl_falcon_add_gpio_range(range);
+-
+ 	platform_set_drvdata(pdev, p);
+ 	WRITE_ONCE(falcon_ports[bank], p);	/* published last: falcon_gpio_num() reads it locklessly */
+ 	return 0;
+diff -urN a/drivers/pinctrl/pinctrl-falcon.c b/drivers/pinctrl/pinctrl-falcon.c
+--- a/drivers/pinctrl/pinctrl-falcon.c
++++ b/drivers/pinctrl/pinctrl-falcon.c
+@@ -464,9 +464,25 @@
+ 	return fls(avail);
+ }
+ 
+-void pinctrl_falcon_add_gpio_range(struct pinctrl_gpio_range *range)
++/*
++ * For gpio-falcon's pin ranges: this controller's device name, and how many
++ * pins of @bank, from its first (bank * 32), have a mux row in falcon_mfp[]
++ * -- the pads a GPIO request can switch to GPIO. 0 for a bank without rows
++ * (3 and 4); -EPROBE_DEFER until the controller is registered.
++ */
++int pinctrl_falcon_gpio_pins(unsigned int bank, const char **devname)
+ {
+-	pinctrl_add_gpio_range(falcon_info.pctrl, range);
++	unsigned int i, n = 0;
++
++	if (IS_ERR_OR_NULL(falcon_info.pctrl))
++		return -EPROBE_DEFER;
++	if (bank >= PORTS)
++		return 0;
++	for (i = 0; i < ARRAY_SIZE(falcon_mfp); i++)	/* rows in ascending pin order */
++		if (falcon_mfp[i].pin == bank * PINS + n)
++			n++;
++	*devname = pinctrl_dev_get_devname(falcon_info.pctrl);
++	return n;
+ }
+ 
+ static int pinctrl_falcon_probe(struct platform_device *pdev)

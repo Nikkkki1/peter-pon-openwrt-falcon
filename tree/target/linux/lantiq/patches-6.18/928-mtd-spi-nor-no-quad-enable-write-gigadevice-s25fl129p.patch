@@ -1,0 +1,188 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: mtd: spi-nor: no quad-enable write a GigaDevice GD25Q64 / GD25Q128 or an S25FL129P cannot take
+
+Our board device tree grants four receive lines, so
+spi-nor selects a quad read wherever a part offers one and, before the
+read map is created, sets the part's quad enable bit with the entry's
+quad_enable method; a failure there fails spi_nor_init() and so the
+probe: the root file system is on this part, and the unit is left with
+no root, recoverable only over serial.
+
+GigaDevice c84017 (GD25Q64) and c84018 (GD25Q128). spi-nor 6.18's entries
+carry static parameters plus SFDP; the quad enable they end with is the
+core default, spi_nor_sr2_bit1_quad_enable(): read SR2 with 35h and, when
+QE (bit S9) is clear, write SR1 and SR2 in ONE Write Status 01h with two data
+bytes, then read both back. The GD25Q64C datasheet (section 7.5) and the GD25Q64E
+datasheet (section 7.4) both say Write Status 01h / 31h / 11h writes S7-S0 /
+S15-S8 / S23-S16 and is executed only when CS# rises after the EIGHTH data
+bit - "Otherwise, the Write Status Register (WRSR) command is not
+executed". The 16-bit 01h is therefore never executed on either revision:
+a part whose QE is clear fails the read-back (-EIO) and the probe. The C
+part's SFDP is JESD216 rev 0 (9 DWORDs: no QER); the E part's BFPT declares
+QER 110b (SR2 written with 31h, one byte), a value this kernel reserves
+(sfdp.c "BFPT QER reserved value used"), so neither reaches a method the
+part takes. A Zyxel PMG3000-D20B in service (GD25Q64) probed only
+because its QE was already set. The GD25Q128's datasheet was
+not read.
+
+Spansion S25FL129P (s25fl129p0 / s25fl129p1): its datasheet was not read
+either (the S25FL128S's, which shares the first five ID bytes, was).
+
+For those four entries the quad enable becomes
+spi_nor_sr2_bit1_quad_enable_read_only(): SR2 / CR is read with 35h - the
+command the core's method already reads it with - and NEVER written.
+QE set (by the vendor's firmware or the factory): the quad read stays, as
+today. QE clear, or the read failing: one warning, the probe goes on, and
+spi-falcon serves the quad read only if the first 256 bytes read the same
+with 3Bh and 6Bh (the 914 patch) - a part whose QE is clear does not drive
+IO2/IO3, so the window stays on Dual Output Read 3Bh 1-1-2, which needs
+no QE. Nothing else of those entries changes; every other part (the
+S25FL128S and the W25Q128 our units carry, the Macronix c22018 of the
+921 / 922 patches) is untouched.
+
+Not done here: writing QE with 31h (the method both GD25Q64 datasheets and
+the E part's QER name). The GD25Q64E datasheet itself advises keeping QE 0
+where the board ties WP# or HOLD# to a supply rail (a quad read would then
+drive IO2/IO3 against it), and the one GigaDevice board seen (the Zyxel)
+does not carry IO2/IO3 to the SoC; a write the vendor's firmware did not
+make is not made here.
+
+
+diff -urN a/drivers/mtd/spi-nor/core.c b/drivers/mtd/spi-nor/core.c
+--- a/drivers/mtd/spi-nor/core.c
++++ b/drivers/mtd/spi-nor/core.c
+@@ -1867,6 +1867,35 @@
+ }
+ 
+ /**
++ * spi_nor_sr2_bit1_quad_enable_read_only() - check the Quad Enable BIT(1) in
++ * the Status Register 2 of a part whose Write Status this driver cannot issue
++ * correctly, and never write it.
++ * @nor:       pointer to a 'struct spi_nor'.
++ *
++ * For an entry whose part executes no Write Status command spi-nor's quad
++ * enable would send (the GigaDevice GD25Q64C / GD25Q64E take 01h only with
++ * ONE data byte, so spi_nor_sr2_bit1_quad_enable()'s 16-bit 01h is not
++ * executed and the read-back fails the probe), or whose datasheet we have not
++ * read. The bit is read with 35h - the command spi_nor_sr2_bit1_quad_enable()
++ * reads it with - and never written: set (by the vendor's firmware or the
++ * factory), the quad read stays; clear, or not readable, one warning and the
++ * probe goes on. The controller must then not serve the quad read unless it
++ * reads right (spi-falcon: the first 256 bytes the same with 3Bh and 6Bh).
++ *
++ * Return: 0 always.
++ */
++int spi_nor_sr2_bit1_quad_enable_read_only(struct spi_nor *nor)
++{
++	int ret = spi_nor_read_cr(nor, nor->bouncebuf);
++
++	if (ret || !(nor->bouncebuf[0] & SR2_QUAD_EN_BIT1))
++		dev_warn_once(nor->dev,
++			      "quad enable bit not set and not written (%d): quad reads only if they match dual reads\n",
++			      ret);
++	return 0;
++}
++
++/**
+  * spi_nor_sr2_bit1_quad_enable() - set the Quad Enable BIT(1) in the Status
+  * Register 2.
+  * @nor:       pointer to a 'struct spi_nor'.
+diff -urN a/drivers/mtd/spi-nor/core.h b/drivers/mtd/spi-nor/core.h
+--- a/drivers/mtd/spi-nor/core.h
++++ b/drivers/mtd/spi-nor/core.h
+@@ -624,6 +624,7 @@
+ void spi_nor_unlock_and_unprep(struct spi_nor *nor);
+ int spi_nor_sr1_bit6_quad_enable(struct spi_nor *nor);
+ int spi_nor_sr2_bit1_quad_enable(struct spi_nor *nor);
++int spi_nor_sr2_bit1_quad_enable_read_only(struct spi_nor *nor);
+ int spi_nor_sr2_bit7_quad_enable(struct spi_nor *nor);
+ int spi_nor_read_id(struct spi_nor *nor, u8 naddr, u8 ndummy, u8 *id,
+ 		    enum spi_nor_protocol reg_proto);
+diff -urN a/drivers/mtd/spi-nor/gigadevice.c b/drivers/mtd/spi-nor/gigadevice.c
+--- a/drivers/mtd/spi-nor/gigadevice.c
++++ b/drivers/mtd/spi-nor/gigadevice.c
+@@ -33,6 +33,28 @@
+ 	.post_bfpt = gd25q256_post_bfpt,
+ };
+ 
++/*
++ * GD25Q64C datasheet section 7.5, GD25Q64E datasheet section 7.4: Write Status 01h / 31h /
++ * 11h writes S7-S0 / S15-S8 / S23-S16 and is executed only when CS# rises
++ * after the EIGHTH data bit ("Otherwise, the Write Status Register (WRSR)
++ * command is not executed"). The core's quad enable for these entries is
++ * spi_nor_sr2_bit1_quad_enable(), one 16-bit 01h (the C part's JESD216 rev 0
++ * BFPT has no QER; the E part's QER 110b - SR2 written with 31h - is a value
++ * this kernel reserves): never executed, so a part with QE (bit S9) clear fails
++ * the read-back and the probe - no root file system. The GD25Q128's datasheet
++ * was not read. No quad-enable write for either ID.
++ */
++static int gd25q_late_init(struct spi_nor *nor)
++{
++	nor->params->quad_enable = spi_nor_sr2_bit1_quad_enable_read_only;
++
++	return 0;
++}
++
++static const struct spi_nor_fixups gd25q_fixups = {
++	.late_init = gd25q_late_init,
++};
++
+ static const struct flash_info gigadevice_nor_parts[] = {
+ 	{
+ 		.id = SNOR_ID(0xc8, 0x40, 0x10),
+@@ -58,12 +80,14 @@
+ 		.size = SZ_8M,
+ 		.flags = SPI_NOR_HAS_LOCK | SPI_NOR_HAS_TB,
+ 		.no_sfdp_flags = SECT_4K | SPI_NOR_DUAL_READ | SPI_NOR_QUAD_READ,
++		.fixups = &gd25q_fixups,
+ 	}, {
+ 		.id = SNOR_ID(0xc8, 0x40, 0x18),
+ 		.name = "gd25q128",
+ 		.size = SZ_16M,
+ 		.flags = SPI_NOR_HAS_LOCK | SPI_NOR_HAS_TB,
+ 		.no_sfdp_flags = SECT_4K | SPI_NOR_DUAL_READ | SPI_NOR_QUAD_READ,
++		.fixups = &gd25q_fixups,
+ 	}, {
+ 		.id = SNOR_ID(0xc8, 0x40, 0x19),
+ 		.name = "gd25q256",
+diff -urN a/drivers/mtd/spi-nor/spansion.c b/drivers/mtd/spi-nor/spansion.c
+--- a/drivers/mtd/spi-nor/spansion.c
++++ b/drivers/mtd/spi-nor/spansion.c
+@@ -791,6 +791,21 @@
+ 	.post_bfpt = s25fs_s_nor_post_bfpt_fixups,
+ };
+ 
++/*
++ * S25FL129P (both sector options): its datasheet was not read, so no
++ * quad-enable write - the configuration register's QUAD bit is only read.
++ */
++static int s25fl129p_late_init(struct spi_nor *nor)
++{
++	nor->params->quad_enable = spi_nor_sr2_bit1_quad_enable_read_only;
++
++	return 0;
++}
++
++static const struct spi_nor_fixups s25fl129p_fixups = {
++	.late_init = s25fl129p_late_init,
++};
++
+ static const struct flash_info spansion_nor_parts[] = {
+ 	{
+ 		.id = SNOR_ID(0x01, 0x02, 0x12),
+@@ -887,6 +902,7 @@
+ 		.sector_size = SZ_256K,
+ 		.no_sfdp_flags = SPI_NOR_DUAL_READ | SPI_NOR_QUAD_READ,
+ 		.mfr_flags = USE_CLSR,
++		.fixups = &s25fl129p_fixups,
+ 	}, {
+ 		.id = SNOR_ID(0x01, 0x20, 0x18, 0x4d, 0x01, 0x80),
+ 		.name = "s25fl128s1",
+@@ -906,6 +922,7 @@
+ 		.size = SZ_16M,
+ 		.no_sfdp_flags = SPI_NOR_DUAL_READ | SPI_NOR_QUAD_READ,
+ 		.mfr_flags = USE_CLSR,
++		.fixups = &s25fl129p_fixups,
+ 	}, {
+ 		.id = SNOR_ID(0x01, 0x40, 0x13),
+ 		.name = "s25fl204k",

@@ -1,0 +1,55 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: spi: falcon: no CMD_PEND poll between the data chunks of one write
+
+ - A write's 4-byte chunks (SFDATA + SFCMD) go out back to back, with one
+   wait at the end of the operation instead of one per chunk. The EBU
+   holds a register write back while the previous command is still
+   shifting out: the vendor U-Boot's write loop (ebu_spi.c state_write)
+   has no poll at all, and 64 KiB written that way at 25 MHz read back
+   exact with SFSTAT.CMD_OVWRT_ERR clear. A page program loses
+   64 SFSTAT reads (~0.3-0.5 us each).
+
+ - After the final wait, SFSTAT.CMD_OVWRT_ERR is checked: if the EBU ever
+   refused a chunk instead of holding it back, the write fails (-EIO)
+   loudly instead of programming wrong data. ebu_lock is still never
+   released with a command pending.
+
+
+--- a/drivers/spi/spi-falcon.c
++++ b/drivers/spi/spi-falcon.c
+@@ -81,6 +81,7 @@
+ #define SFCMD_DLEN_OFFSET	9
+ /* Command Error */
+ #define SFSTAT_CMD_ERR		0x20000000
++#define SFSTAT_CMD_OVWRT_ERR	0x40000000	/* an indirect command started while one was pending */
+ /* Access Command Pending */
+ #define SFSTAT_CMD_PEND		0x00400000
+ /* Frequency set to 100MHz. */
+@@ -892,11 +893,23 @@
+ 			ltq_ebu_w32(val, SFDATA);
+ 			ltq_ebu_w32(sfcmd | (len << SFCMD_DLEN_OFFSET), SFCMD);
+ 			sfcmd &= ~(SFCMD_ALEN_MASK | SFCMD_DUMLEN_MASK);
+-
+-			ret = falcon_sflash_wait_cmd(dev);
+-			if (ret)
+-				goto out;
+ 		} while (bytelen);
++
++		/*
++		 * No poll between the chunks of one write: the EBU
++		 * holds a register write back while the previous command is still
++		 * shifting out - the vendor U-Boot's write loop relies on it, and
++		 * 64 KiB written that way at 25 MHz read back exact
++		 * with CMD_OVWRT_ERR clear. One wait at the end (the lock is never
++		 * released with a command pending), and if the EBU ever refused a
++		 * chunk instead of holding it back, the write fails loudly.
++		 */
++		ret = falcon_sflash_wait_cmd(dev);
++		if (!ret && (ltq_ebu_r32(SFSTAT) & SFSTAT_CMD_OVWRT_ERR)) {
++			dev_err(dev, "SFSTAT: CMD_OVWRT_ERR - a write chunk was refused\n");
++			ltq_ebu_w32(SFSTAT_CMD_OVWRT_ERR, SFSTAT);	/* toggles: written only when set */
++			ret = -EIO;
++		}
+ 	}
+ 
+ out:

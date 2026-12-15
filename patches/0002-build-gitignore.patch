@@ -1,0 +1,9 @@
+diff --git a/.gitignore b/.gitignore
+index 97bb74acaf7eb5358635335fac5dfddb5bb30ed5..aaf9fcb6097184b7a32083f093a66c1b8dd0cf9f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -36,3 +36,4 @@ git-src
+ .ccache
+ .sccache
+ .vscode*
++__pycache__/

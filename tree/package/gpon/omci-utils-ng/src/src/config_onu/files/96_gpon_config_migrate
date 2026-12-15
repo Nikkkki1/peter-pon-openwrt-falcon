@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+[ -x /usr/libexec/omci-ng/gpon_config_migrate ] && /usr/libexec/omci-ng/gpon_config_migrate
+exit 0

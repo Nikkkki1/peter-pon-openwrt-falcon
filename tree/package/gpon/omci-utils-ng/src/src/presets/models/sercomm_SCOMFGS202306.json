@@ -1,0 +1,686 @@
+{
+ "format": "oem-model-1",
+ "id": "sercomm_SCOMFGS202306",
+ "label": "Sercomm FGS202 (TIM)",
+ "engine": {
+  "family": "lantiq",
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "SCOM"
+  },
+  "256.2": {
+   "text": "SCOMFGS202v1"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: both templates' ONU-G traffic management option 2 (the 2016 build SCOMFGS202112: 0)"
+  },
+  "257.1": {
+   "text": "FGS202"
+  },
+  "257.2": {
+   "v": 160,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 21317,
+   "src": "DATA: both templates' ONU2-G line `257 0 FGS202… 0xa0 0x5345 …` — attribute 3, the vendor product code (0x5345, \"SE\"), as the FGS202 uploads it"
+  },
+  "7.0.1": {
+   "text": "SCOMFGS202305"
+  },
+  "7.0.2": {
+   "v": 0
+  },
+  "7.0.3": {
+   "v": 0
+  },
+  "7.0.4": {
+   "v": 1
+  },
+  "7.1.1": {
+   "text": "SCOMFGS202306"
+  },
+  "7.1.2": {
+   "v": 1
+  },
+  "7.1.3": {
+   "v": 1
+  },
+  "7.1.4": {
+   "v": 1
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: both templates hold one PPTP Ethernet UNI 0x0101 and no VEIP (no class 329 line): the FGS202 is a single-port SFU, the same point in either template"
+ },
+ "modes": [
+  {
+   "name": "alu",
+   "when": {
+    "olt_vendor": "ALCL"
+   },
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "name": "huawei",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "mib": {
+  "file": "sercomm_fgs202.ini",
+  "src": "DATA: the model's own firmware"
+ },
+ "unsupported": "refuse",
+ "unsupported_src": "DATA: the model's own firmware",
+ "dying_gasp": false,
+ "dying_gasp_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "1"
+ },
+ "policy_src": "DATA: the model's own firmware",
+ "ext_lengths": {
+  "v": [
+   {
+    "actions": [
+     "create",
+     "delete",
+     "set",
+     "get",
+     "get_next",
+     "get_current_data",
+     "test",
+     "set_table",
+     "mib_reset",
+     "start_download",
+     "download_section",
+     "end_download",
+     "activate_image",
+     "commit_image",
+     "synchronize_time",
+     "reboot"
+    ],
+    "result": [
+     2,
+     4,
+     5,
+     7
+    ],
+    "len": 1
+   },
+   {
+    "actions": [
+     "create"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "set"
+    ],
+    "result": [
+     0,
+     3,
+     9
+    ],
+    "len": 5
+   },
+   {
+    "actions": [
+     "get",
+     "get_current_data"
+    ],
+    "result": [
+     0,
+     9
+    ],
+    "len": 7
+   },
+   {
+    "actions": [
+     "get_next"
+    ],
+    "result": 0,
+    "len": 3
+   },
+   {
+    "actions": [
+     "get_all_alarms",
+     "mib_upload",
+     "download_section",
+     "end_download"
+    ],
+    "len": 2
+   },
+   {
+    "actions": [
+     "start_download"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "delete",
+     "test",
+     "set_table",
+     "mib_reset",
+     "synchronize_time",
+     "reboot",
+     "activate_image",
+     "commit_image"
+    ],
+    "len": 1
+   }
+  ],
+  "evidence": "model",
+  "src": "DATA: the model's own firmware"
+ },
+ "classes": [
+  {
+   "class": 350,
+   "name": "HUAWEI-350 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "size": 6,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 351,
+   "name": "Ethernet PM history data (the FGS202's layout)",
+   "evidence": "model",
+   "creatable": true,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "size": 2,
+     "access": "RWS"
+    },
+    {
+     "n": 3,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 5,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 6,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 7,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 9,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 10,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 11,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 12,
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 13,
+     "size": 4,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 367,
+   "name": "HUAWEI-367 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 4,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 373,
+   "name": "HUAWEI-373 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 377,
+   "name": "HUAWEI-377 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "size": 25,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65408,
+   "name": "HUAWEI-65408 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 24,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65414,
+   "name": "HUAWEI-65414 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65427,
+   "name": "HUAWEI-65427 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "size": 16,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "classes_src": "DATA: the model's own firmware"
+}

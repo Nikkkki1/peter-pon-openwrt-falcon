@@ -1,0 +1,102 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: libfstools: overlay: apply the RAM overlay's whiteouts on the jffs2 switch
+
+On the first boot the RAM overlay is moved to the freshly formatted jffs2 and
+jffs2_switch() then runs `cp -a /tmp/root/upper/* /` through the new overlay.
+Every file deleted while the RAM overlay was in use (the first boot's
+/etc/uci-defaults scripts, for one) left a whiteout - a 0:0 character device -
+in the tmpfs upper, and mknod() of a whiteout on an overlay mount fails with
+EPERM: cp returned 1 and mount_root logged "failed to sync jffs2 overlay" on
+every such first boot. switch2jffs() has already copied the tmpfs upper,
+whiteouts included, into the jffs2 upper, so nothing was lost; the error just
+hid any real copy failure, whose message went to /dev/null.
+
+Apply each whiteout as the removal it stands for, drop it from the tmpfs upper
+before the copy, skip the copy when the upper is empty, and log what cp
+reports.
+
+--- a/libfstools/overlay.c
++++ b/libfstools/overlay.c
+@@ -26,6 +26,7 @@
+ #include <errno.h>
+ #include <dirent.h>
+ #include <fcntl.h>
++#include <ftw.h>
+ 
+ #include "libfstools.h"
+ #include "volume.h"
+@@ -305,6 +306,65 @@
+ #endif
+ }
+ 
++#define SYNC_UPPER "/tmp/root/upper"
++
++/*
++ * A whiteout in the tmpfs upper (a 0:0 character device: a file deleted while
++ * the RAM overlay was in use) cannot be re-created through the new overlay:
++ * mknod() of a whiteout on an overlay mount fails with EPERM, so `cp -a` used
++ * to fail on every first boot that deleted a file ("failed to sync jffs2
++ * overlay") while the rest was copied. switch2jffs() already copied the tmpfs
++ * upper - whiteouts included - into the jffs2 upper directly, so the deletion
++ * is in place; apply it here as what it means on the new root (the path is
++ * removed), then drop the node so the copy below does not try to create it.
++ */
++static int
++sync_whiteout(const char *path, const struct stat *s, int type, struct FTW *ftw)
++{
++	const char *rel = path + strlen(SYNC_UPPER);
++
++	if (type != FTW_F || !S_ISCHR(s->st_mode) || s->st_rdev != 0 || !*rel)
++		return 0;
++
++	if (remove(rel) && errno != ENOENT)
++		ULOG_WARN("sync: cannot remove %s (a whiteout): %m\n", rel);
++	unlink(path);
++
++	return 0;
++}
++
++static int
++sync_overlay(void)
++{
++	char line[256];
++	struct dirent *dt;
++	int ret, n = 0;
++	FILE *fp;
++	DIR *d;
++
++	nftw(SYNC_UPPER, sync_whiteout, 16, FTW_PHYS);
++
++	d = opendir(SYNC_UPPER);
++	if (!d)
++		return 0;
++	while ((dt = readdir(d)) != NULL)
++		if (strcmp(dt->d_name, ".") && strcmp(dt->d_name, ".."))
++			n++;
++	closedir(d);
++	if (!n)
++		return 0;
++
++	/* log what cp reports instead of discarding it */
++	fp = popen("cp -a " SYNC_UPPER "/* / 2>&1", "r");
++	if (!fp)
++		return -1;
++	while (fgets(line, sizeof(line), fp))
++		ULOG_ERR("sync: %s", line);
++	ret = pclose(fp);
++
++	return ret;
++}
++
+ int
+ jffs2_switch(struct volume *v)
+ {
+@@ -344,7 +404,7 @@
+ 
+ 		/* try hard to be in sync */
+ 		ULOG_INFO("synchronizing overlay\n");
+-		if (system("cp -a /tmp/root/upper/* / 2>/dev/null"))
++		if (sync_overlay())
+ 			ULOG_ERR("failed to sync jffs2 overlay\n");
+ 		break;
+ 

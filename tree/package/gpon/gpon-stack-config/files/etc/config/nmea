@@ -1,0 +1,4 @@
+config 'nmea' 'message'
+	option 'format'	'1'	# the sentence the module sends: 0 = GPZDA, 1 = GPZDG
+	option 'time_offset'	'19'	# not used with format 1 (GPZDG)
+	# gpe_tod_nmea_cfg_set's own parameter names (originally: nmea_format)

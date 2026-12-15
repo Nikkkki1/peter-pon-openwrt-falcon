@@ -1,0 +1,212 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] syslog: never wait for the log daemon without bound
+
+syslog(3) sends each line on a blocking datagram socket connected to
+/dev/log.  While the log daemon is alive but does not read, the socket's
+queue (net.unix.max_dgram_qlen + 1 datagrams, 10 + 1 by default) fills,
+and from then on every syslog() call in every process sleeps in send()
+until the daemon reads again -- for ever if it never does.  Measured on
+OpenWrt (kernel 6.18, logd stopped with SIGSTOP): sshd stopped answering
+at once.  Dropping lines whenever the queue is full is no answer either:
+with a queue of 11, a healthy daemon that is briefly slower than a burst
+(a boot, a service starting) would lose lines every day.
+
+So a line waits for room for a bounded time, and lines are dropped in
+episodes, counted, and reported:
+
+- A line is sent without blocking (MSG_DONTWAIT).  While the queue is
+  full, it waits for room with poll(), at most LOG_WAIT_MS = 1000 ms in
+  all for that line (the resend after a reconnect shares the bound, and
+  a signal handler does not start it again).  A daemon that reads,
+  however slowly, makes room within that time, so a burst far above the
+  queue length loses nothing: the caller is held to the daemon's pace,
+  as before.
+- A line that found no room for the whole wait is dropped and starts an
+  EPISODE.  Until the daemon takes a line again, every line is dropped at
+  once, without waiting -- the wait is paid once per episode, not once
+  per line -- and counted.
+- In front of the next line, a report is offered, without waiting:
+    "<N> log lines were dropped in <S> s, the last <A> s ago: the log
+    daemon did not take them in time"
+  (S from the first line dropped to the last, A from the last to the
+  report; LOG_WARNING, the line's facility, the process's ident and pid;
+  the words of procd's own report of its dropped lines).  When the
+  daemon takes it, the episode ends and the line goes out as usual;
+  when it does not, the line is dropped and counted.  So the report sits
+  in the log right in front of the first line after the gap it counts,
+  and N is exact for this process: every line syslog() accepted (past
+  the mask) and did not hand over since the last line the daemon took.
+  The report is not subject to setlogmask(), being none of the program's
+  lines; a forked child does not report its parent's count.  The
+  episode ends at the first line that finds room for the report: while
+  other processes keep the queue full (a daemon that reads, but slower
+  than they write), a process in an episode keeps dropping, so the
+  episode lasts as long as the overload.
+- A line that finds no log daemon at all (no /dev/log yet, the daemon
+  gone and not back) is dropped silently, with no wait and no count, as
+  before -- unless an episode is running: then it is counted too, so
+  the report covers the whole gap.  Lines that sat in a daemon's queue
+  when it died are discarded by the kernel and cannot be counted (at
+  most net.unix.max_dgram_qlen + 1); a report among them is lost too,
+  and the lines after it that find no daemon are dropped silently, the
+  episode having ended.
+
+Why 1000 ms: the wait must outlast every pause of a log daemon that
+works -- a scheduling delay on a loaded system, or one long request it
+serves between two reads (logd copying its whole ring buffer for
+logread) -- which is milliseconds to tens of milliseconds on a small
+MIPS router; 1 s is more than ten times that.  And it must stay short
+for the caller: it is paid once per episode, and 1 s is far below the
+timeouts of anything that logs inside an exchange (an ssh login, an
+RPC).  A process that starts while the daemon does not read pays it
+once; one that exits during an episode takes its count with it (with
+LOG_CONS its lines are on the console).  There is no knob: no variable,
+no option.
+
+Unchanged: LOG_CONS writes every line that is not handed over to
+/dev/console, as before; LOG_PERROR, LOG_NDELAY, openlog() and
+closelog() behave as before, and a restarted daemon is reconnected to as
+before.  The lock is held across the wait as it was across the blocking
+send, so lines keep their order: while the daemon does not read, another
+thread of the process that logs meanwhile waits for the lock for at most
+that same bound, once per episode, and then drops its lines at once too;
+while it reads, slower than the threads write, each thread is held to
+its pace and waits for the others' lines too, as before.  Cancellation
+stays disabled across the call, so poll() is no cancellation point here.
+Plain C, no assembly; static and dynamic programs alike.
+
+--- a/src/misc/syslog.c
++++ b/src/misc/syslog.c
+@@ -9,6 +9,7 @@
+ #include <pthread.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <poll.h>
+ #include "lock.h"
+ #include "fork_impl.h"
+ #include "locale_impl.h"
+@@ -19,6 +20,8 @@
+ static int log_facility = LOG_USER;
+ static int log_mask = 0xff;
+ static int log_fd = -1;
++static unsigned long log_lost, log_lost_since, log_lost_last;
++static pid_t log_lost_pid;
+ volatile int *const __syslog_lockptr = lock;
+ 
+ int setlogmask(int maskpri)
+@@ -82,17 +85,63 @@
+ 	return e==ECONNREFUSED || e==ECONNRESET || e==ENOTCONN || e==EPIPE;
+ }
+ 
++/* The longest a line waits for room in the log daemon's queue, in ms. */
++#define LOG_WAIT_MS 1000
++
++static unsigned long mtime(void)
++{
++	struct timespec ts;
++	if (clock_gettime(CLOCK_MONOTONIC, &ts) < 0 && errno == ENOSYS)
++		clock_gettime(CLOCK_REALTIME, &ts);
++	return (unsigned long)ts.tv_sec * 1000
++		+ ts.tv_nsec / 1000000;
++}
++
++/* Send one line.  While the log daemon's queue is full, wait for room
++ * for at most *left ms; the time waited is taken off *left, so a resend
++ * after a reconnect shares the same bound. */
++static int send_bounded(const char *buf, int l, int *left)
++{
++	unsigned long t, t0 = 0;
++	int waited = 0;
++	while (send(log_fd, buf, l, MSG_DONTWAIT) < 0) {
++		if (errno != EAGAIN || *left <= 0) return -1;
++		t = mtime();
++		if (waited) *left -= (int)(t - t0);
++		if (*left <= 0) {
++			errno = EAGAIN;
++			return -1;
++		}
++		t0 = t;
++		waited = 1;
++		poll(&(struct pollfd){ .fd = log_fd, .events = POLLOUT }, 1, *left);
++	}
++	return 0;
++}
++
++static int deliver(const char *buf, int l, int *left)
++{
++	if (send_bounded(buf, l, left) >= 0) return 0;
++	if (!is_lost_conn(errno)
++	    || connect(log_fd, (void *)&log_addr, sizeof log_addr) < 0)
++		return -1;
++	return send_bounded(buf, l, left);
++}
++
+ static void _vsyslog(int priority, const char *message, va_list ap)
+ {
+ 	char timebuf[16];
+ 	time_t now;
+ 	struct tm tm;
+ 	char buf[1024];
++	char rbuf[256];
+ 	int errno_save = errno;
+ 	int pid;
+-	int l, l2;
++	int l, l2, rl;
+ 	int hlen;
+ 	int fd;
++	int left;
++	unsigned long span, ago;
+ 
+ 	if (log_fd < 0) __openlog();
+ 
+@@ -111,14 +160,42 @@
+ 		if (l2 >= sizeof buf - l) l = sizeof buf - 1;
+ 		else l += l2;
+ 		if (buf[l-1] != '\n') buf[l++] = '\n';
+-		if (send(log_fd, buf, l, 0) < 0 && (!is_lost_conn(errno)
+-		    || connect(log_fd, (void *)&log_addr, sizeof log_addr) < 0
+-		    || send(log_fd, buf, l, 0) < 0)
+-		    && (log_opt & LOG_CONS)) {
+-			fd = open("/dev/console", O_WRONLY|O_NOCTTY|O_CLOEXEC);
+-			if (fd >= 0) {
+-				dprintf(fd, "%.*s", l-hlen, buf+hlen);
+-				close(fd);
++
++		/* Lines this process dropped while the log daemon took none:
++		 * say how many, in front of the next line it takes.  A forked
++		 * child does not report its parent's. */
++		if (log_lost && log_lost_pid != getpid()) log_lost = 0;
++		if (log_lost) {
++			span = log_lost_last - log_lost_since;
++			ago = mtime() - log_lost_last;
++			rl = snprintf(rbuf, sizeof rbuf, "<%d>%s %s%s%.0d%s: "
++				"%lu log lines were dropped in %lu.%lu s, "
++				"the last %lu.%lu s ago: "
++				"the log daemon did not take them in time\n",
++				(priority&LOG_FACMASK)|LOG_WARNING, timebuf,
++				log_ident, "["+!pid, pid, "]"+!pid, log_lost,
++				span / 1000, span / 100 % 10, ago / 1000, ago / 100 % 10);
++			left = 0;
++			if (deliver(rbuf, rl, &left) >= 0) log_lost = 0;
++		}
++
++		/* Until the report is taken, a line is dropped at once: the
++		 * wait for room is paid once per episode, not per line. */
++		left = LOG_WAIT_MS;
++		if (log_lost || deliver(buf, l, &left) < 0) {
++			if (log_lost || errno == EAGAIN) {
++				log_lost_last = mtime();
++				if (!log_lost++) {
++					log_lost_pid = getpid();
++					log_lost_since = log_lost_last;
++				}
++			}
++			if (log_opt & LOG_CONS) {
++				fd = open("/dev/console", O_WRONLY|O_NOCTTY|O_CLOEXEC);
++				if (fd >= 0) {
++					dprintf(fd, "%.*s", l-hlen, buf+hlen);
++					close(fd);
++				}
+ 			}
+ 		}
+ 		if (log_opt & LOG_PERROR) dprintf(2, "%.*s", l-hlen, buf+hlen);

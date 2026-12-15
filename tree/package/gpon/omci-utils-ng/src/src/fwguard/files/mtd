@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+REAL="${OMCI_NG_GUARD_SBIN:-/sbin}/mtd"
+. "${0%/*}/common.sh"
+if guard_on; then
+	guard_log "mtd $*"
+	exit 0
+fi
+exec "$REAL" "$@"

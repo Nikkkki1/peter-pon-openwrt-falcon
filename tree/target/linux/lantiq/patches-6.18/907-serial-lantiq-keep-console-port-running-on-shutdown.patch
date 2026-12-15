@@ -1,0 +1,33 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: serial: lantiq: keep the console port running on shutdown
+
+lqasc_shutdown() disabled the ASC (CON=0), its FIFOs and its clock even for the
+console port. Once the console tty is hung up (procd SIGKILLs the console shell
+at reboot), every later printk spins in lqasc_console_putchar() waiting for a
+TXFREE that never comes, with interrupts off: reboot froze before
+machine_restart() and the unit only reset when the watchdog expired, ~30 s
+later, reporting "Watchdog" instead of "Software".
+
+
+--- a/drivers/tty/serial/lantiq.c
++++ b/drivers/tty/serial/lantiq.c
+@@ -373,6 +373,19 @@
+ 
+ 	ltq_port->soc->free_irq(port);
+ 
++	/*
++	 * The console keeps writing through lqasc_console_putchar() after the
++	 * tty's last close or hangup (e.g. init SIGKILLs the console shell at
++	 * reboot). Disabling the ASC, its TX FIFO or its clock here leaves
++	 * TXFREE at 0 forever, and the next printk spins with interrupts off:
++	 * the system freezes before machine_restart() and only a watchdog can
++	 * reset it. The lantiq clocks are not reference counted, so the
++	 * console's own clk_prepare_enable() does not protect it either.
++	 * Keep a console port running; only its interrupts are released.
++	 */
++	if (uart_console(port))
++		return;
++
+ 	spin_lock_irqsave(&ltq_port->lock, flags);
+ 	__raw_writel(0, port->membase + LTQ_ASC_CON);
+ 	asc_update_bits(ASCRXFCON_RXFEN, ASCRXFCON_RXFFLU,

@@ -1,0 +1,98 @@
+{
+ "format": "oem-model-1",
+ "id": "erth_MPR615_V4_0_0",
+ "label": "MPR 615 (Dom.ru)",
+ "engine": {
+  "family": "realtek",
+  "takes": [
+   "unknown_class",
+   "absent_instance",
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "ERTH",
+   "inferred": "The image holds no vendor id: it is the factory-written setting PON_VENDOR_ID (the image's default is the SDK's placeholder). ERTH is the value seen on a unit of the model; others may differ.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "256.2": {
+   "text": "V2.0",
+   "inferred": "The image holds no ONT version: it is the factory-written setting HW_HWVER (the image's default is the SDK's placeholder). V2.0 is the value seen on a unit of the model; others may differ.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "text": "MPR 615",
+   "inferred": "The image holds no equipment id: it is the factory-written setting GPON_ONU_MODEL (the image's default is the SDK's placeholder). MPR 615, with its space, is the value seen on a unit of the model; others may differ.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "257.2": {
+   "v": 134,
+   "inferred": "The image's province file \"general\" sets 134, the one a unit of the model was seen to select; a unit on the default province keeps the compiled-in 128.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "0",
+   "inferred": "The setting OMCI_SW_VER1, not the release: the script that would write the release calls a helper the image lacks, so the unit's own value stands (\"0\" on a unit of the model seen; the image's default V1.7.1).",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.1": {
+   "text": "0",
+   "inferred": "The setting OMCI_SW_VER2, as image 0's: \"0\" on a unit of the model seen; the image's default V1.7.1.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "DATA: the model's own firmware"
+ },
+ "mib": {
+  "not_decoded": "The firmware's own MIB at reset is a router gateway's: four PPTP Ethernet UNIs and a VEIP at once, which this module cannot present (it has one Ethernet port and presents one UNI kind). Not pinned as rows; the module presents its own VEIP layout",
+  "src": "DATA: the model's own firmware"
+ },
+ "tables": {
+  "document": "erth_MPR615_V4_0_0",
+  "src": "DATA: the model's own firmware"
+ },
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "answers_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "9_masks"
+ },
+ "policy_src": "DATA: the model's own firmware"
+}

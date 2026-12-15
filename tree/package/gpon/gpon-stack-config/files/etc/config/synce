@@ -1,0 +1,4 @@
+config 'synce' 'ethernet'
+	option 'synce_mode' '1'	# 0 = off, 1 = on
+	option 'sgmii_squelch_enable' '0'
+	# lan_synce_cfg_set's own parameter names (originally: nSyncE_Mode, bSyncE_SGMII_Squelch)

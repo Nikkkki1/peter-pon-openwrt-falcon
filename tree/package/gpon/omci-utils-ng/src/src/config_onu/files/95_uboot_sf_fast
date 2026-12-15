@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+grep -qs ' /rom ' "$IPKG_INSTROOT/proc/mounts" || exit 0
+. "$IPKG_INSTROOT/lib/functions/omng_say.sh"
+out=$("$IPKG_INSTROOT/usr/sbin/config_onu" uboot_defaults fast 2>&1)
+rc=$?
+sev=notice
+[ $rc -le 1 ] || sev=warn
+omng_say uboot_sf "rc=$rc $(echo "$out" | tail -n 1)" $sev
+exit 0

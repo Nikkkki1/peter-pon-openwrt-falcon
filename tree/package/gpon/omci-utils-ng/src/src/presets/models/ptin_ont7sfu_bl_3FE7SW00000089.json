@@ -1,0 +1,2342 @@
+{
+ "format": "oem-model-1",
+ "id": "ptin_ont7sfu_bl_3FE7SW00000089",
+ "label": "PT Inovação ONT7-SFU (BroadLight)",
+ "identity": {
+  "src": "DATA: the model's own firmware, and a recording of a line",
+  "256.1": {
+   "text": "PTIN",
+   "src": "CAPTURED: an OLT's Get of ONT-G attribute 1 (4 bytes)"
+  },
+  "256.2": {
+   "text": "3NT7SFUC000105",
+   "inferred": "what one unit of this board reported; another unit may carry another board revision",
+   "src": "CAPTURED: an OLT's Get of ONT-G attribute 2 (14 bytes)"
+  },
+  "256.4": {
+   "v": 1,
+   "src": "the model's own firmware"
+  },
+  "257.1": {
+   "text": "PTINONT7RF1GE",
+   "inferred": "what one unit of this board reported; another unit may carry another board revision",
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 1 (20 bytes, NUL-padded)"
+  },
+  "257.2": {
+   "v": 128,
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 2 (1 bytes)"
+  },
+  "257.3": {
+   "v": 2,
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 3 (2 bytes)"
+  },
+  "7.0.1": {
+   "text": "3NT7SW0000005F",
+   "inferred": "the build this unit held in its bank A when it was read; the OLT's Gets of it were not printed",
+   "src": "WALKED: the upload-next record of ME 7 #0 (the bank's version file read at load)"
+  },
+  "7.0.2": {
+   "v": 0,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_commited_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.0.3": {
+   "v": 0,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_active_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.0.4": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_valid_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.1": {
+   "text": "3FE7SW00000089",
+   "inferred": "the build this unit held in its bank B when it was read; the OLT's Gets of it were not printed",
+   "src": "WALKED: the upload-next record of ME 7 #1 (the bank's version file read at load)"
+  },
+  "7.1.2": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_commited_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.3": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_active_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.4": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_valid_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the model's own firmware, and a recording of a line"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 0), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     258,
+     385,
+     259
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "18",
+      "2": "18",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "258": {
+      "1": "20",
+      "2": "20",
+      "3": "00",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "385": {
+      "1": "f8",
+      "2": "f8",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020002020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "259": {
+      "1": "26",
+      "2": "26",
+      "3": "00",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 1, 2, 3, 4 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     258,
+     385,
+     259
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "18",
+      "2": "01",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "00",
+      "13": "00",
+      "14": "00"
+     },
+     "258": {
+      "1": "20",
+      "2": "00",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "00",
+      "13": "00",
+      "14": "00"
+     },
+     "385": {
+      "1": "f8",
+      "2": "01",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "08",
+      "12": "24",
+      "13": "00",
+      "14": "00"
+     },
+     "259": {
+      "1": "26",
+      "2": "00",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "00",
+      "13": "00",
+      "14": "00"
+     }
+    },
+    "per_unit": {
+     "3": "per unit: read from the unit's description sector at load; the upload carries ONT_SN/hex (the unit's own description sector, read at load); byte by byte the field's bytes 0, 1, 2, 3, 4, 5, 6, 7"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 7, 8, 9, 10 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 19, 20), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "22",
+     "2": "22",
+     "3": "00",
+     "4": "00",
+     "5": "01",
+     "6": "01",
+     "7": "00",
+     "8": "05ee",
+     "9": "00",
+     "10": "0001",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "get_values": {
+     "5": "00",
+     "8": "0000",
+     "10": "0000"
+    },
+    "get_own": [
+     6,
+     7
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "5": "00",
+     "6": "00",
+     "7": "00"
+    },
+    "per_unit": {
+     "3": "per unit: the unit's own GPON serial (length 8 bytes); seen in the capture and the display; the upload carries ONT_SN/hex (the unit's own description sector, read at load); byte by byte the field's bytes 0, 1, 2, 3, 4, 5, 0, 7",
+     "8": "per unit: the operational state at run time (length 1 bytes); seen in the display"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 24, 25), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0024",
+     "7": "00",
+     "8": "01",
+     "9": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 26, 27), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values_by_id": {
+     "32768": {
+      "1": "0001",
+      "2": "01",
+      "3": "01"
+     },
+     "32769": {
+      "2": "01",
+      "3": "01"
+     },
+     "32770": {
+      "2": "01",
+      "3": "01"
+     },
+     "32771": {
+      "2": "01",
+      "3": "01"
+     },
+     "32772": {
+      "2": "01",
+      "3": "01"
+     },
+     "32773": {
+      "2": "01",
+      "3": "01"
+     },
+     "32774": {
+      "2": "01",
+      "3": "01"
+     },
+     "32775": {
+      "2": "01",
+      "3": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 28, 29, 30, 31 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "5": "01",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "00",
+     "12": "00",
+     "15": "00",
+     "16": "00"
+    },
+    "per_unit": {
+     "10": "per unit: the received optical level the unit measures (length 2 bytes); seen in the display",
+     "13": "per unit: the response time the unit reports (length 2 bytes); seen in the display",
+     "14": "per unit: the transmitted optical level the unit measures (length 2 bytes); seen in the display"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line"
+   },
+   {
+    "class": 277,
+    "ids": [
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "values_by_id": {
+     "32769": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32770": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32771": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32772": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32773": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32774": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32775": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32776": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80010007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32777": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32778": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32779": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32780": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32781": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32782": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32783": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32784": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80020007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32785": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32786": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32787": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32788": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32789": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32790": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32791": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32792": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80030007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32793": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32794": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32795": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32796": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32797": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32798": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32799": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32800": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80040007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32801": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32802": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32803": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32804": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32805": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32806": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32807": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32808": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80050007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32809": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32810": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32811": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32812": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32813": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32814": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32815": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32816": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80060007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32817": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32818": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32819": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32820": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32821": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32822": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32823": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "32824": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "80070007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "0": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000000",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "1": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000001",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "2": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000002",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "3": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000003",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "4": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000004",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "5": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000005",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "6": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000006",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     },
+     "7": {
+      "1": "00",
+      "2": "0640",
+      "3": "0000",
+      "4": "0000",
+      "5": "0000",
+      "6": "00000007",
+      "7": "0000",
+      "8": "01",
+      "9": "0000",
+      "10": "00000000",
+      "11": "0000",
+      "12": "0000"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 38, 39, 40, 41 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 103), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 82,
+    "ids": [
+     259
+    ],
+    "values": {
+     "1": "00",
+     "3": "00",
+     "4": "00",
+     "5": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 110), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 112), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "00",
+     "3": "00000000",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "c2031600",
+     "8": "01",
+     "9": "00",
+     "10": "000000000000000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 113, 114), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "5054494e",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "3030303030303030303030303030"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 115, 116), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776
+    ],
+    "values_by_id": {
+     "32769": {
+      "1": "8000",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32770": {
+      "1": "8001",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32771": {
+      "1": "8002",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32772": {
+      "1": "8003",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32773": {
+      "1": "8004",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32774": {
+      "1": "8005",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32775": {
+      "1": "8006",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     },
+     "32776": {
+      "1": "8007",
+      "2": "0000",
+      "3": "02",
+      "4": "00"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 118, 119, 120, 121 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it); attribute 1 by the same memory word as the instance id of the 262 it names"
+   }
+  ],
+  "not_decoded": [
+   155,
+   264,
+   303,
+   373,
+   65297
+  ],
+  "values_not_decoded": "the MIB upload's 126 records are WALKED, never captured (the module prints none): every uploaded instance is stated, and of its attributes a row states a value only where an OLT's captured Get answers give it, else the unit's own display, else a constant of the code (the record's own instructions: no walked value between) — each value's source is the evidence's `value_sources`; every other attribute is NOT DECODED (the evidence's `walked`: why, and the walk's bytes where they are not per unit); a recording of this ONT's upload settles them",
+  "configuration": {
+   "olt_type_latch": {
+    "v": 2,
+    "kind": "operator",
+    "src": "DATA: the model's own firmware"
+   },
+   "hw_version": {
+    "v": "ONT7SFUD105",
+    "kind": "product",
+    "src": "DATA: the description sector's HW_VERSION (the module's sscanf 0x6388), parsed at 0x6498-0x6600 into ptin_config_hw_version"
+   },
+   "sw_version_digit": {
+    "v": "50",
+    "kind": "product",
+    "src": "DATA: the description sector's SW_VERSION"
+   },
+   "ln": {
+    "v": "5.4",
+    "kind": "product",
+    "src": "DATA: the description sector's LN"
+   },
+   "bank": {
+    "v": "B",
+    "kind": "unit",
+    "src": "DATA: the state area as ptin_gpon_start.sh reads it: is_active_B 1, is_commited_B 1"
+   },
+   "assumed_bss_zero": {
+    "v": true,
+    "kind": "assumed",
+    "src": ".bss reads 0 until a walked step writes it (the kernel's module loader zeroes .bss)"
+   },
+   "assumed_data_init": {
+    "v": true,
+    "kind": "assumed",
+    "src": ".data reads its initial bytes until a walked step writes it (the module as loaded)"
+   },
+   "assumed_ret0": {
+    "v": true,
+    "kind": "assumed",
+    "src": "every call the walk does not step into returns 0 (the chip maker's driver calls, the I/O helpers succeed); its effect on memory is not modelled"
+   },
+   "assumed_string_to_binary": {
+    "v": true,
+    "kind": "assumed",
+    "src": "fi_string_to_binary (the chip maker's, imported) on text that is not 2n hex characters (0x5f58: the PLOAM password, which the module reads at the SERIAL's offset) returns n and writes bytes not known — the arm that reads the capabilities (ptin_get_capabilities, opaque: ptin_config+8..11 not known)"
+   },
+   "assumed_flash_window": {
+    "v": true,
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   },
+   "sector_cod_sap": {
+    "not_known": "per unit: length 10, 9{10} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_data": {
+    "not_known": "per unit: length 13, 9{8}-9{4} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_mac": {
+    "not_known": "per unit: length 17, 9{2}:9{2}:9{2}:9{2}:A9:9{2} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_ont_pass": {
+    "not_known": "per unit: length 20, 9{20} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_ont_sn": {
+    "not_known": "per unit: length 16, 9{7}A9A9{2}A{3}9 — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_triplexer_sn": {
+    "not_known": "per unit: length 12, 9{12} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   },
+   "sector_vcc": {
+    "not_known": "per unit: length 5, 9{5} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the model's own firmware"
+   }
+  },
+  "builds": [
+   "3FE7SW00000089"
+  ],
+  "evidence": "provisional",
+  "upload": [
+   {
+    "src": "a recording of a line",
+    "records": [
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 258,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 258,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 385,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 385,
+      "mask": "0e00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00",
+      "upload_values": {
+       "6": "01"
+      }
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8",
+      "upload_values": {
+       "12": "04",
+       "13": "02"
+      }
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 258,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 258,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 258,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 258,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 385,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 385,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 385,
+      "mask": "00f8",
+      "upload_values": {
+       "11": "07"
+      }
+     },
+     {
+      "class": 6,
+      "id": 385,
+      "mask": "0004"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 155,
+      "id": 0,
+      "mask": "c000",
+      "raw": {
+       "bytes": "0000",
+       "sources": "cc"
+      }
+     },
+     {
+      "class": 155,
+      "id": 0,
+      "mask": "2000",
+      "raw": {
+       "bytes": "00",
+       "sources": "c"
+      }
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f00",
+      "upload_values": {
+       "5": "00",
+       "6": "00",
+       "7": "00"
+      }
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800",
+      "upload_values": {
+       "2": "86",
+       "3": "0005",
+       "4": "01",
+       "5": "01"
+      }
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "0780",
+      "upload_values": {
+       "6": "0024",
+       "7": "08",
+       "8": "01",
+       "9": "0020"
+      }
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "fe00",
+      "upload_values": {
+       "1": "01",
+       "2": "0007",
+       "3": "0050",
+       "4": "00",
+       "5": "01",
+       "6": "05",
+       "7": "09"
+      }
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "c000",
+      "raw": {
+       "bytes": "000e00",
+       "sources": "ccc"
+      }
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 0,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "fff0"
+     },
+     {
+      "class": 303,
+      "id": 0,
+      "mask": "c000",
+      "raw": {
+       "bytes": "01134800000000",
+       "sources": "ccccccc"
+      }
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "fc00",
+      "raw": {
+       "bytes": "0102010200000000012c",
+       "sources": "rccccccccc"
+      }
+     },
+     {
+      "class": 5,
+      "id": 259,
+      "mask": "f000",
+      "upload_values": {
+       "3": "01"
+      }
+     },
+     {
+      "class": 5,
+      "id": 259,
+      "mask": "0e00"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "f000",
+      "upload_values": {
+       "2": "01"
+      }
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "0f00",
+      "upload_values": {
+       "6": "01"
+      }
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "0004"
+     },
+     {
+      "class": 82,
+      "id": 259,
+      "mask": "f800"
+     },
+     {
+      "class": 373,
+      "id": 0,
+      "mask": "c000",
+      "raw": {
+       "bytes": "0001",
+       "sources": "cc"
+      }
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0",
+      "upload_values": {
+       "4": "0000",
+       "5": "0000",
+       "6": "0000",
+       "7": "0000",
+       "8": "0000",
+       "9": "0000",
+       "10": "0000",
+       "11": "0000"
+      }
+     },
+     {
+      "class": 65296,
+      "id": 0,
+      "mask": "ff80"
+     },
+     {
+      "class": 65296,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 65297,
+      "id": 257,
+      "mask": "f800",
+      "raw": {
+       "bytes": "0200100008000008",
+       "sources": "cccccccc"
+      }
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32776,
+      "mask": "f000"
+     }
+    ]
+   }
+  ],
+  "src": "the model's own firmware"
+ },
+ "tables": {
+  "document": "ptin_ont7_bl_3FE7SW00000089",
+  "src": "DATA: the model's own firmware"
+ },
+ "cp_hw_ver_sync": {
+  "6.3": "serial",
+  "6.4": "ont_version",
+  "6.5": "serial_vendor"
+ },
+ "cp_hw_ver_sync_src": "DATA: a recording of a line",
+ "unsupported": "success",
+ "unsupported_src": "DATA: the model's own firmware, and a recording of a line",
+ "policy": {
+  "unknown_class": "0"
+ },
+ "policy_src": "DATA: the model's own firmware",
+ "classes": [
+  {
+   "class": 256,
+   "refuse": [
+    {
+     "n": 6,
+     "result": 1
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  }
+ ]
+}

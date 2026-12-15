@@ -1,0 +1,249 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-09-30 19:12+0100\n"
+"PO-Revision-Date: 2024-01-22 09:21+0000\n"
+"Last-Translator: Abdul Muizz Bin Abdul Jalil <abmuizz@gmail.com>\n"
+"Language: ms\n"
+"Language-Team: Malay <https://hosted.weblate.org/projects/openwrt/luciapplicationswatchcat/ms/>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"X-Peterpon-Template: 3a884c8631326e57\n"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:94
+msgid ""
+"<i>Applies to Ping Reboot and Periodic Reboot modes</i> <br /> When "
+"rebooting the router, the service will trigger a soft reboot. Entering a non-"
+"zero value here will trigger a delayed hard reboot if the soft reboot were "
+"to fail. Enter the number of seconds to wait for the soft reboot to fail or "
+"use 0 to disable the forced reboot delay."
+msgstr ""
+"<i>Terpakai pada mod But Semula Ping dan But Semula Berkala</i> <br /> "
+"Apabila router dibut semula, perkhidmatan ini akan mencetuskan but semula "
+"lembut. Nilai bukan sifar di sini akan mencetuskan but semula keras tertunda "
+"jika but semula lembut gagal. Masukkan bilangan saat untuk menunggu but "
+"semula lembut gagal, atau gunakan 0 untuk menyahdayakan tundaan but semula "
+"paksa."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:111
+msgid ""
+"<i>Applies to Ping Reboot and Restart Interface modes</i> <br /> If using "
+"ModemManager, you can have Watchcat restart your ModemManager interface by "
+"specifying its name."
+msgstr ""
+"<i>Terpakai pada mod But Semula Ping dan Mulakan Semula Antara Muka</i> <br /"
+"> Jika menggunakan ModemManager, anda boleh meminta Watchcat memulakan "
+"semula antara muka ModemManager anda dengan menyatakan namanya."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:104
+msgid ""
+"<i>Applies to Ping Reboot, Restart Interface, and Run Script modes</i> <br /"
+"> Specify the interface to monitor and react if a ping over it fails."
+msgstr ""
+"<i>Terpakai pada mod But Semula Ping, Mulakan Semula Antara Muka dan "
+"Jalankan Skrip</i> <br /> Nyatakan antara muka yang hendak dipantau dan "
+"bertindak jika ping melaluinya gagal."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:60
+msgid "Address family for pinging the host"
+msgstr "Keluarga alamat untuk ping hos"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:65
+msgid "Any"
+msgstr "Mana-mana"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:84
+msgid "Big: 248 bytes"
+msgstr "Besar: 248 bait"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:70
+msgid "Check Interval"
+msgstr "Selang Semakan"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:93
+msgid "Force Reboot Delay"
+msgstr "Tundaan But Semula Paksa"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:19
+msgid "General Settings"
+msgstr "Tetapan Umum"
+
+#: applications/luci-app-watchcat/root/usr/share/rpcd/acl.d/luci-app-watchcat.json:3
+msgid "Grant access to LuCI app watchcat"
+msgstr "Beri akses kepada aplikasi LuCI watchcat"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:12
+msgid ""
+"Here you can set up several checks and actions to take in the event that a "
+"host becomes unreachable. Click the <b>Add</b> button at the bottom to set "
+"up more than one action."
+msgstr ""
+"Di sini anda boleh menyediakan beberapa semakan dan tindakan yang akan "
+"diambil sekiranya sesuatu hos tidak dapat dicapai. Klik butang <b>Tambah</b> "
+"di bahagian bawah untuk menyediakan lebih daripada satu tindakan."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:52
+msgid "Hosts To Check"
+msgstr "Hos Untuk Disemak"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:71
+msgid ""
+"How often to ping the host specified above. <br /><br />The default unit is "
+"seconds, without a suffix, but you can use the suffix <b>m</b> for minutes, "
+"<b>h</b> for hours or <b>d</b> for days. <br /><br /> Examples:<ul><li>10 "
+"seconds would be: <b>10</b> or <b>10s</b></li><li>5 minutes would be: <b>5m</"
+"b></li><li>1 hour would be: <b>1h</b></li><li>1 week would be: <b>7d</b></"
+"li><ul>"
+msgstr ""
+"Kekerapan ping ke hos yang dinyatakan di atas. <br /><br />Unit lalai ialah "
+"saat, tanpa akhiran, tetapi anda boleh menggunakan akhiran <b>m</b> untuk "
+"minit, <b>h</b> untuk jam atau <b>d</b> untuk hari. <br /><br /> Contoh:"
+"<ul><li>10 saat ialah: <b>10</b> atau <b>10s</b></li><li>5 minit ialah: "
+"<b>5m</b></li><li>1 jam ialah: <b>1h</b></li><li>1 minggu ialah: <b>7d</b></"
+"li><ul>"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:85
+msgid "Huge: 1492 bytes"
+msgstr "Sangat besar: 1492 bait"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:52
+msgid "IP addresses or hostnames to ping."
+msgstr "Alamat IP atau nama hos untuk di-ping."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:118
+msgid ""
+"If using ModemManager, then before restarting the interface, set the modem "
+"to be allowed to use any band."
+msgstr ""
+"Jika menggunakan ModemManager, benarkan modem menggunakan mana-mana jalur "
+"sebelum antara muka dimulakan semula."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:41
+msgid ""
+"In Periodic Reboot mode, it defines how often to reboot. <br /> In Ping "
+"Reboot mode, it defines the longest period of time without a reply from the "
+"Host To Check before a reboot is engaged. <br /> In Network Restart or Run "
+"Script mode, it defines the longest period of time without a reply from the "
+"Host to Check before the interface is restarted or the script is run. <br /"
+"><br />The default unit is seconds, without a suffix, but you can use the "
+"suffix <b>m</b> for minutes, <b>h</b> for hours or <b>d</b> for days. <br /"
+"><br />Examples:<ul><li>10 seconds would be: <b>10</b> or <b>10s</b></"
+"li><li>5 minutes would be: <b>5m</b></li><li> 1 hour would be: <b>1h</b></"
+"li><li>1 week would be: <b>7d</b></li><ul>"
+msgstr ""
+"Dalam mod But Semula Berkala, ia menentukan kekerapan but semula. <br /> "
+"Dalam mod But Semula Ping, ia menentukan tempoh masa paling lama tanpa "
+"balasan daripada Hos Untuk Disemak sebelum but semula dilakukan. <br /> "
+"Dalam mod Mulakan Semula Rangkaian atau Jalankan Skrip, ia menentukan tempoh "
+"masa paling lama tanpa balasan daripada Hos Untuk Disemak sebelum antara "
+"muka dimulakan semula atau skrip dijalankan. <br /><br />Unit lalai ialah "
+"saat, tanpa akhiran, tetapi anda boleh menggunakan akhiran <b>m</b> untuk "
+"minit, <b>h</b> untuk jam atau <b>d</b> untuk hari. <br /><br />Contoh:"
+"<ul><li>10 saat ialah: <b>10</b> atau <b>10s</b></li><li>5 minit ialah: "
+"<b>5m</b></li><li> 1 jam ialah: <b>1h</b></li><li>1 minggu ialah: <b>7d</b></"
+"li><ul>"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:102
+msgid "Interface"
+msgstr "Antara muka"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:103
+msgid "Interface to monitor and/or restart"
+msgstr "Antara muka untuk dipantau dan/atau dimulakan semula"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:86
+msgid "Jumbo: 9000 bytes"
+msgstr "Jumbo: 9000 bait"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:22
+msgid "Mode"
+msgstr "Mod"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:110
+msgid "Name of ModemManager Interface"
+msgstr "Nama Antara Muka ModemManager"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:40
+msgid "Period"
+msgstr "Tempoh"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:28
+msgid "Periodic Reboot"
+msgstr "But Semula Berkala"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:80
+msgid "Ping Packet Size"
+msgstr "Saiz Paket Ping"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:27
+msgid "Ping Reboot"
+msgstr "But Semula Ping"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:23
+msgid ""
+"Ping Reboot: Reboot this device if a ping to a specified host fails for a "
+"specified duration of time. <br /> Periodic Reboot: Reboot this device after "
+"a specified interval of time. <br /> Restart Interface: Restart a network "
+"interface if a ping to a specified host fails for a specified duration of "
+"time. <br /> Run Script: Run a script if a ping to a specified host fails "
+"for a specified duration of time. <br />"
+msgstr ""
+"But Semula Ping: But semula peranti ini jika ping ke hos yang dinyatakan "
+"gagal selama tempoh masa yang dinyatakan. <br /> But Semula Berkala: But "
+"semula peranti ini selepas selang masa yang dinyatakan. <br /> Mulakan "
+"Semula Antara Muka: Mulakan semula antara muka rangkaian jika ping ke hos "
+"yang dinyatakan gagal selama tempoh masa yang dinyatakan. <br /> Jalankan "
+"Skrip: Jalankan skrip jika ping ke hos yang dinyatakan gagal selama tempoh "
+"masa yang dinyatakan. <br />"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:29
+msgid "Restart Interface"
+msgstr "Mulakan Semula Antara Muka"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:30
+msgid "Run Script"
+msgstr "Jalankan Skrip"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:33
+msgid "Script to run"
+msgstr "Skrip untuk dijalankan"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:34
+msgid ""
+"Script to run when the host has not responded for the specified duration of "
+"time. The script is passed the interface name as $1"
+msgstr ""
+"Skrip yang dijalankan apabila hos tidak memberi respons selama tempoh masa "
+"yang dinyatakan. Nama antara muka dihantar kepada skrip sebagai $1"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:81
+msgid "Small: 1 byte"
+msgstr "Kecil: 1 bait"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:83
+msgid "Standard: 56 bytes"
+msgstr "Standard: 56 bait"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:15
+msgid "These rules will govern how this device reacts to network events."
+msgstr ""
+"Peraturan ini menentukan cara peranti ini bertindak balas terhadap peristiwa "
+"rangkaian."
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:117
+msgid "Unlock Modem Bands"
+msgstr "Buka Kunci Jalur Modem"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:11
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:15
+#: applications/luci-app-watchcat/root/usr/share/luci/menu.d/luci-app-watchcat.json:3
+msgid "Watchcat"
+msgstr "Watchcat"
+
+#: applications/luci-app-watchcat/htdocs/luci-static/resources/view/watchcat.js:82
+msgid "Windows: 32 bytes"
+msgstr "Windows: 32 bait"

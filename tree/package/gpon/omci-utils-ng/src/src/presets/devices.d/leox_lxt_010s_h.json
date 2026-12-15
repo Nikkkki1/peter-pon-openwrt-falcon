@@ -1,0 +1,14 @@
+{
+ "name": "leox_lxt_010s_h",
+ "label": "Leox LXT-010S-H",
+ "oem": "Leox LXT-010S-H GPON SFP stick (LeoLabs; ODM Hisense): Realtek RTL9601C(I), luna SDK V3.3.4L (MIPS), Linux 3.18.24, Realtek omci_app, firmware V3.3.4L7 (2025-05-19)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "leox_LXT_010S_H_V3_3_4L7",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

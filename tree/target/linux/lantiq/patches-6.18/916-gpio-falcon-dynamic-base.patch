@@ -1,0 +1,164 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: gpio: falcon: register the banks at dynamic bases; SoC pin -> gpiolib number for the GPON drivers
+
+ - The five falcon GPIO banks register with base -1: gpiolib assigns them
+   dynamic bases (512 upwards) and writes the base back into the chip, so
+   the five "Static allocation of GPIO base is deprecated" warnings
+   (gpiolib.c, gc->base >= 0) are gone. The pinctrl range keeps
+   pin_base = bank * 32 (pinctrl-falcon's pin numbers); its base is the
+   gpiolib base the bank received.
+
+ - falcon_gpio_num(pin), exported: the gpiolib number of SoC pin `pin'
+   (bank * 32 + offset — the number the vendor's kernel 3.10 fixed bases
+   made it): the bank's assigned base + offset, -ENODEV for a bank that has
+   not registered, -EINVAL past a bank's last line or past the last bank; a
+   negative pin (the drivers' "no pin") is returned unchanged, so a caller
+   needs one call and no branch of its own. The banks never unregister; a
+   bank is published after it is fully set up.
+
+ - gpon_gpio.h: the GPON drivers (mod_onu, mod_optic, mod_sfp_i2c — the vendor's
+   7.5.1 code that hands gpiolib the SoC number) are compiled with
+   `-include gpon_gpio.h`, which translates the argument of every legacy
+   integer GPIO call (gpio_request ... gpio_to_irq, gpio_to_desc) through
+   falcon_gpio_num() at its call site. The drivers keep the SoC numbering
+   everywhere they store or report a pin, so userland and the stored pin
+   configurations see the numbers the vendor's 7.5.1 drivers show.
+
+
+--- a/arch/mips/include/asm/mach-lantiq/falcon/falcon_gpio.h
++++ b/arch/mips/include/asm/mach-lantiq/falcon/falcon_gpio.h
+@@ -9,5 +9,8 @@
+ int falcon_gpio_irq_set_owner_ack(unsigned int irq, bool on);
+ /* deliver a pin's bank interrupt to @cpu (before requesting the pin); the bank is then that pin's alone until it is freed */
+ int falcon_gpio_irq_route_cascade(unsigned int irq, unsigned int cpu);
++/* the global gpiolib number of SoC pin @pin (bank * 32 + offset; the banks register at dynamic bases):
++ * >= 0, -ENODEV (bank not registered), -EINVAL (no such pin); a negative @pin is returned unchanged */
++int falcon_gpio_num(int pin);
+ 
+ #endif
+--- /dev/null
++++ b/arch/mips/include/asm/mach-lantiq/falcon/gpon_gpio.h
+@@ -0,0 +1,51 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * gpon_gpio.h — the GPON drivers' GPIO numbers.
++ *
++ * The vendor's 7.5.1 drivers (mod_onu, mod_optic, mod_sfp_i2c) hand gpiolib the SoC's own pin number — bank * 32 + offset —
++ * because the vendor's kernel 3.10 registered the falcon banks at the fixed bases 0/32/64/96/128. This kernel registers them at DYNAMIC bases
++ * (gpio-falcon.c: gpiolib's "Static allocation of GPIO base is deprecated" x5 is gone), so that number is no longer the
++ * gpiolib number. The drivers keep the SoC numbering everywhere they STORE or REPORT a pin (module parameters, the pin
++ * configs userland sets and reads back through the ioctls, the prints): only the call into gpiolib translates it.
++ *
++ * Every driver of the three packages is compiled with `-include gpon_gpio.h` (their Makefiles' CFLAGS_MODULE), so each legacy
++ * call below is translated at its call site, in every translation unit, without editing the call: a call cannot be missed.
++ * A negative number (the drivers' "no pin", -1) is passed through unchanged (by falcon_gpio_num) and gpiolib rejects it as it
++ * did on 3.10; a pin
++ * past a bank's last line, or in a bank that did not register, becomes -EINVAL / -ENODEV and is rejected the same way.
++ * falcon_gpio.h states falcon_gpio_num()'s return values.
++ */
++#ifndef _GPON_GPIO_H
++#define _GPON_GPIO_H
++
++#include <linux/gpio.h>
++#include <linux/gpio/consumer.h>
++#include <falcon_gpio.h>
++
++/* ONE out-of-line call per translated number, no branch here: the negative pass-through is falcon_gpio_num's, so GCC has no
++ * sign test to split a call site on (an inline `pin < 0 ? pin : …` duplicates every gpiolib call onto a second path) */
++static inline int gpon_gpio_num(int pin)
++{
++	return falcon_gpio_num(pin);
++}
++
++/* the legacy integer API (include/linux/gpio.h, gpiolib-legacy.c) and gpio_to_desc (gpio/consumer.h): defined AFTER those
++ * headers, whose include guards keep any later #include of them from re-declaring these names. No kernel header the drivers
++ * include afterwards calls one of these names in code (only in comments: gpio/driver.h, platform_data/i2c-gpio.h), so
++ * nothing is translated twice */
++#define gpio_is_valid(g)		gpio_is_valid(gpon_gpio_num(g))
++#define gpio_request(g, l)		gpio_request(gpon_gpio_num(g), (l))
++#define gpio_request_one(g, f, l)	gpio_request_one(gpon_gpio_num(g), (f), (l))
++#define gpio_free(g)			gpio_free(gpon_gpio_num(g))
++#define gpio_direction_input(g)		gpio_direction_input(gpon_gpio_num(g))
++#define gpio_direction_output(g, v)	gpio_direction_output(gpon_gpio_num(g), (v))
++#define gpio_get_value(g)		gpio_get_value(gpon_gpio_num(g))
++#define gpio_set_value(g, v)		gpio_set_value(gpon_gpio_num(g), (v))
++#define gpio_get_value_cansleep(g)	gpio_get_value_cansleep(gpon_gpio_num(g))
++#define gpio_set_value_cansleep(g, v)	gpio_set_value_cansleep(gpon_gpio_num(g), (v))
++#define gpio_cansleep(g)		gpio_cansleep(gpon_gpio_num(g))
++#define gpio_to_irq(g)			gpio_to_irq(gpon_gpio_num(g))
++/* and the one descriptor lookup by number a driver makes itself (mod_optic's pin-owner test, drv_optic_ll_gpio.c) */
++#define gpio_to_desc(g)			gpio_to_desc(gpon_gpio_num(g))
++
++#endif
+--- a/drivers/gpio/gpio-falcon.c
++++ b/drivers/gpio/gpio-falcon.c
+@@ -41,6 +41,14 @@
+ #define MAX_BANKS	5
+ #define PINS_PER_PORT	32
+ 
++/*
++ * The banks register at DYNAMIC bases (gpiolib's "Static allocation of GPIO base is deprecated"
++ * x5 is gone). The SoC's own pin number — bank * 32 + offset, the fixed bases of the vendor's kernel 3.10 — stays THE number
++ * the GPON drivers, the vendor scripts and the stored pin configs use; falcon_gpio_num() turns it into the global gpiolib
++ * number at the point of use (falcon_gpio.h), and the pinctrl ranges keep pin_base = bank * 32.
++ */
++static struct falcon_gpio_port *falcon_ports[MAX_BANKS];
++
+ /* pinmux helpers exported (non-static) by drivers/pinctrl/pinctrl-falcon.c */
+ extern int  pinctrl_falcon_get_range_size(int id);
+ extern void pinctrl_falcon_add_gpio_range(struct pinctrl_gpio_range *range);
+@@ -460,7 +468,7 @@
+ 	p->gpio_chip.direction_output	= falcon_gpio_direction_output;
+ 	p->gpio_chip.get		= falcon_gpio_get;
+ 	p->gpio_chip.set		= falcon_gpio_set;
+-	p->gpio_chip.base		= bank * PINS_PER_PORT;
++	p->gpio_chip.base		= -1;	/* dynamic; gpiolib writes the assigned base back */
+ 	p->gpio_chip.ngpio		= size;
+ 
+ 	/* cascade IRQ from the ICU (hwirq 44..48) */
+@@ -507,16 +515,43 @@
+ 
+ 	range->name	= "FALCON GPIO";
+ 	range->id	= bank;
+-	range->base	= p->gpio_chip.base;
+-	range->pin_base	= p->gpio_chip.base;
++	range->base	= p->gpio_chip.base;	/* the base gpiolib assigned */
++	range->pin_base	= bank * PINS_PER_PORT;	/* pinctrl's pins keep the SoC numbering */
+ 	range->npins	= p->gpio_chip.ngpio;
+ 	range->gc	= &p->gpio_chip;
+ 	pinctrl_falcon_add_gpio_range(range);
+ 
+ 	platform_set_drvdata(pdev, p);
++	WRITE_ONCE(falcon_ports[bank], p);	/* published last: falcon_gpio_num() reads it locklessly */
+ 	return 0;
+ }
+ 
++/*
++ * The global gpiolib number of SoC pin @pin (bank = pin / 32, offset = pin % 32) — what the vendor's kernel's fixed bases
++ * made of it. A negative @pin (the GPON drivers' "no pin") is returned unchanged, so a caller translates every number with
++ * ONE call and no branch of its own. -ENODEV: the bank has not registered (yet); -EINVAL: past the bank's last pin or past
++ * the last bank. The banks never unregister (no remove), so the port read here stays valid.
++ */
++int falcon_gpio_num(int pin)
++{
++	unsigned int bank, off;
++	struct falcon_gpio_port *p;
++
++	if (pin < 0)
++		return pin;
++	bank = (unsigned int)pin / PINS_PER_PORT;
++	off = (unsigned int)pin % PINS_PER_PORT;
++	if (bank >= MAX_BANKS)
++		return -EINVAL;
++	p = READ_ONCE(falcon_ports[bank]);
++	if (!p)
++		return -ENODEV;
++	if (off >= p->gpio_chip.ngpio)
++		return -EINVAL;
++	return p->gpio_chip.base + off;
++}
++EXPORT_SYMBOL_GPL(falcon_gpio_num);
++
+ static const struct of_device_id falcon_gpio_match[] = {
+ 	{ .compatible = "lantiq,falcon-gpio" },
+ 	{},

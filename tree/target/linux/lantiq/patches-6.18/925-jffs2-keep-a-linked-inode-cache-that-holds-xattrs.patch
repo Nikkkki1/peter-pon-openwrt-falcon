@@ -1,0 +1,62 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] jffs2: keep a linked inode's cache while it still holds xattr refs (no BUG_ON(old->xref))
+
+jffs2_del_ino_cache() asserts BUG_ON(old->xref): an inode cache must not be freed while xattr refs are bound to it.
+jffs2_do_clear_inode() deletes the cache whenever no node is left in it (nodes == ic), but releases the xattr refs
+only for an unlinked inode (jffs2_xattr_delete_inode() returns early while pino_nlink > 0). A LINKED inode reaches
+that state when every one of its nodes is dropped at read time -- a data CRC failure (flash corruption): the scan
+checks only the header and node CRCs, jffs2_do_read_inode_internal() then finds no valid data node and returns -EIO,
+iget_failed() evicts the inode, and the evict's jffs2_do_clear_inode() meets the refs the mount bound to it (mount
+binds refs to every cache with pino_nlink != 0). On a kernel with panic_on_oops that is a reboot, and a boot loop when
+the path is looked up at every boot -- as an overlayfs upper directory's xattrs are.
+
+The cache is now kept in that case: it stays in the hash, CHECKEDABSENT, with its refs, as every inode not in core is,
+and a later lookup reads -EIO again. Releasing the refs instead was rejected: the only runtime release that keeps the
+raw node refs valid is the dead-list delete, which makes the xattrs obsolete on flash -- metadata destroyed from an
+error path. The two other callers of jffs2_del_ino_cache() (jffs2_mark_node_obsolete(), the erase path) delete only a
+cache with pino_nlink == 0, whose refs jffs2_xattr_delete_inode() has already dropped. Nothing changes for an inode
+that reads, or for an unlinked one. The cache is freed at unmount by jffs2_free_ino_caches(), which releases its refs.
+
+
+diff -urN a/fs/jffs2/readinode.c b/fs/jffs2/readinode.c
+--- a/fs/jffs2/readinode.c
++++ b/fs/jffs2/readinode.c
+@@ -1439,7 +1439,16 @@
+ 
+ 	if (f->inocache && f->inocache->state != INO_STATE_CHECKING) {
+ 		jffs2_set_inocache_state(c, f->inocache, INO_STATE_CHECKEDABSENT);
+-		if (f->inocache->nodes == (void *)f->inocache)
++		/* A linked inode with no node left (every node dropped at read
++		 * time: a data CRC failure) still holds the xattr refs the mount
++		 * bound to it, and jffs2_xattr_delete_inode() above releases refs
++		 * only for an unlinked one: keep the cache, as for any inode not
++		 * in core, rather than free it under its refs (BUG_ON in
++		 * jffs2_del_ino_cache()). A later lookup reads -EIO again;
++		 * unmount frees it with its refs.
++		 */
++		if (f->inocache->nodes == (void *)f->inocache &&
++		    !jffs2_inocache_has_xattr_refs(f->inocache))
+ 			jffs2_del_ino_cache(c, f->inocache);
+ 	}
+ 
+diff -urN a/fs/jffs2/xattr.h b/fs/jffs2/xattr.h
+--- a/fs/jffs2/xattr.h
++++ b/fs/jffs2/xattr.h
+@@ -80,6 +80,9 @@
+ extern void jffs2_xattr_do_crccheck_inode(struct jffs2_sb_info *c, struct jffs2_inode_cache *ic);
+ extern void jffs2_xattr_delete_inode(struct jffs2_sb_info *c, struct jffs2_inode_cache *ic);
+ extern void jffs2_xattr_free_inode(struct jffs2_sb_info *c, struct jffs2_inode_cache *ic);
++/* refs still bound: the cache must not be freed (BUG_ON in jffs2_del_ino_cache); a macro, as
++   struct jffs2_inode_cache is completed after this header in nodelist.h */
++#define jffs2_inocache_has_xattr_refs(ic)	((ic)->xref != NULL)
+ 
+ extern int jffs2_garbage_collect_xattr_datum(struct jffs2_sb_info *c, struct jffs2_xattr_datum *xd,
+ 					     struct jffs2_raw_node_ref *raw);
+@@ -109,6 +112,7 @@
+ #define jffs2_xattr_do_crccheck_inode(c, ic)
+ #define jffs2_xattr_delete_inode(c, ic)
+ #define jffs2_xattr_free_inode(c, ic)
++#define jffs2_inocache_has_xattr_refs(ic)	(false)
+ #define jffs2_verify_xattr(c)			(1)
+ 
+ #define jffs2_xattr_handlers	NULL

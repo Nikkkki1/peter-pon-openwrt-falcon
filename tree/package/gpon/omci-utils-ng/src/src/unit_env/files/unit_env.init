@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=98
+
+start() {
+	/usr/sbin/omng unit_env snapshot --quiet
+	return 0
+}

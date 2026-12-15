@@ -1,0 +1,29 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] linkhash: compare the load factor in integers
+
+lh_table_insert_w_hash() tested `t->count >= t->size * LH_LOAD_FACTOR` on
+every insert: an int-to-double conversion, a double multiply and a double
+compare. On a soft-float target (the MA5671A: 400 MHz MIPS, -msoft-float)
+those are three libgcc calls per inserted key, and every ucode object is a
+json-c lh_table — on the unit's in-process LuCI they were 3-8 % of a
+request's instructions.
+
+LH_LOAD_FACTOR is 0.66. `count * 100 >= size * 66` gives the same answer as
+`count >= size * 0.66` evaluated in doubles: checked exhaustively around the
+threshold for every table size 1..70000 and every power of two (and 1.5x)
+up to 2^30 — 0 differences (the strict `>` form differed 1400 times). The
+64-bit products cannot overflow.
+
+
+--- a/linkhash.c
++++ b/linkhash.c
+@@ -580,7 +580,8 @@ int lh_table_insert_w_hash(struct lh_tab
+ {
+ 	unsigned long n;
+ 
+-	if (t->count >= t->size * LH_LOAD_FACTOR)
++	/* = t->count >= t->size * LH_LOAD_FACTOR (0.66), without floating point */
++	if ((unsigned long long)t->count * 100 >= (unsigned long long)t->size * 66)
+ 	{
+ 		/* Avoid signed integer overflow with large tables. */
+ 		int new_size = (t->size > INT_MAX / 2) ? INT_MAX : (t->size * 2);

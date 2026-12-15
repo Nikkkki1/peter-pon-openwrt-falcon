@@ -1,0 +1,14 @@
+{
+ "name": "zte_f6600p",
+ "label": "ZTE F6600P (V9.0.10P6N65)",
+ "oem": "ZTE ZXHN F6600P GPON HGU, ZTE's own firmware V9.0.10P6N65 (gpon_omci, the V9 code base); the base tables, no region code",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "zte_f6600p",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

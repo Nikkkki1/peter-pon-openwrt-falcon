@@ -1,0 +1,3359 @@
+// SPDX-License-Identifier: Apache-2.0
+//                                       STICK-ID-BEGIN
+//                                       UNIT-ENV-RESTORE-BEGIN
+
+'use strict';
+
+import { popen, readfile, writefile, readlink, open, stat, lstat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';
+import { cursor } from 'uci';
+
+const ONU = '/usr/sbin/onu';
+const OTOP = '/usr/sbin/otop';
+const OPTIC = '/usr/sbin/optic';
+const BIN_CONFIG_ONU = '/usr/sbin/config_onu';
+const BIN_OMCID = '/usr/sbin/omcid';
+const BIN_GOI_STORE = '/usr/libexec/omci-ng/goi_store_uboot.sh';
+const BIN_OMNG = '/usr/sbin/omng';                 // `omng profile` (the TOOLS module's PROFILE block)
+
+// ⚠ ucode does NOT hoist function declarations (strict mode: "access to undeclared variable"), so every
+//   helper is defined BEFORE its first caller.
+function shellquote(s) {
+	return "'" + replace('' + s, "'", "'\\''") + "'";
+}
+
+function run(cmd, secs) {
+	const p = popen(sprintf('timeout %d sh -c %s 2>/dev/null', secs ?? 5, shellquote(cmd)), 'r');
+	if (!p)
+		return '';
+	const out = p.read('all');
+	p.close();
+	return out ?? '';
+}
+
+// MONO-BEGIN
+function mono() {
+	const c = clock(true);
+	return c ? c[0] + c[1] / 1e9 : 0;
+}
+
+function file_age(st) {
+	if (!st)
+		return null;
+	const a = time() - st.mtime, up = mono();
+	return int(a < 0 ? 0 : (a > up ? up : a));
+}
+
+const mono_stamps = {};
+function stamp(path) {
+	const st = stat(path);
+	mono_stamps[path] = { m: mono(), ino: st ? st.inode : null, mt: st ? st.mtime : null };
+}
+
+function stamp_age(path, st) {
+	const s = mono_stamps[path];
+	if (s && st && s.ino == st.inode && s.mt == st.mtime)
+		return int(mono() - s.m);
+	return file_age(st);
+}
+// MONO-END
+
+// EXEC-BEGIN
+function jparse(text) {
+	if (type(text) != 'string')
+		return null;
+	try { return json(text); } catch (e) { return null; }
+}
+
+function exec_argv(bin, args, o) {
+	o = o ?? {};
+	const secs = o.secs ?? 10;
+	let cmd = sprintf('timeout %d %s', secs, shellquote(bin));
+	for (let a in (args ?? []))
+		cmd += ' ' + shellquote(a);
+	cmd += ' <' + (o.stdin ? shellquote(o.stdin) : '/dev/null') + ((o.err === true) ? ' 2>&1' : ' 2>' + (o.err ? shellquote(o.err) : '/dev/null'));
+	const t0 = mono();
+	const p = popen(cmd, 'r');
+	if (!p)
+		return { rc: -1, out: '', err: '', timed_out: false };
+	const out = p.read('all') ?? '';
+	const rc = p.close();
+	return { rc: rc, out: out, err: (type(o.err) == 'string') ? trim(readfile(o.err) ?? '') : '', timed_out: mono() - t0 >= secs - 1 };
+}
+
+function omng_doc(bin, args, tool, secs) {
+	const r = exec_argv(bin, args, { secs: secs });
+	const d = jparse(r.out);
+	r.d = (type(d) == 'object' && d.schema == 'omci-ng/1' && d.tool == tool && type(d[tool]) == 'object') ? d : null;
+	return r;
+}
+
+function spawn_bg(cmd) {
+	const p = popen('( ' + cmd + ' ) </dev/null >/dev/null 2>&1 &', 'r');
+	if (!p)
+		return false;
+	p.read('all');
+	p.close();
+	return true;
+}
+
+function tmp_new(base, tag) {
+	return mkdtemp(base + '/luci-gpon-' + tag + '.XXXXXX');
+}
+
+function tmp_free(d) {
+	if (type(d) != 'string' || !match(d, /\/luci-gpon-[a-z]+\.[A-Za-z0-9]{6}$/))
+		return;
+	for (let e in (lsdir(d) ?? []))
+		unlink(d + '/' + e);
+	rmdir(d);
+}
+
+// the uloop module (rpcd's event loop), required once: null = not tried yet, false = absent (a test's plain ucode)
+let uloop_m = null;
+function uloop_mod() {
+	if (uloop_m == null) {
+		try { uloop_m = require('uloop'); } catch (e) { uloop_m = false; }
+	}
+	return uloop_m;
+}
+
+function every(ms, fn) {
+	const U = uloop_mod();
+	if (!U)
+		return false;
+	let t = null;
+	t = U.timer(ms, () => {
+		let again = false;
+		try { again = fn() === true; } catch (e) { }
+		if (again) t.set(ms); else t.cancel();
+	});
+	return t ?? false;
+}
+
+function deferred(req, fn) {
+	let now = null, later = false;
+	const r = fn((d) => { if (later) req.reply(d); else now = d; });   // (a done() before fn returned: answered as a return)
+	later = true;
+	return r ?? now ?? req.defer();
+}
+// EXEC-END
+
+function first(re, s) {
+	const m = match(s ?? '', re);
+	return m ? m[1] : null;
+}
+
+function num(re, s) {
+	const v = first(re, s);
+	return (v != null) ? +v : null;
+}
+
+function envmap(text) {
+	const env = {};
+	for (let line in split(text ?? '', '\n')) {
+		const i = index(line, '=');
+		if (i > 0)
+			env[substr(line, 0, i)] = substr(line, i + 1);
+	}
+	return env;
+}
+
+// PLOAM-BEGIN — the U-Boot env's nPassword for Under the hood (info): its 10 bytes in the notation the ONU page uses. The same
+// rules as config_onu's (co_npassword_bytes + co_ploam_notation): both forms ("0xHH 0xHH …" tokens; hex pairs), EVERY byte (a
+// 0x00 inside does not end the value), fewer than 10 padded with 0x00, more than 10 = not a password of this unit.
+function npw_bytes(v) {
+	const s = trim(v ?? '');
+	const out = [];
+	let form = 'empty';
+	if (match(s, /^0[xX]/)) {
+		form = 'tokens';
+		for (let t in split(s, /[ \t]+/)) {
+			const m = match(t, /^0[xX]([0-9a-fA-F]{1,2})$/);
+			if (!m || length(out) == 10)
+				return null;
+			push(out, hex(m[1]));
+		}
+	}
+	else if (s != '') {
+		form = 'pairs';
+		if (!match(s, /^([0-9a-fA-F][0-9a-fA-F])+$/) || length(s) > 20)
+			return null;
+		for (let i = 0; i < length(s); i += 2)
+			push(out, hex(substr(s, i, 2)));
+	}
+	while (length(out) < 10)
+		push(out, 0);
+	return { form: form, bytes: out };
+}
+
+// -> { fmt: 'text', value } (printable ASCII followed only by 0x00) | { fmt: 'hex', value: 20 hex digits } | null (absent / bad)
+function npw_show(v) {
+	if (v == null || v == '')
+		return null;
+	const r = npw_bytes(v);
+	if (!r)
+		return null;
+	const b = r.bytes;
+	let n = 0;
+	while (n < 10 && b[n] >= 0x20 && b[n] <= 0x7e)
+		n++;
+	let z = n;
+	while (z < 10 && b[z] == 0)
+		z++;
+	if (z == 10)
+		return { fmt: 'text', value: join('', map(slice(b, 0, n), (c) => chr(c))) };
+	return { fmt: 'hex', value: join('', map(b, (c) => sprintf('%02x', c))) };
+}
+// PLOAM-END
+
+function tmpnum(path) {
+	return +(trim(readfile(path) ?? '0')) || 0;
+}
+
+// a release file's KEY=value lines (values optionally quoted) -> { KEY: value }
+function kv_file(txt) {
+	const o = {};
+	for (let line in split(txt ?? '', '\n')) {
+		const m = match(line, /^([A-Z0-9_]+)=['"]?([^'"]*)['"]?$/);
+		if (m)
+			o[m[1]] = m[2];
+	}
+	return o;
+}
+
+const IOP_VERSION_SRC = '/etc/peterpon_release';
+function iop_version(root) {
+	return kv_file(readfile(root + IOP_VERSION_SRC)).PETERPON_IOP_VERSION || null;
+}
+
+let static_cache = null;
+
+function static_info() {
+	if (static_cache)
+		return static_cache;
+	const rel = readfile('/etc/openwrt_release') ?? '';
+	const desc = first(/DISTRIB_DESCRIPTION='?"?([^'"\n]*)/, rel) ?? 'OpenWrt';
+	static_cache = {
+		firmware: desc,
+		iop_version: iop_version('')
+	};
+	return static_cache;
+}
+
+function slot_names() {
+	const flash = !!stat('/rom/etc');           // squashfs+overlay => booted from a flash slot
+	let other = null, odev = null, ldev = null;
+	for (let line in split(readfile('/proc/mtd') ?? '', '\n')) {
+		const m = match(line, /^(mtd[0-9]+): [0-9a-f]+ [0-9a-f]+ "(image[01]|linux)"/);
+		if (!m)
+			continue;
+		if (m[2] == 'linux')
+			ldev = m[1];
+		else {
+			other = m[2];
+			odev = m[1];
+		}
+	}
+	const single = !other && ldev != null;
+	const current = other ? ((other == 'image0') ? 'image1' : 'image0') : (single ? 'image0' : null);
+	const devs = [ null, null ];
+	if (current)
+		devs[+substr(current, 5)] = ldev;
+	if (other)
+		devs[+substr(other, 5)] = odev;
+	return { flash: flash, current: current, other: other, single: single, devs: devs };
+}
+
+let crc_table = null;
+
+function crc32(buf) {
+	if (!crc_table) {
+		crc_table = [];
+		for (let n = 0; n < 256; n++) {
+			let c = n;
+			for (let k = 0; k < 8; k++)
+				c = (c & 1) ? (0xEDB88320 ^ (c >> 1)) : (c >> 1);
+			push(crc_table, c);
+		}
+	}
+	let crc = 0xFFFFFFFF;
+	for (let i = 0; i < length(buf); i++)
+		crc = crc_table[(crc ^ ord(buf, i)) & 0xFF] ^ (crc >> 8);
+	return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+}
+
+function be32(b, o) { return (ord(b, o) << 24) | (ord(b, o + 1) << 16) | (ord(b, o + 2) << 8) | ord(b, o + 3); }
+
+// <len> bytes of the file at <path> from <off>, or null
+function read_at(path, off, len) {
+	const f = open(path, 'r');
+	if (!f)
+		return null;
+	f.seek(off);
+	const b = f.read(len);
+	f.close();
+	return b;
+}
+
+// ---------------------------------------------------------------- status (polled)
+// LIVE-PATHS BEGIN
+const LIVE_DIR = '/var/run/omci-ng';
+// LIVE-PATHS END
+
+// STATUS-LIVE-BEGIN
+const STATUS_LIVE_MAX_MS = 3000;
+let status_math = null;
+
+// the newest value of one column of live_now.json's text: an int, null (the sampler's "not available"), or false (absent,
+// or not the compact one-line form omci_ngd renders)
+function status_live_col(txt, id) {
+	const k = '"' + id + '":[', i = index(txt, k);
+	if (i < 0)
+		return false;
+	const rest = substr(txt, i + length(k), 48), j = index(rest, ']');
+	if (j <= 0)
+		return false;
+	const v = split(substr(rest, 0, j), ',');
+	const x = v[length(v) - 1];
+	if (x == 'null')
+		return null;
+	const n = int(x);
+	return (type(n) == 'int' && sprintf('%d', n) === x) ? n : false;
+}
+
+// otop_status.c fxp(): |v| >> shift . round(frac16 * scale) >> shift, with the carry — on the u32 product the C code casts to int
+function status_fxp(v, shift, scale) {
+	v = v & 0xffffffff;
+	if (v >= 0x80000000)
+		v -= 0x100000000;
+	const mag = (v < 0) ? -v : v;
+	let ip = mag >> shift;
+	let fp = (((mag & ((1 << shift) - 1)) & 0xffff) * scale + (1 << (shift - 1))) >> shift;
+	if (fp >= scale) {
+		ip++;
+		fp -= scale;
+	}
+	return [ ip, fp ];
+}
+
+function status_log10(x) {
+	if (status_math == null) {
+		try { status_math = require('math'); } catch (e) { status_math = false; }
+	}
+	return status_math ? status_math.log(x) / status_math.log(10.0) : null;
+}
+
+// otop's "RSSI 1490 power" text from the sample's optic.rx_nw, or null. ngd's nW = round(raw × 10^6 / 2^17): one raw step is
+// 7.6 nW, so the raw RSSI word comes back exactly, and otop's line is rebuilt from it (fxp of raw × 1000 at 17 bits, then
+// 10·log10((float)raw · 2^-17) — (float)raw is exact below 2^24)
+function status_rx_text(rx) {
+	if (type(rx) != 'int' || rx < 0)
+		return null;
+	const raw = int((rx * 131072 + 500000) / 1000000);
+	if (raw >= 16777216)
+		return null;
+	const db = raw ? status_log10(raw / 131072.0) : null;
+	if (raw && db == null)
+		return null;
+	const rf = status_fxp(raw * 1000, 17, 100);
+	return sprintf('%d.%02duW %4.2fdBm', rf[0], rf[1], raw ? 10.0 * db : -Infinity);
+}
+
+function status_live_groups(txt, now_ms) {
+	if (type(txt) != 'string' || index(txt, '{"schema":"omci-ng/1","tool":"live",') != 0)
+		return null;
+	const t = status_live_col(txt, 't');
+	if (type(t) != 'int' || now_ms - t > STATUS_LIVE_MAX_MS || t - now_ms > 1000)
+		return null;
+	const c = (id) => status_live_col(txt, id);
+	const g = { p: null, o: null };
+	const ps = c('pon.state');
+	if (type(ps) == 'int' && ps >= 0)
+		g.p = { ploam_state: ps };
+	const los = c('pon.los'), rx = c('optic.rx_nw'), lt = c('optic.laser_c100');
+	const kelvin = (x) => {                                         // ngd: (s16)K × 100 − 27315; otop: the u16 K, 0 = "not valid"
+		if (type(x) != 'int' || (x + 27315) % 100 != 0 || x + 27315 < 0)
+			return false;
+		const k = (x + 27315) / 100;
+		return k ? k : null;
+	};
+	const lk = kelvin(lt), rxs = status_rx_text(rx);
+	if (type(los) != 'int' || lk === false || rxs == null)
+		return g;
+	g.o = { signal: los ? 'false' : 'true', rx_power: rxs, laser_temp_k: lk };
+	return g;
+}
+
+function status_live() {
+	return status_live_groups(readfile(LIVE_DIR + '/live_now.json'), mono() * 1000);
+}
+// STATUS-LIVE-END
+
+let status_cache = null, status_ts = 0;
+
+// the PLOAM state: the fresh sample's (status_live's p group), else `onu ploamsg` — status() and omcid_state
+function ploam_state(lv) {
+	return (lv && lv.p) ? lv.p.ploam_state : num(/curr_state=([0-9]+)/, exec_argv(ONU, [ 'ploamsg' ], { secs: 5 }).out);
+}
+
+function status() {
+	const now = mono();
+	if (status_cache && now - status_ts < 3)
+		return status_cache;
+
+	const lv = status_live() ?? { p: null, o: null };
+	const ps = ploam_state(lv);
+	const ot = lv.o ? '' : exec_argv(OTOP, [ '-b', '-g', 's' ], { secs: 5 }).out;
+	const si = static_info();
+	const sl = slot_names();
+
+	status_cache = {
+		ploam_state: ps,
+		signal: lv.o ? lv.o.signal : first(/Signal detect[ \t]+([a-z]+)/, ot),
+		rx_power: lv.o ? lv.o.rx_power : first(/RSSI 1490 power[ \t]+([^\n]+)/, ot),
+		laser_temp_k: lv.o ? lv.o.laser_temp_k : num(/laser temperature[^\n]*[ \t]([0-9]+)K/, ot),
+		reboot_nono5: tmpnum('/tmp/reboottrynum'),
+		active_bank: sl.flash ? sl.current : 'ram',
+		iop_version: si.iop_version
+	};
+	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
+	status_ts = now;
+	return status_cache;
+}
+
+// ---------------------------------------------------------------- the last reset cause
+// REBOOTCAUSE-BEGIN
+const RC_UBOOT = [ null, 'power_on', 'rst_pin', 'watchdog', 'software', 'ploam', 'unknown' ];
+const RC_HWRS = [ 'power_on', 'rst_pin', 'watchdog_or_reboot', 'ploam', 'software_sys1' ];
+const RC_SW = [ null, 'non_o5_reboottry', 'fifo_overflow_reboottry', 'omcid_restarttry', 'cop_error_reboottry' ];
+let reboot_regs_cache = null;
+
+function onu_reg(addr) {
+	const o = exec_argv(ONU, [ 'onurg', '32', '' + addr ], { secs: 5 }).out;
+	const v = first(/errorcode=0 [^\n]*value=0x([0-9a-fA-F]+)/, o);
+	return (v != null) ? hex(v) : null;
+}
+
+function reboot_cause_detail() {
+	let regs = reboot_regs_cache;
+	if (!regs) {
+		regs = { boot_reg: onu_reg('0x1f20000c'), cpu0rs: onu_reg('0x1ef00060') };
+		if (regs.boot_reg != null && regs.cpu0rs != null)      // a failed read (mod_onu not up yet) is retried next call
+			reboot_regs_cache = regs;
+	}
+	const b = regs.boot_reg, c = regs.cpu0rs;
+	const swraw = trim(readfile('/tmp/rebootcause') ?? '');
+	const hwrs = (c != null) ? (c & 7) : null;
+	let source = 'none', cause = null;
+	if (b != null && b >= 1 && b <= 6) {
+		source = 'uboot';
+		cause = RC_UBOOT[b];
+	} else if (hwrs != null) {
+		source = 'cpu0rs';
+		cause = RC_HWRS[hwrs] ?? 'unknown';
+	}
+	const sw = (swraw != '' && match(swraw, /^[0-9]+$/)) ? +swraw : null;
+	const kept = filter(sort(lsdir('/sys/fs/pstore') ?? []), (f) => match(f, /^(console|dmesg)-ramoops-[0-9]+$/));
+	return {
+		source: source,
+		cause: cause,
+		reason: (cause == 'software' && sw != null && sw > 0) ? (RC_SW[sw] ?? 'unknown') : null,
+		kept_log: kept,
+		raw: {
+			boot_reg: (b != null) ? sprintf('0x%x', b) : null,
+			cpu0rs: (c != null) ? sprintf('0x%x', c) : null,
+			hwrs: hwrs,
+			sw_reason: (swraw != '') ? swraw : null
+		}
+	};
+}
+// REBOOTCAUSE-END
+
+// OMCID-UBUS-BEGIN
+const OMCID_UBUS_S = 5;                  // the reads' wait for omcid (seconds)
+const OMCID_REREG_S = 15;                // Re-register Now's (the old `ubus -t 15`, under the web client's 20 s)
+// statuses that say nothing about the connection (3 no such method, 4 no object, 6 permission, 7 timeout); any other one — a
+// connection whose ubusd went away answers 2 (INVALID_ARGUMENT, measured under qemu on the image's libubus) — is made once more
+// on a new connection (a genuine 2, a malformed call, then costs one reconnect and is answered the same)
+const UBUS_KEEP = { '3': true, '4': true, '6': true, '7': true };
+let omcid_ubus_mod = null, omcid_ubus_c = null;
+
+function ubus_module() {
+	if (omcid_ubus_mod == null) {
+		try { omcid_ubus_mod = require('ubus'); } catch (e) { omcid_ubus_mod = false; }
+	}
+	return omcid_ubus_mod || null;
+}
+
+// the plugin's connection (opened at first use), or null (no ucode ubus module, or ubusd does not answer)
+function omcid_ubus() {
+	if (!omcid_ubus_c) {
+		const U = ubus_module();
+		omcid_ubus_c = U ? U.connect(null, OMCID_UBUS_S) : null;
+	}
+	return omcid_ubus_c;
+}
+
+function ubus_call(obj, method, args, conn) {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const c = conn ?? omcid_ubus();
+		if (!c)
+			return { status: -1, error: 'no ubus connection' };
+		const r = c.call(obj, method, args ?? {});
+		if (r != null)
+			return { reply: r };
+		const st = c.error(true) ?? -1;
+		if (conn || UBUS_KEEP['' + st])
+			return { status: st, error: sprintf('ubus status %d', st) };
+		omcid_ubus_c = null;                      // the connection broke (ubusd restarted): once more on a new one
+		try { c.disconnect(); } catch (e) { }
+		if (attempt)
+			return { status: st, error: sprintf('ubus status %d', st) };
+	}
+}
+
+// omcid's object
+function omcid_call(method, args, conn) {
+	return ubus_call('omcid', method, args, conn);
+}
+
+// LOG-NOTE-BEGIN (a sandbox test may replace this block with a recorder)
+// One line in the system log, as `logger -t luci.gpon MSG` writes it (facility user, priority notice, tag luci.gpon), with no
+// process: logd's ubus `log write` takes a syslog datagram's text — the priority, then a 16-character time stamp that logd drops
+// (it stamps the line with its own clock), then `TAG: MSG`. The stamp keeps logd from cutting a message whose 16th character is a
+// space. Best effort, as the logger program was: without logd the line is lost and the action goes on.
+function log_note(msg) {
+	ubus_call('log', 'write', { event: '<13>Jan  1 00:00:00 luci.gpon: ' + msg });
+}
+// LOG-NOTE-END
+
+function omcid_reregister() {
+	const U = ubus_module();
+	const c = U ? U.connect(null, OMCID_REREG_S) : null;
+	if (!c)
+		return { status: -1, error: 'no ubus connection' };
+	const r = omcid_call('reregister', { by: 'luci' }, c);
+	try { c.disconnect(); } catch (e) { }
+	return r;
+}
+
+// OMCID-UBUS-END
+
+const HEAVY_IDLE_S = 120;
+let heavy_timer = null, heavy_armed = false, heavy_release_fn = null;   // (heavy_release_fn: set at the end of this file, where
+                                                                        // every cache it drops is declared)
+function heavy_arm(s) {
+	const U = uloop_mod();
+	if (!U || heavy_release_fn == null)
+		return;
+	try {
+		if (heavy_timer)
+			heavy_timer.set(s * 1000);
+		else
+			heavy_timer = U.timer(s * 1000, () => { heavy_armed = false; try { heavy_release_fn(); } catch (e) { } });
+		heavy_armed = true;
+	} catch (e) { }
+}
+
+// a use: the sweep is armed if it is not (an armed one is left where it is)
+function heavy_touch() {
+	if (!heavy_armed)
+		heavy_arm(HEAVY_IDLE_S);
+}
+
+const LIB = { kb: {}, assist: {}, mib: {}, qos_prov: {}, tools: {} };
+
+function lib_load(memo, files, load) {
+	memo.used = true;
+	heavy_touch();
+	let key = '';
+	for (let f in files) {
+		const st = stat(f);
+		if (!st) {
+			memo.key = memo.mod = memo.error = null;
+			return null;
+		}
+		key += sprintf('%d/%d/', st.inode, st.mtime);
+	}
+	if (key !== memo.key) {
+		memo.key = key;
+		memo.mod = memo.error = null;
+		try { memo.mod = load(); } catch (e) { memo.error = sprintf('%s', e.message ?? e); }
+	}
+	return memo.mod;
+}
+
+// DOC-CACHE-BEGIN
+const DOC_CACHE_ONE_B = 32768;
+const DOC_CACHE_ALL_B = 98304;
+let doc_cache = {}, doc_cache_b = 0, doc_cache_tick = 0;
+
+function doc_cache_key(st) {
+	return st ? sprintf('%d/%d/%d', st.inode, st.mtime, st.size) : null;
+}
+
+// the parsed JSON of a file (any value json() gives), or null — json(readfile(path)) with a memory of unchanged files
+function doc_read(path) {
+	const st = stat(path), k = doc_cache_key(st);
+	const e = doc_cache[path];
+	if (!k) {
+		if (e) {
+			doc_cache_b -= e.b;
+			delete doc_cache[path];
+		}
+		return null;
+	}
+	if (e && e.k == k) {
+		e.u = ++doc_cache_tick;
+		return e.d;
+	}
+	if (e) {
+		doc_cache_b -= e.b;
+		delete doc_cache[path];
+	}
+	const txt = readfile(path);
+	if (txt == null)
+		return null;
+	const d = jparse(txt);
+	if (d == null)
+		return null;
+	const n = length(txt);
+	if (type(d) != 'object' || n > DOC_CACHE_ONE_B || doc_cache_key(stat(path)) != k)
+		return d;
+	while (doc_cache_b + n > DOC_CACHE_ALL_B) {                     // the least recently used first
+		let old = null;
+		for (let p, x in doc_cache)
+			if (old == null || x.u < doc_cache[old].u)
+				old = p;
+		if (old == null)
+			break;
+		doc_cache_b -= doc_cache[old].b;
+		delete doc_cache[old];
+	}
+	doc_cache[path] = { k: k, d: d, b: n, u: ++doc_cache_tick };
+	doc_cache_b += n;
+	heavy_touch();
+	return d;
+}
+
+function doc_cache_drop() {
+	doc_cache = {};
+	doc_cache_b = 0;
+}
+// DOC-CACHE-END
+
+// RPC-CACHE-BEGIN
+// An answer that is a pure function of FILES is kept as TEXT in a private tmpfs directory (owned by this process's user, mode
+// 0700; each file 0600), under the identity of those files and of this plugin's own file (its code computed the answer): path,
+// inode, size and mtime — a stat each, no checksum. It outlives this process (rpcd restarts, HEAVY-IDLE sweeps) and goes with the
+// boot. Nothing parsed is kept in this process: a hit is the file's text, parsed by the caller or handed to the page as text.
+// Never kept here: an identity, credential, calibration or other value of this unit — each caller names its inputs, and none is
+// such a value. A file is its key's line, then the text.
+//   rpc_cache_key(paths)        -> the key of this plugin and those files ("<path> <inode>/<size>/<mtime>;" each, "<path> -;"
+//                               for a missing one)
+//   rpc_cache_get(name)         -> { key, text } stored under name, or null
+//   rpc_cache_put(name, key, t) stores t (nothing while the directory is not this process's private one: answers stay right)
+//   rpc_cache_drop(name)        removes it
+//   rpc_cache_text(name, paths, make) -> the text stored for those files, else make()'s (a text, or null: nothing stored);
+//                               stored only when the files did not change while make() ran
+// RPC-CACHE-PATHS BEGIN
+const RPC_CACHE_DIR = '/tmp/luci-gpon-rpc';
+// RPC-CACHE-PATHS END
+
+function rpc_cache_dir() {
+	let st = lstat(RPC_CACHE_DIR);
+	if (!st && mkdir(RPC_CACHE_DIR, 0o700))
+		st = lstat(RPC_CACHE_DIR);
+	const me = stat('/proc/self');
+	return (st && me && st.type == 'directory' && st.uid == me.uid && (st.mode & 0o777) == 0o700) ? RPC_CACHE_DIR : null;
+}
+
+const RPC_CACHE_SELF = sourcepath(0);
+function rpc_cache_key(paths) {
+	let k = '';
+	for (let p in [ RPC_CACHE_SELF, ...paths ]) {
+		const st = stat(p);
+		k += st ? sprintf('%s %d/%d/%d;', p, st.inode, st.size, st.mtime) : p + ' -;';
+	}
+	return k;
+}
+
+function rpc_cache_get(name) {
+	const d = rpc_cache_dir();
+	const t = d ? readfile(d + '/' + name) : null;
+	const i = (type(t) == 'string') ? index(t, '\n') : -1;
+	return (i >= 0) ? { key: substr(t, 0, i), text: substr(t, i + 1) } : null;
+}
+
+function rpc_cache_put(name, key, text) {
+	const d = rpc_cache_dir();
+	if (!d || type(text) != 'string' || index(key, '\n') >= 0)
+		return;
+	// (written under a name of this process, then renamed over the old one: a reader sees a whole file or none)
+	const p = d + '/' + name, tmp = p + '.' + split(readfile('/proc/self/stat') ?? '0', ' ')[0] + '.new';
+	unlink(tmp);
+	const f = open(tmp, 'wx', 0o600);
+	if (!f)
+		return;
+	const ok = f.write(key + '\n' + text) != null;
+	f.close();
+	if (!ok || !rename(tmp, p))
+		unlink(tmp);
+}
+
+function rpc_cache_drop(name) {
+	const d = rpc_cache_dir();
+	if (d)
+		unlink(d + '/' + name);
+}
+
+function rpc_cache_text(name, paths, make) {
+	const key = rpc_cache_key(paths);
+	const c = rpc_cache_get(name);
+	if (c && c.key === key)
+		return c.text;
+	const t = make();
+	if (type(t) == 'string' && rpc_cache_key(paths) === key)
+		rpc_cache_put(name, key, t);
+	return t;
+}
+// RPC-CACHE-END
+
+// OMCID-PATHS BEGIN
+const OMCID_BIN = BIN_OMCID;
+const OMCID_JSON = '/var/run/omci-ng/omcid.json';
+const OMCID_PROC = '/proc';
+// OMCID-PATHS END
+
+// the pid of the running <bin> (argv[0]) whose cmdline does not hold <skip>, or null. hint: the pid a document
+// names — one /proc read instead of a walk of every process when that process is the one the walk would find; anything else (no
+// document, a dead or reused pid, another program) walks /proc. ⚠ omci_ngd's stall guardian is a fork of it (the same cmdline):
+// the walk takes the lower pid, i.e. the daemon, which is also the pid its ngd.json names
+function proc_pid(bin, skip, hint) {
+	if (type(hint) == 'int' && hint > 0) {
+		const c = readfile(OMCID_PROC + '/' + hint + '/cmdline');
+		if (c && split(c, '\0')[0] == bin && !(skip && index(c, skip) >= 0))
+			return hint;
+	}
+	for (let d in (lsdir(OMCID_PROC) ?? [])) {
+		if (!match(d, /^[0-9]+$/))
+			continue;
+		const c = readfile(OMCID_PROC + '/' + d + '/cmdline');
+		if (!c || split(c, '\0')[0] != bin || (skip && index(c, skip) >= 0))
+			continue;
+		return +d;
+	}
+	return null;
+}
+
+function omcid_pid(hint) {
+	if (hint == null) {
+		const d = doc_read(OMCID_JSON);
+		if (type(d) == 'object' && d.tool == 'omcid' && type(d.pid) == 'int')
+			hint = d.pid;
+	}
+	return proc_pid(OMCID_BIN, '\0-h\0', hint);
+}
+
+function omcid_doc(pid) {
+	const d = doc_read(OMCID_JSON);
+	const ok = type(d) == 'object' && d.tool == 'omcid' && type(d.omcid) == 'object' && type(d.pid) == 'int';
+	if (pid == null)
+		pid = omcid_pid(ok ? d.pid : null);
+	return (ok && pid != null && d.pid == +pid) ? d.omcid : null;
+}
+
+const PERSONA_JSON = replace(OMCID_JSON, /omcid\.json$/, 'persona.json');
+function persona_doc(pid) {
+	const d = doc_read(PERSONA_JSON);
+	const ok = type(d) == 'object' && d.tool == 'omcid' && type(d.persona) == 'object' && type(d.pid) == 'int';
+	if (pid == null)
+		pid = omcid_pid(ok ? d.pid : null);
+	return (ok && pid != null && d.pid == +pid) ? d.persona : null;
+}
+
+function olt_vendor_now(pid) {
+	const d = omcid_doc(pid);
+	const o = (d && type(d.olt) == 'object') ? d.olt : null;
+	return (o && o.known === true && type(o.vendor_id) == 'string' && match(o.vendor_id, /^[0-9a-f]{8}$/)) ? o.vendor_id : null;
+}
+
+// one of omcid.json's OLT-G strings (hex of the bytes the OLT set: equipment id 20, version 14) as text, NUL / space padding
+// trimmed; null when unset or not printable (Under the hood's "OLT identity")
+function olt_text(h) {
+	if (type(h) != 'string' || !match(h, /^([0-9a-f]{2})+$/))
+		return null;
+	let s = '';
+	for (let i = 0; i < length(h); i += 2) {
+		const c = hex(substr(h, i, 2));
+		if (c == 0)
+			break;
+		if (c < 0x20 || c > 0x7e)
+			return null;
+		s += chr(c);
+	}
+	s = trim(s);
+	return length(s) ? s : null;
+}
+
+const KB_LIB = '/usr/share/omci-ng/assist';
+
+function kb() {
+	return lib_load(LIB.kb, [ KB_LIB + '/kb.json' ], () => loadfile(KB_LIB + '/kb.uc')());
+}
+
+// an OLT vendor id (4 characters, or its 8 hex digits) -> { id, name, aka } from the knowledge base;
+// id is null when the KB does not know the maker (the page then shows the raw code)
+function olt_maker(v) {
+	const K = kb();
+	const id = (type(v) == 'string' && match(v, /^[0-9a-fA-F]{8}$/)) ? (K ? K.vendor_of_hex(v) : null) : v;
+	const name = (K && id) ? K.vendor_name(id) : null;
+	return { id: name ? id : null, name: name, aka: name ? K.vendor_aka(id) : null };
+}
+
+// DRIVER-TABLE-BEGIN — mod_onu's /proc table views (`no;…` header, `;`-separated rows: the driver's cprintf), read as files: no
+// process. Used by info (the VLAN IDs) and the MAC-TABLE block.
+// DRIVER-TABLE-PATHS BEGIN
+const ONU_PROC = '/proc/driver/onu';
+// DRIVER-TABLE-PATHS END
+
+// one cell as a number: blank = 0 (the driver's cprintf prints a zero as "; "), decimal or 0x-hex; anything else null
+function mt_num(c) {
+	const t = trim(c ?? '');
+	if (t == '')
+		return 0;
+	return match(t, /^([0-9]+|0x[0-9a-fA-F]+)$/) ? +t : null;
+}
+
+// a /proc table view: { cols: { name: index }, rows: [ cells ] } from its `no;…` header and the digit-led rows after it
+function mt_table(text) {
+	let cols = null;
+	const rows = [];
+	for (let l in split(text, '\n')) {
+		if (cols == null) {
+			if (substr(l, 0, 3) == 'no;') {
+				cols = {};
+				const h = split(trim(l), ';');
+				for (let i = 0; i < length(h); i++)
+					cols[trim(h[i])] = i;
+			}
+			continue;
+		}
+		if (match(l, /^[0-9]+;/))
+			push(rows, split(l, ';'));
+	}
+	return { cols: cols, rows: rows };
+}
+
+function gpe_vlans() {
+	const ids = {};
+	for (let t in [ [ 'gpe_vlan', 'vid' ], [ 'gpe_fidass', 'vid_outer' ] ]) {
+		const x = mt_table(readfile(ONU_PROC + '/' + t[0]) ?? '');
+		const c = (x.cols != null) ? x.cols[t[1]] : null;
+		if (c == null)
+			continue;
+		for (let r in x.rows) {
+			const v = (trim(r[c] ?? '') != '') ? mt_num(r[c]) : null;
+			if (v != null && v > 0)
+				ids['' + v] = v;
+		}
+	}
+	const l = sort(values(ids), (a, b) => a - b);
+	return length(l) ? join(',', l) : null;
+}
+// DRIVER-TABLE-END
+
+// the vendor's raw VLAN dump (falcon_vlan_debug_get, the old `debug` argument) is gone — the MIB page decodes the same MEs
+function info() {
+	const env = envmap(exec_argv('/usr/sbin/fw_printenv', [], { secs: 5 }).out);
+	const si = static_info();
+	const sl = slot_names();
+	const pid = omcid_pid();
+	const olt = olt_vendor_now(pid);
+	const maker = olt ? olt_maker(olt) : null;      // the knowledge base's record of that maker, looked up once
+	let pw = npw_show(env.nPassword);
+	if (pw && pw.fmt == 'text' && pw.value == '')
+		pw = { fmt: 'hex', value: '00000000000000000000' };
+	// the LOID pair omcid presents — the saved option when omcid took it (omcid.json identity.sources.logical
+	// = 'uci'), the env when omcid says so ('env' / 'refused'); with no document (omcid not running): omcid's own rule, the saved
+	// option if it holds text, else the env
+	const od = (pid != null) ? omcid_doc(pid) : null;
+	const lsrc = (od && type(od.identity) == 'object' && type(od.identity.sources) == 'object' &&
+		type(od.identity.sources.logical) == 'array') ? od.identity.sources.logical : [];
+	const cu = cursor();
+	const cred = function(i, opt, envv) {
+		const u = cu.get('gpon', 'onu', opt);
+		const set = type(u) == 'string' && trim(u) != '';
+		if (lsrc[i] == 'uci') return set ? u : (envv ?? null);
+		if (lsrc[i] == 'env' || lsrc[i] == 'refused') return envv ?? null;
+		return set ? u : (envv ?? null);
+	};
+	const r = {
+		gpon_sn: env.nSerial ?? null,
+		loid: cred(0, 'omci_loid', env.omci_loid),
+		loid_pwd: cred(1, 'omci_lpwd', env.omci_lpwd),
+		ploam_pwd: pw ? pw.value : null,
+		ploam_pwd_fmt: pw ? pw.fmt : null,              // 'text' | 'hex' (the ONU page's notation of the same 10 bytes)
+		firmware: si.firmware,
+		iop_version: si.iop_version,
+		active_bank: sl.flash ? sl.current : 'ram',
+		olt_code: olt || null,
+		olt_vendor: maker ? maker.id : null,
+		olt_vendor_name: maker ? maker.name : null,          // the maker's name and the one it also goes by (KB)
+		olt_vendor_aka: maker ? maker.aka : null,
+		olt_equipment: (od && type(od.olt) == 'object' && od.olt.known === true) ? olt_text(od.olt.equipment_id) : null,
+		olt_version: (od && type(od.olt) == 'object' && od.olt.known === true) ? olt_text(od.olt.version) : null,
+		vlan_info: gpe_vlans(),
+		reboot_cause_detail: reboot_cause_detail(),
+		// the automatic reboots of "Reboot When Not Registered" as of this boot: status()'s field, read fresh on every call
+		reboot_nono5: tmpnum('/tmp/reboottrynum')
+	};
+	return r;
+}
+
+function goi() {
+	const v = trim(exec_argv('/usr/sbin/fw_printenv', [ '-n', 'goi_config' ], { secs: 5 }).out);
+	return { present: length(v) > 0, length: length(v), value: v || null };
+}
+
+const PW_BIN = '/usr/sbin/pon_watch';
+const PW_INIT = '/etc/init.d/pon_watch';
+const PW_STATUS = '/var/run/pon_watch.json';
+const PW_PACK_ACL = '/tmp/pon_report.tgz';
+
+function uptime() {
+	return +(split(trim(readfile('/proc/uptime') ?? '0'), ' ')[0]) || 0;
+}
+
+// is <pid> the logger DAEMON? (`pon_watch --once` run by hand is not; a recycled pid is not)
+function pw_is_daemon(pid) {
+	if (!pid || pid <= 0)
+		return false;
+	const c = readfile(sprintf('/proc/%d/cmdline', pid));
+	return !!c && index(c, PW_BIN) == 0 && index(c, '--daemon') > 0;
+}
+
+function pw_pid(st) {
+	if (st && pw_is_daemon(+st.pid))
+		return +st.pid;
+	for (let d in (lsdir('/proc') ?? []))
+		if (match(d, /^[0-9]+$/) && pw_is_daemon(+d))
+			return +d;
+	return null;
+}
+
+function pw_boot_enabled() {
+	for (let f in (lsdir('/etc/rc.d') ?? []))
+		if (match(f, /^S[0-9][0-9]pon_watch$/))
+			return true;
+	return false;
+}
+
+function pw_read_status() {
+	const st = jparse(readfile(PW_STATUS));
+	return (type(st) == 'object') ? st : null;
+}
+
+// the four options this backend acts on (logger_status: enabled, pack_file; logger_pack: pack_file, dir, collect_personal)
+function pw_config() {
+	const c = cursor();
+	const g = function(o, dflt) { return c.get('pon_watch', 'main', o) ?? dflt; };
+	return {
+		enabled: g('enabled', '1'),
+		collect_personal: g('collect_personal', '0'),
+		dir: g('dir', '/tmp/pon_watch'),
+		pack_file: g('pack_file', PW_PACK_ACL)
+	};
+}
+
+function meminfo_kb(key) {
+	const m = match(readfile('/proc/meminfo') ?? '', regexp('(^|\n)' + key + ':[ \t]+([0-9]+) kB'));
+	return m ? +m[2] : null;
+}
+
+function logger_status() {
+	const now = uptime();
+	const cfg = pw_config();
+	const st = pw_read_status();
+	const pid = pw_pid(st);
+	const running = (pid != null);
+	// the file of a crashed or killed logger still says running=1: only a live daemon with the SAME pid makes it current
+	if (st)
+		st.stale = !running || +st.pid != pid;
+	const packpath = (st && st.pack_file != null) ? st.pack_file : cfg.pack_file;
+	const ps = packpath ? stat(packpath) : null;
+	let age = null;
+	if (st && !st.stale && +st.pack_seq > 0 && +st.pack_up >= 0)
+		age = now - st.pack_up;
+	else if (ps)
+		age = file_age(ps);                 // the archive of a stopped logger: by its mtime, bounded (MONO above)
+	const tmp = statvfs('/tmp');
+	return {
+		installed: !!stat(PW_BIN),
+		running: running,
+		boot_enabled: pw_boot_enabled(),
+		uci_enabled: cfg.enabled != '0',
+		now_up: now,
+		status: st,
+		pack: {
+			path: packpath || null,
+			exists: !!ps,
+			size: ps ? ps.size : 0,
+			age_s: age
+		},
+		tmp_free_kb: tmp ? int(tmp.freesize / 1024) : null,
+		mem_available_kb: meminfo_kb('MemAvailable')
+	};
+}
+
+// The master off-switch pon_watch.main.enabled=0 makes start_service refuse even a manual start; the page's Start and
+// "enable at boot" are the user's explicit choice, so they clear it. Returns true when it had to.
+function pw_uci_enable() {
+	const c = cursor();
+	if (c.get('pon_watch', 'main', 'enabled') == '0') {
+		c.set('pon_watch', 'main', 'enabled', '1');
+		c.commit('pon_watch');
+		return true;
+	}
+	return false;
+}
+
+function logger_control(action) {
+	if (!stat(PW_INIT))
+		return { ok: false, error: 'the logger is not installed' };
+	let reenabled = false;
+	if (action == 'start') {
+		reenabled = pw_uci_enable();
+		run(PW_INIT + ' start', 15);
+	}
+	else if (action == 'stop')
+		run(PW_INIT + ' stop', 30);            // the daemon re-packs on SIGTERM; procd waits term_timeout (20 s) for it
+	else if (action == 'enable') {
+		reenabled = pw_uci_enable();
+		run(PW_INIT + ' enable', 10);
+	}
+	else if (action == 'disable')
+		run(PW_INIT + ' disable', 10);
+	else
+		return { ok: false, error: 'unknown action' };
+	const boot = pw_boot_enabled();
+	if (action == 'enable' && !boot)
+		return { ok: false, error: 'the logger could not be set to start at boot' };
+	if (action == 'disable' && boot)
+		return { ok: false, error: 'the logger is still set to start at boot' };
+	return { ok: true, boot_enabled: boot, uci_reenabled: reenabled };
+}
+
+function logger_pack() {
+	const cfg = pw_config();
+	const st = pw_read_status();
+	const pid = pw_pid(st);
+	if (pid != null) {
+		// the page waits for the status file's pack_seq to move past this value
+		const seq = (st && +st.pid == pid) ? (+st.pack_seq || 0) : null;
+		run(sprintf('kill -USR1 %d', pid), 3);
+		return { ok: true, mode: 'signal', pack_seq: seq };
+	}
+	if (!cfg.pack_file)
+		return { ok: false, error: 'the report archive is switched off: no archive file is set in the logger\'s settings' };
+	if (!stat(cfg.dir))
+		return { ok: false, error: 'no log directory ' + cfg.dir + ': the logger has not run since boot' };
+	// stopped: nothing is writing the tree, so one pass by the same code is current. No device is opened. Without consent
+	// the logger leaves out every run recorded with it (pon_watch.c consent_purge), so the flag must follow the setting.
+	const out = run(sprintf('%s --pack-only --dir %s --pack %s%s', PW_BIN, shellquote(cfg.dir), shellquote(cfg.pack_file),
+	                        cfg.collect_personal == '1' ? ' --collect-personal' : ''), 60);
+	return match(out, /packed /) ? { ok: true, mode: 'oneshot' } : { ok: false, error: 'the report archive could not be made' };
+}
+
+
+// APPLY-BEGIN
+const APPLY_KEY_RE = /^(gpon|sfp_eeprom|network)\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;   // network.lct.device
+const APPLY_TRIGGERS = { change: true, off: true };
+const APPLY_EFFECT_RE = /^[a-z_]+$/;                                         // any other effect name is kept, not dropped
+const REBOOT_REASONS = { partition: true, calibration: true, uboot: true };   // uboot: the U-Boot page
+const APPLY_REBOOT_KEYS = [ 'gpon.onu.rebootdirect', 'gpon.onu.rebootwait' ];
+
+// `config_onu apply_rules` output -> { rules: [ { key, trigger, effect } ], caps: { name: true } }, or null without the header
+function parse_apply_rules(out) {
+	const lines = split(out ?? '', '\n');
+	let i = 0;
+	while (i < length(lines) && trim(lines[i]) == '')
+		i++;
+	if (i >= length(lines) || trim(lines[i]) != 'omng-apply 1')
+		return null;
+	const r = { rules: [], caps: {} };
+	for (let k = i + 1; k < length(lines); k++) {
+		const f = split(trim(lines[k]), /[ \t]+/);
+		if (length(f) == 2 && f[0] == 'cap' && match(f[1], /^[a-z_]+$/))
+			r.caps[f[1]] = true;
+		else if (length(f) == 3 && match(f[0], APPLY_KEY_RE) && APPLY_TRIGGERS[f[1]] && match(f[2], APPLY_EFFECT_RE))
+			push(r.rules, { key: f[0], trigger: f[1], effect: f[2] });
+	}
+	return r;
+}
+
+// argument checks of the two actions (null = accepted, else the error text)
+function restart_args_error(confirm) {
+	return (confirm === 'restart') ? null : 'confirm must be "restart"';
+}
+
+function reboot_args_error(confirm, reason) {
+	if (confirm !== 'reboot')
+		return 'confirm must be "reboot"';
+	return (type(reason) == 'string' && REBOOT_REASONS[reason] === true) ? null : 'unknown reason';
+}
+
+// APPLY-GLUE
+// The declaration is a pure function of the program (its table is compiled in): kept by the RPC-CACHE block under config_onu's
+// identity, as key_forms' table is; a run that failed or printed no declaration is never kept. Each call parses the kept text,
+// so the caller may add members to its answer
+const APPLY_CO = BIN_CONFIG_ONU;
+function apply_rules_read() {
+	const t = rpc_cache_text('apply_rules', [ APPLY_CO ], () => {
+		const r = exec_argv(APPLY_CO, [ 'apply_rules' ], { secs: 5 });
+		const p = (r.rc === 0 && !r.timed_out) ? parse_apply_rules(r.out) : null;
+		return (p != null) ? sprintf('%J', p) : null;
+	});
+	return jparse(t) ?? { rules: [], caps: {} };
+}
+
+// the rules, the COMMITTED value of every key they name and of the "Reboot Once" keys (the page compares its unsaved form
+// values against these), and whether omcid runs (a stopped omcid re-registers nothing: it takes the saved settings when it
+// starts, so there is nothing to warn about)
+function apply_caps() {
+	const r = apply_rules_read();
+	const c = cursor();
+	r.committed = {};
+	for (let key in [ ...map(r.rules, (rule) => rule.key), ...APPLY_REBOOT_KEYS ]) {
+		const p = split(key, '.');
+		const v = c.get(p[0], p[1], p[2]);
+		r.committed[key] = (type(v) == 'array') ? join(' ', v) : v;
+	}
+	r.reboot_keys = APPLY_REBOOT_KEYS;
+	const pid = omcid_pid();
+	r.omcid = { running: pid != null, pid: pid };
+	return r;
+}
+
+function omcid_restart(confirm) {
+	const bad = restart_args_error(confirm);
+	if (bad)
+		return { ok: false, error: bad };
+	const pid = omcid_pid();
+	if (!pid)
+		return { ok: false, running: false, error: 'the GPON service is not running; it uses the saved settings when it starts' };
+	const d = omcid_doc(pid);
+	log_note('ONU re-registration requested from the web interface');
+	const before = (d && type(d.reregistrations) == 'object' && d.reregistrations.count) ? +d.reregistrations.count : 0;
+	const rep = omcid_reregister().reply;
+	if (type(rep) != 'object')
+		return { ok: false, error: 'the GPON service did not answer the re-registration request' };
+	if (rep.result == 'failed')
+		return { ok: false, error: sprintf('the re-registration failed (PON line: %s, MIB: %s)', rep.line ?? '?', rep.mib ?? '?') };
+	return { ok: true, mode: 'reregister', pid: pid, count_before: before, result: rep.result, line: rep.line,
+		 took_ms: rep.took_ms };
+}
+
+// REBOOTNOW-BEGIN
+// the reboot every omci-utils-ng program uses — `omng reboot_unit` (src/common/omng_reboot.h): a detached
+// process syncs, stops procd's watchdog feeding (the SoC watchdog then resets the board within its timeout whatever happens),
+// asks procd for the CLEAN reboot (`reboot`: the init scripts' stop run, so config_onu's `stop` still retries a calibration
+// import) and, if procd's halt has not killed it 20 s later, sysrq-b — a plain reboot request has left this board up. The
+// applet returns at once (rc 0 = started). `reason` names the page in the log. Reply: { ok, via } or { ok: false, error }.
+// the --why text is also the kernel-log line that survives the reboot ("reboot requested by luci.gpon: <why>"), so it
+// says in plain words which page asked.
+const REBOOT_UNIT = '/usr/sbin/omng';
+const REBOOT_WHY = {
+	partition: 'the web interface, after a change of the boot partition',
+	calibration: 'the web interface, after a calibration change',
+	uboot: 'the web interface, after a change of the boot loader settings'
+};
+function reboot_now(confirm, reason) {
+	const bad = reboot_args_error(confirm, reason);
+	if (bad)
+		return { ok: false, error: bad };
+	log_note('reboot requested from the web interface (' + reason + ')');
+	const o = run(sprintf('%s reboot_unit --who luci.gpon --why %s; echo "rc=$?"', REBOOT_UNIT,
+		shellquote(REBOOT_WHY[reason] ?? ('the web interface: ' + reason))), 10);
+	return match(o, /(^|\n)rc=0\n?$/) ? { ok: true, via: 'reboot_unit' } : { ok: false, error: 'the reboot could not be started' };
+}
+// REBOOTNOW-END
+
+// APPLY-END
+
+// KEY-FORMS-BEGIN
+const KEY_FORMS_KEY_RE = /^[A-Za-z0-9_]+\.@?[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
+
+// `config_onu keys` output -> { key: FORM }, or null without the header
+function parse_key_forms(out) {
+	const lines = split(out ?? '', '\n');
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+		return null;
+	const f = {};
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (length(c) >= 9 && match(c[0], KEY_FORMS_KEY_RE) && c[6] != '-' && c[6] != '')
+			f[c[0]] = c[6];
+	}
+	return f;
+}
+
+// one escaped text field of `config_onu keys` (gpon_keys.c gk_tsv_text: \\ \n \f \t \r as two characters; "-" = none) -> the
+// text, or null
+function key_text_field(f) {
+	if (f == null || f == '-' || f == '')
+		return null;
+	return replace(f, /\\(.)/g, (m, c) => (c == 'n') ? '\n' : (c == 'f') ? '\f' : (c == 't') ? '\t' : (c == 'r') ? '\r' : c);
+}
+
+function parse_key_texts(out) {
+	const lines = split(out ?? '', '\n');
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+		return null;
+	const texts = {}, defs = {};
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (length(c) >= 14 && match(c[0], KEY_FORMS_KEY_RE)) {
+			const d = key_text_field(c[10]);
+			if (d != null)
+				texts[c[0]] = d;
+			if (length(c) >= 18 && c[15] != '-')
+				defs[c[0]] = map(split(c[15], '|'), (x) => (x == '') ? null : x);
+		}
+	}
+	return { texts: texts, defs: defs };
+}
+
+// `config_onu keys` output -> the identity's tables { groups, cells, facts }, or null without the header or with
+// a row of a kind this reader does not know
+function parse_key_profile(out) {
+	const lines = split(out ?? '', '\n');
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+		return null;
+	const groups = [], cells = [], facts = [], by = {}, bitrows = [];
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (lines[i] == '' || match(c[0], KEY_FORMS_KEY_RE))
+			continue;
+		if (c[0] == 'group' && length(c) >= 4)
+			push(groups, { id: c[1], title: key_text_field(c[2]), lead: key_text_field(c[3]) });
+		else if (c[0] == 'cell' && length(c) >= 11) {
+			const r = { id: c[1], kind: c[2], cell: (c[3] == '-') ? null : c[3], name: key_text_field(c[4]),
+				group: (c[5] == '-') ? null : c[5], form: (c[6] == '-') ? null : c[6], common: c[7] == '1', store: c[8],
+				home: c[9], help: key_text_field(c[10]), words: [], bits: [] };
+			by[r.id] = r;
+			push(cells, r);
+		}
+		else if (c[0] == 'word' && length(c) >= 4 && by[c[1]])
+			push(by[c[1]].words, { word: c[2], label: key_text_field(c[3]) });
+		else if (c[0] == 'bit' && length(c) >= 11)
+			push(bitrows, c);   /* (laid on its cell row below: the cell rows come after the bit rows) */
+		else if (c[0] == 'fact' && length(c) >= 4)
+			push(facts, { kind: c[1], name: key_text_field(c[2]), help: key_text_field(c[3]) });
+		else if (c[0] != 'bit')
+			return null;
+	}
+	for (let c in bitrows)
+		if (by[c[1]] && match(c[2], /^0x[0-9a-f]+$/))
+			push(by[c[1]].bits, { bit: hex(substr(c[2], 2)), known: c[4] == '1', label: key_text_field(c[6]),
+				helps: key_text_field(c[12]) });
+	return { groups: groups, cells: cells, facts: facts };
+}
+
+// exec_argv's answer { rc, out, timed_out } -> the forms of a whole table, or null
+function key_forms_answer(r) {
+	if (r == null || r.rc !== 0 || r.timed_out || type(r.out) != 'string' || substr(r.out, -1) != '\n')
+		return null;
+	return parse_key_forms(r.out);
+}
+
+// KEY-FORMS-GLUE
+// The answer is a pure function of the program (its table is compiled in): kept by the RPC-CACHE block under config_onu's
+// identity; a table that is not whole is never kept
+const KEY_FORMS_CO = BIN_CONFIG_ONU;
+function key_forms() {
+	const t = rpc_cache_text('key_forms', [ KEY_FORMS_CO ], () => {
+		const r = exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 });
+		const forms = key_forms_answer(r);
+		if (forms == null)
+			return null;
+		const x = parse_key_texts(r.out);
+		return sprintf('%J', { forms: forms, texts: x ? x.texts : null, defs: x ? x.defs : null, profile: parse_key_profile(r.out) });
+	});
+	return jparse(t) ?? { forms: null, texts: null, defs: null, profile: null };
+}
+// KEY-FORMS-END
+
+
+// ASSIST-BEGIN
+// ASSIST-PATHS BEGIN
+const ASSIST_LIB = '/usr/share/omci-ng/assist';
+const ASSIST_ROOT = null;
+const ASSIST_TRACE_CLI = '/usr/sbin/omci_trace';
+const ASSIST_TMP = '/tmp';
+const ASSIST_UCI_DIR = null;
+const ASSIST_UCI_SAVEDIR = null;
+// ASSIST-PATHS END
+// omcid's Service Map — the `services` method's file when omcid does not answer, and the QoS
+// panel's GEM ids (defined here, above their users: ucode does not hoist)
+const SVC_MAP = '/var/run/omci-ng/service_map.json';
+const TV_DOC = '/var/run/omci-ng/tv.json';   // omcid's TV document (the `tv` method's file)
+const OLT_ASKED_DOC = '/var/run/omci-ng/olt_asked.json';   // omcid's ledger of what the OLT asked
+const ASSIST_CACHE_S = 30;              // a cached assist.json up to 30 s old is reused (the page polls every 10 s)
+const ASSIST_STALE_S = 300;             // a failed run returns the last good document up to 5 min old, marked stale
+const ASSIST_PCAP_MAX = 2097152;
+const ASSIST_TEXT_MAX = 1048576;        // 1 MiB of recording text / JSON
+const ASSIST_JSON_MAX = 131072;
+const ASSIST_GEM_MAP_S = 600;           // the chip's GEM map (qos_hw_get's cache) is handed to the traffic stage up to 10 min old
+
+function assist_id_ok(id) {
+	return type(id) == 'string' && !!match(id, /^[a-z0-9][a-z0-9_.-]{0,43}$/);
+}
+
+// the values of an "ask" fix ({ nSerial: 'HWTC…' }) -> null (none, or all fine) or the error text. Field names are UCI-option
+// shaped; values are printable ASCII without a single quote (the ONU page's own limits for /etc/config/gpon), ≤ 96 chars
+// (the ONU page lets an equipment id be typed as up to 80 characters of \xHH escapes). (The field-name rule is omci_assist's
+// own `--set` rule, [A-Za-z_]+ before the '=', kept so the page and the CLI accept the same values.)
+function assist_values_error(v) {
+	if (v == null)
+		return null;
+	if (type(v) != 'object')
+		return 'values must be an object';
+	let n = 0;
+	for (let k, x in v) {
+		if (++n > 8)
+			return 'at most 8 values';
+		if (!match(k, /^[A-Za-z_][A-Za-z_]{0,31}$/))       // omci_assist --set takes [A-Za-z_]+ before the '='
+			return sprintf('"%s" is not a field name', substr(k, 0, 40));
+		if (type(x) != 'string')
+			return sprintf('the value of %s must be a string', k);
+		if (length(x) > 96)
+			return sprintf('the value of %s is longer than 96 characters', k);
+		for (let i = 0; i < length(x); i++) {       // byte by byte: musl's [^ -~] does not match a newline
+			const c = ord(x, i);
+			if (c < 32 || c > 126 || c == 39)
+				return sprintf('the value of %s must be printable ASCII without a single quote', k);
+		}
+	}
+	return null;
+}
+
+// 'text' (default) or 'json' -> the omci_trace argv; anything else -> null
+function assist_trace_args(format, last, mask) {
+	const a = [];
+	if (mask === true)
+		push(a, '--mask');
+	if (format == null || format === 'text')
+		;
+	else if (format === 'json')
+		push(a, '--json');
+	else
+		return null;
+	if (last != null) {
+		if (type(last) != 'int' || last < 1 || last > 100000)
+			return null;
+		push(a, '--last', sprintf('%d', last));
+	}
+	return a;
+}
+
+// guard_set's argument -> '1' | '0' | null
+function assist_guard_value(v) {
+	if (v === true || v === 1 || v === '1')
+		return '1';
+	if (v === false || v === 0 || v === '0')
+		return '0';
+	return null;
+}
+
+function assist_doc_ok(d) {
+	return type(d) == 'object' && type(d.version) == 'int' && type(d.stages) == 'array';
+}
+
+// the traffic stage follows each service to its GEM port index through the chip's GEM ports — the QoS panel's
+// `omng qos_hw` answer, which this process keeps (qos_hw_get, the QOS-HW block). The assistant NEVER starts that walk: it
+// gets the map only when a page read it in the last ASSIST_GEM_MAP_S seconds (the index <-> port pairing changes only when
+// the provider re-provisions). hw = { gem_ports: [{ id, idx, is_omci, … }], read_up: uptime of that read } | null
+// -> the list diagnose.uc takes as opts.gem_map ({ id, idx, is_omci } only), or null
+function assist_gem_map(hw, now) {
+	if (type(hw) != 'object' || type(hw.gem_ports) != 'array' || (type(hw.read_up) != 'int' && type(hw.read_up) != 'double') ||
+	    now - hw.read_up > ASSIST_GEM_MAP_S || now < hw.read_up)
+		return null;
+	const out = [];
+	for (let g in hw.gem_ports)
+		if (type(g) == 'object' && type(g.id) == 'int' && type(g.idx) == 'int')
+			push(out, { id: g.id, idx: g.idx, is_omci: g.is_omci });
+	return length(out) ? out : null;
+}
+
+
+function assist_modules() {
+	return lib_load(LIB.assist, [ ASSIST_LIB + '/diagnose.uc', ASSIST_LIB + '/fixes.uc' ], () => {
+		const F = loadfile(ASSIST_LIB + '/fixes.uc')();
+		F.D.use_kb(kb());
+		return { D: F.D, F: F };
+	});
+}
+
+function assist_opts(extra) {
+	const o = {};
+	const c = omcid_ubus();
+	if (c)
+		o.ubus = c;
+	if (ASSIST_ROOT != null)
+		o.root = ASSIST_ROOT;
+	for (let k, v in (extra ?? {}))
+		o[k] = v;
+	return o;
+}
+
+function assist_cursor() {
+	return cursor(ASSIST_UCI_DIR, ASSIST_UCI_SAVEDIR);
+}
+
+// The diagnosis is kept as TEXT by the RPC-CACHE block under the identity of ALL its inputs that are files (diagnose.uc
+// fingerprint: every file the run reads — of events.json, which omci_ngd rewrites every few seconds on a line in service, the
+// members it reads (events_key) — and whether each status document's writer still runs), this plugin's assistant files and
+// the GEM map it hands over — and served for ASSIST_CACHE_S at most: that bound covers the inputs that move with time (the clock,
+// omci_ngd's live samples). The key is computed by the loaded library (loaded for it only after a restart, when a kept
+// one may still be served); serving a kept diagnosis is not a use of the library (HEAVY-IDLE may drop it). A run that fails gets
+// the last good one up to ASSIST_STALE_S old, marked stale. A fix, an undo or the guard drops it. The document carries no
+// credential and no serial number (diagnose.uc compares the serial setting, never writes it into the document).
+// hw: the QoS panel's cached chip answer, from the method (the QOS-HW block is defined after this one: ucode does not hoist)
+function assist_get(refresh, hw) {
+	const now = uptime();
+	const gm = assist_gem_map(hw, now);
+	const key_of = (D) => rpc_cache_key([ ASSIST_LIB + '/diagnose.uc', ASSIST_LIB + '/fixes.uc', KB_LIB + '/kb.json' ]) +
+		D.fingerprint({ root: ASSIST_ROOT }) + sprintf('%J', gm);
+	const c = rpc_cache_get('assist'), kept = c ? jparse(c.text) : null;
+	const age = (assist_doc_ok(kept) && (type(kept.cached_up) == 'int' || type(kept.cached_up) == 'double')) ? now - kept.cached_up : null;
+	const fresh = !refresh && age != null && age >= 0 && age <= ASSIST_CACHE_S;
+	const held = LIB.assist.mod;
+	if (fresh && held && c.key === key_of(held.D))
+		return kept;
+	const m = assist_modules();
+	const key = m ? key_of(m.D) : null;
+	if (fresh && !held && key != null && c.key === key)
+		return kept;
+	let r;
+	if (m) {
+		let d = null, err = null;
+		const o = {};
+		if (gm)
+			o.gem_map = gm;
+		// the run's status documents through the DOC-CACHE block — the ones whose file did not change
+		// since the last run (ngd, events, the Service Map, …) are not read and parsed again (diagnose.uc doc())
+		o.read_json = doc_read;
+		o.keep = rpc_cache_text;                // the option registry's table (diagnose.uc read_keys): kept, not re-read per process
+		try { d = m.D.run(assist_opts(o)); } catch (e) { err = sprintf('%s', e.message ?? e); }
+		r = (type(d) == 'object') ? { doc: d } : { error: 'failed', what: ASSIST_LIB + '/diagnose.uc', detail: err };
+	}
+	else
+		r = LIB.assist.error ? { error: 'failed', what: ASSIST_LIB, detail: LIB.assist.error } : { error: 'not_installed', what: ASSIST_LIB };
+	if (r.doc && assist_doc_ok(r.doc)) {
+		r.doc.cached_up = now;
+		rpc_cache_put('assist', key, sprintf('%J', r.doc));
+		return r.doc;
+	}
+	if (age != null && age >= 0 && age <= ASSIST_STALE_S) {
+		const s = { stale: true, stale_error: r.error ?? 'bad_output' };
+		for (let k, v in kept)
+			s[k] = v;
+		return s;
+	}
+	// no assistant (or it failed): the page still draws the first two stations from the basic status
+	return { error: r.error ?? 'bad_output', what: r.what ?? ASSIST_LIB, detail: r.detail, basic: status() };
+}
+
+function services_get() {
+	const r = omcid_call('services', {});
+	if (type(r.reply) == 'object' && r.reply.tool == 'service_map')
+		return r.reply;
+	const why = r.error ?? ((type(r.reply) == 'object') ? r.reply.error : null) ?? 'no answer';
+	const d = doc_read((ASSIST_ROOT ?? '') + SVC_MAP);
+	if (type(d) == 'object' && d.tool == 'service_map')
+		return { ...d, cached: true, omcid_error: why };
+	return { error: 'not_available', detail: 'the GPON service has not compiled the service overview yet (' + why + ')' };
+}
+
+// omcid's TV / multicast overview — its `tv` method, else the file it wrote, marked cached; never a
+// decode here (the same rule as the Service Map's)
+function tv_get() {
+	const r = omcid_call('tv', {});
+	if (type(r.reply) == 'object' && r.reply.tool == 'tv')
+		return r.reply;
+	const why = r.error ?? ((type(r.reply) == 'object') ? r.reply.error : null) ?? 'no answer';
+	const d = doc_read((ASSIST_ROOT ?? '') + TV_DOC);
+	if (type(d) == 'object' && d.tool == 'tv')
+		return { ...d, cached: true, omcid_error: why };
+	return { error: 'not_available', detail: 'the GPON service has not written its TV overview yet (' + why + ')' };
+}
+
+// omcid's ledger of what the OLT asked and how the module answered — its `olt_asked` method,
+// else the file it wrote, marked cached; never a decode here (the Service Map's rule)
+function olt_asked_get() {
+	const r = omcid_call('olt_asked', {});
+	if (type(r.reply) == 'object' && type(r.reply.asked) == 'array')
+		return { tool: 'olt_asked', olt_asked: r.reply, now_s: uptime() };
+	const why = r.error ?? ((type(r.reply) == 'object') ? r.reply.error : null) ?? 'no answer';
+	const d = doc_read((ASSIST_ROOT ?? '') + OLT_ASKED_DOC);
+	if (type(d) == 'object' && d.tool == 'olt_asked')
+		return { ...d, cached: true, omcid_error: why, now_s: uptime() };
+	return { error: 'not_available', detail: 'the OLT has asked nothing yet, or the GPON service has not recorded it (' + why + ')' };
+}
+
+function trace_get(format, last, mask) {
+	const args = assist_trace_args(format, last, mask);
+	if (args == null)
+		return { error: 'bad_args', detail: 'format must be "text" or "json", last 1-100000' };
+	const tmp = tmp_new(ASSIST_TMP, 'assist');
+	const r = exec_argv(ASSIST_TRACE_CLI, args, { secs: 15, err: tmp ? tmp + '/stderr' : null });
+	tmp_free(tmp);
+	if (r.rc != 0)                        // omci_trace rc 2 = no recording / not one (its 'nothing measured' answer): 'no_ring'
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+	if (length(r.out) > ASSIST_TEXT_MAX)
+		return { error: 'too_big', detail: sprintf('%d bytes', length(r.out)) };
+	if (format === 'json' && length(r.out) > ASSIST_JSON_MAX)
+		return { error: 'too_big', detail: sprintf('%d bytes as JSON, more than %d: ask for fewer records (last) or for the text', length(r.out), ASSIST_JSON_MAX) };
+	if (format === 'json') {
+		const d = jparse(trim(r.out));
+		return (d != null) ? { format: 'json', records: d } : { error: 'bad_output', what: ASSIST_TRACE_CLI };
+	}
+	return { format: 'text', text: r.out };
+}
+
+function trace_pcap() {
+	const tmp = tmp_new(ASSIST_TMP, 'assist');
+	if (!tmp)
+		return { error: 'failed', detail: 'cannot create a temporary directory' };
+	const r = exec_argv(ASSIST_TRACE_CLI, [ '--pcap', tmp + '/omci.pcap', '--mask' ], { secs: 15, err: tmp + '/stderr' });
+	const st = stat(tmp + '/omci.pcap');
+	let data = null;
+	if (r.rc == 0 && st && st.size > 0 && st.size <= ASSIST_PCAP_MAX)
+		data = readfile(tmp + '/omci.pcap');
+	tmp_free(tmp);
+	if (r.rc != 0)
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+	if (data == null)
+		return { error: (st && st.size > ASSIST_PCAP_MAX) ? 'too_big' : 'bad_output', what: ASSIST_TRACE_CLI };
+	return { bytes: length(data), pcap: b64enc(data) };
+}
+
+function assist_result(r) {
+	rpc_cache_drop('assist');
+	if (type(r) != 'object')
+		return { ok: false, error: 'the assistant returned nothing' };
+	const res = { ok: r.ok === true, code: r.code, result: r };
+	if (r.warning)
+		res.warning = r.warning;
+	if (!res.ok)
+		res.error = r.error ?? r.code ?? 'refused';
+	return res;
+}
+
+const ASSIST_WAIT_S = 15;
+// shape: the child's result -> the method's reply (default assist_result)
+function assist_write(fn, id, o, done, shape) {
+	shape = shape ?? assist_result;
+	const U = uloop_mod();
+	let answered = false, wait_t = null;
+	const answer = (d) => {
+		if (answered)
+			return;
+		answered = true;
+		if (wait_t)              // the task answered first: its 15-s fallback goes now, not 15 s later holding this call's closures
+			wait_t.cancel();
+		rpc_cache_drop('assist');
+		done(d);
+	};
+	const task = U ? U.task(() => {
+		omcid_ubus_c = null;     // the child's own connection, opened by assist_opts; ubus_own: the assistant drops the parent's too
+		let r = null, err = null;
+		try { r = fn(id, assist_opts({ ...o, ubus_own: true })); } catch (e) { err = sprintf('%s', e.message ?? e); }
+		return err ? { ok: false, error: 'the assistant failed: ' + err } : shape(r);
+	}, (r) => { try { answer((type(r) == 'object') ? r : shape(null)); } catch (e) { } }) : null;     // (never throws into the loop: every)
+	if (!task)
+		return { ok: false, error: 'the change could not be started' };
+	wait_t = every(ASSIST_WAIT_S * 1000, () => answer({ ok: false, code: 'pending', error: 'the change is still being made' }));
+	return null;
+}
+
+function assist_apply(id, values, confirm, done) {
+	if (!assist_id_ok(id))
+		return { ok: false, error: 'not a finding id' };
+	const bad = assist_values_error(values);
+	if (bad)
+		return { ok: false, error: bad };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write(m.F.apply, id, { values: (type(values) == 'object') ? values : {},
+		i_understand: confirm === true || confirm === 1 || confirm === '1' }, done);
+}
+
+function assist_undo(id, force, done) {
+	if (!assist_id_ok(id))
+		return { ok: false, error: 'not a finding id' };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write(m.F.undo, id, { force: force === true || force === 1 || force === '1' }, done);
+}
+
+// THE OWNER'S KEEP / UNDO OF A TRIAL (trial_confirm / trial_revert: the trial bar, ONT Profile's "Keep this profile"): fixes.uc
+// trial_end in a fork, as a fix — the journal's confirm / revert of that experiment as the person. The agent API's switch is not
+// asked: the owner's controls never depend on it. The reply is the journal's answer as it is (with its rc, as rpcd's omci.agent
+// hands it on)
+function trial_result(r) {
+	if (type(r) != 'object')
+		return { ok: false, code: 'failed', error: 'the trial gave no answer', rc: 6 };
+	return { ...r, rc: (type(r.rc) == 'int') ? r.rc : (r.ok === true) ? 0 : 6 };
+}
+
+function trial_end(verb, id, done) {
+	if (type(id) != 'string' || !match(id, /^E[0-9]{1,6}$/))
+		return { ok: false, code: 'usage', error: 'id: an experiment id (E and a number)', rc: 2 };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, code: 'not_installed', error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed',
+			what: ASSIST_LIB, rc: 6 };
+	return assist_write((x, o) => m.F.trial_end(verb, x, o), id, {}, done, trial_result);
+}
+
+const RESCUE_KEY_RE = /^([a-z_]+\.[a-z_]+\.[a-z0-9_]+|iop:0x[0-9a-f]{2})$/;
+function rescue_none() {
+	return { error: LIB.assist.error ? 'failed' : 'not_installed', what: ASSIST_LIB, detail: LIB.assist.error };
+}
+
+// the list over diagnosis d (assist_get's answer: a document, a stale one, or an error, which makes fixes.uc diagnose itself)
+function rescue_of(m, d) {
+	let r = null, err = null;
+	try {
+		r = m.F.rescue_get(assist_opts({ doc: (type(d) == 'object' && type(d.findings) == 'array') ? d : null, read_json: doc_read,
+			keep: rpc_cache_text }));
+	} catch (e) { err = sprintf('%s', e.message ?? e); }
+	return (type(r) == 'object') ? r : { error: 'failed', what: ASSIST_LIB + '/fixes.uc', detail: err };
+}
+
+// the list over a diagnosis assist_get serves whole (its kept one or one it just ran; never a stale or failed answer) is kept as
+// TEXT by the RPC-CACHE block, under that diagnosis' own key and time and the files the list reads beyond its inputs
+// (diagnose.uc rescue_fingerprint: the configurations of its rows) — so it is made once per diagnosis, and goes with it. ⛔ A
+// list that states a value the registry marks as identifying or authenticating this unit (diagnose.uc rescue_holds_private: a
+// credential, or an identity, serial, password, address or cell kind — today only gpon.onu.olt_fw_version, an identity text,
+// when it is set) is never kept: the directory holds no such value
+function rescue_kept(m, d) {
+	// (an assistant library older than this plugin names neither function: the list is made at every call, as before)
+	const a = (assist_doc_ok(d) && d.stale !== true && (type(d.cached_up) == 'int' || type(d.cached_up) == 'double') &&
+		type(m.D.rescue_fingerprint) == 'function' && type(m.D.rescue_holds_private) == 'function') ? rpc_cache_get('assist') : null;
+	if (!a)
+		return rescue_of(m, d);
+	const P = m.D.paths(ASSIST_ROOT ?? '');
+	const K = m.D.read_keys(P, rpc_cache_text);
+	const key = sprintf('%J ', d.cached_up) + m.D.rescue_fingerprint(P, K) + ' ' + a.key;
+	const c = rpc_cache_get('rescue');
+	const kept = (c && c.key === key) ? jparse(c.text) : null;
+	if (type(kept) == 'object')
+		return kept;
+	const r = rescue_of(m, d);
+	if (type(r) == 'object' && r.error == null && !m.D.rescue_holds_private(K, r.settings))
+		rpc_cache_put('rescue', key, sprintf('%J', r));
+	return r;
+}
+
+function rescue_get(refresh, hw) {
+	const m = assist_modules();
+	if (!m)
+		return rescue_none();
+	return rescue_kept(m, assist_get(refresh, hw));
+}
+
+// the Connection page's poll: the diagnosis (assist_get's answer) and the list over THAT diagnosis (rescue_get's) from one
+// evaluation — { assist, rescue }, each as its own method answers it
+function assist_rescue_get(refresh, hw) {
+	const d = assist_get(refresh, hw);
+	const m = assist_modules();
+	return { assist: d, rescue: m ? rescue_kept(m, d) : rescue_none() };
+}
+
+// a try's value: a string (a flag '1' / '0', a number as its digits, '' = the default) of printable ASCII, at most 256 bytes (16
+// VLAN translation pairs fit) -> null (fine) or the error text — the fix's own option validator judges it after
+function rescue_value_error(v) {
+	if (v == null)
+		return null;
+	if (type(v) != 'string')
+		return 'value must be a string';
+	if (length(v) > 256)
+		return 'value is longer than 256 characters';
+	for (let i = 0; i < length(v); i++)
+		if (ord(v, i) < 32 || ord(v, i) > 126)
+			return 'value must be printable ASCII';
+	return null;
+}
+
+function rescue_try(key, value, confirm, done) {
+	if (type(key) != 'string' || !match(key, RESCUE_KEY_RE))
+		return { ok: false, error: 'not a setting name' };
+	const bad = rescue_value_error(value);
+	if (bad)
+		return { ok: false, error: bad };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write((k, o) => m.F.rescue_try(k, value ?? '', o), key,
+		{ i_understand: confirm === true || confirm === 1 || confirm === '1' }, done);
+}
+
+function rescue_undo(key, force, done) {
+	if (type(key) != 'string' || !match(key, RESCUE_KEY_RE))
+		return { ok: false, error: 'not a setting name' };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write(m.F.rescue_undo, key, { force: force === true || force === 1 || force === '1' }, done);
+}
+
+function guard_set(enabled) {
+	const v = assist_guard_value(enabled);
+	if (v == null)
+		return { ok: false, error: 'enabled must be true or false' };
+	const c = assist_cursor();
+	if (c.get('gpon', 'onu') == null)
+		return { ok: false, error: 'no gpon.onu section' };
+	c.set('gpon', 'onu', 'olt_fw_guard', v);
+	c.commit('gpon');
+	rpc_cache_drop('assist');
+	const now = assist_cursor().get('gpon', 'onu', 'olt_fw_guard');
+	return (now === v) ? { ok: true, enabled: v == '1' } : { ok: false, error: 'the setting was not saved' };
+}
+
+// OLT-REQUESTS-BEGIN — omcid writes the document and the image; nothing here starts a download, installs an image or
+// touches a flash slot / the U-Boot env. The image file is only listed (and deleted on request); the browser reads it itself.
+const OLTREQ_JSON = '/var/run/omci-ng/olt_requests.json';
+const OLTFW_IMAGE = '/tmp/olt_fw/olt_image.bin';
+const OLTFW_STATE = '/etc/omci-ng/olt_fw.state';
+
+function olt_requests() {
+	const d = doc_read(OLTREQ_JSON);                               // the DOC-CACHE: unchanged between OLT commands
+	const sec = (type(d) == 'object' && d.schema == 'omci-ng/1' && d.tool == 'olt_requests' && type(d.olt_requests) == 'object')
+		? d.olt_requests : null;
+	const st = stat(OLTFW_IMAGE);
+	const pid = omcid_pid();
+	const mode = cursor().get('gpon', 'onu', 'olt_fw_download');
+	return {
+		available: sec != null,
+		document: sec,
+		updated_s: (sec != null) ? d.updated_s : null,
+		mode: (mode == 'refuse') ? 'refuse' : 'pretend',
+		omcid_running: pid != null,
+		pretence_file: stat(OLTFW_STATE) != null,
+		image: (st && st.type == 'file') ? { path: OLTFW_IMAGE, size: st.size, mtime: st.mtime } : null
+	};
+}
+
+function olt_fw_forget(confirm, restart) {
+	if (confirm !== 'forget')
+		return { ok: false, error: 'confirm must be "forget"' };
+	const had = stat(OLTFW_STATE) != null;
+	if (had && !unlink(OLTFW_STATE))
+		return { ok: false, error: 'the record of the firmware version reported to the OLT could not be removed' };
+	log_note('the OLT software-image pretence was forgotten from the web interface');
+	const r = { ok: true, removed: had, restarted: false };
+	if (restart === true || restart === 1 || restart === '1') {
+		const x = omcid_restart('restart');
+		r.restarted = !!x.ok;
+		if (!x.ok)
+			r.restart_error = x.error;
+	}
+	return r;
+}
+
+function olt_fw_image_delete(confirm) {
+	if (confirm !== 'delete')
+		return { ok: false, error: 'confirm must be "delete"' };
+	if (stat(OLTFW_IMAGE) == null)
+		return { ok: true, removed: false };
+	return unlink(OLTFW_IMAGE) ? { ok: true, removed: true } : { ok: false, error: 'the image file could not be removed' };
+}
+// OLT-REQUESTS-END
+
+// ASSIST-END
+
+// PROFILE-BEGIN
+// PROFILE-PATHS BEGIN (a sandbox test may rewrite exactly this line)
+const PROFILE_LIB_DOC = '/var/run/omci-ng/library.json';
+// PROFILE-PATHS END
+
+function profile_get(known_key) {
+	if (known_key != null && (type(known_key) != 'string' || length(known_key) > 200))
+		return { error: 'bad_args', detail: 'known_key must be a string of at most 200 characters' };
+	const pid = omcid_pid();
+	if (pid == null)
+		return { running: false, persona: null, key: null };
+	const fk = doc_cache_key(stat(PERSONA_JSON)), key = (fk != null) ? fk + '/' + pid : null;
+	if (key != null && known_key === key)
+		return { running: true, unchanged: true, key: key };
+	const pe = persona_doc(pid);
+	return { running: true, persona: pe, key: (pe != null) ? key : null };
+}
+
+// -> { doc: that document as TEXT (the page parses it) } or { error }. A pure function of library.json and the knowledge base (the
+// library holds models — the shipped ones and the installed profile documents —, no value of this unit): kept by the RPC-CACHE
+// block, so the 84 KB document is neither parsed nor serialised again here while it is unchanged
+const PROFILE_VENDOR_RE = /^[A-Za-z0-9]{4}$/;
+function profile_library() {
+	const t = rpc_cache_text('profile_library', [ PROFILE_LIB_DOC, KB_LIB + '/kb.json', KB_LIB + '/kb.uc' ], () => {
+		const d = jparse(readfile(PROFILE_LIB_DOC));
+		if (!(type(d) == 'object' && type(d.devices) == 'array'))
+			return null;
+		const makers = {};
+		for (let x in d.devices) {
+			let v = null;
+			for (let c in ((type(x) == 'object' && type(x.cells) == 'array') ? x.cells : []))
+				if (type(c) == 'object' && c.id == 'vendor_id' && c.state == 'value')
+					v = c.value;
+			if (type(v) == 'string' && match(v, PROFILE_VENDOR_RE) && !exists(makers, v)) {
+				const m = olt_maker(v);
+				makers[v] = m.name ? { name: m.name, aka: m.aka } : null;
+			}
+		}
+		return sprintf('%J', { ...d, makers: makers });
+	});
+	return (t != null) ? { doc: t } : { error: stat(PROFILE_LIB_DOC) ? 'unreadable' : 'not_available' };
+}
+
+// schema_doc and layouts_doc are TEXT (the page parses them): the schema is the shipped file as it is, never parsed and serialised
+// again here; the layouts and the table of each shipped model are pure functions of shipped files, kept by the RPC-CACHE block.
+// unit_cells (this unit's values) and the model in force (persona.json; an installed profile's own file) are read at every call
+const PROFILE_SCHEMA_DOC = '/usr/share/omci-ng/profile_schema.json';
+const PROFILE_SHIPPED = '/usr/share/omci-ng/personas.json';
+const PROFILE_TABLES_DIR = '/usr/share/omci-ng/oem_tables/';
+const PROFILE_ME751 = '/usr/share/omci-ng/assist/me751.json';
+const PROFILE_LOCAL_RE = /^x_[a-z0-9_]{1,38}$/, PROFILE_SHA_RE = /^[0-9a-f]{64}$/;
+
+// the OEM table of every device of the shipped library -> { name: sha256 | null } (a device's model's `oem_tables`; of two devices
+// of one name the later, of two models of one id the earlier)
+function profile_tables_index() {
+	return jparse(rpc_cache_text('profile_tables', [ PROFILE_SHIPPED ], () => {
+		const lib = jparse(readfile(PROFILE_SHIPPED));
+		if (type(lib) != 'object')
+			return null;
+		const sha = {}, idx = {};
+		for (let m in (lib.models ?? []))
+			if (type(m) == 'object' && type(m.oem_tables) == 'object' && !exists(sha, '' + m.id))
+				sha['' + m.id] = m.oem_tables.sha256 ?? null;
+		for (let d in (lib.devices ?? []))
+			if (type(d) == 'object' && type(d.name) == 'string')
+				idx[d.name] = (d.model != null) ? sha['' + d.model] ?? null : null;
+		return sprintf('%J', idx);
+	})) ?? {};
+}
+
+function profile_model_tables(name) {
+	if (type(name) != 'string')
+		return null;
+	if (match(name, PROFILE_LOCAL_RE)) {
+		const f = jparse(readfile('/etc/omci-ng/models/' + name + '.json'));
+		const m = (type(f) == 'object' && type(f.model) == 'object') ? f.model : null;
+		return (m && type(m.oem_tables) == 'object') ? m.oem_tables.sha256 ?? null : null;
+	}
+	return profile_tables_index()[name] ?? null;
+}
+
+// the class layouts of OEM table <sha> (null: none) over the module's own table, as TEXT
+function profile_layouts_doc(sha) {
+	const tf = (type(sha) == 'string' && match(sha, PROFILE_SHA_RE)) ? PROFILE_TABLES_DIR + sha + '.json' : null;
+	return rpc_cache_text('profile_layouts', tf ? [ PROFILE_ME751, tf ] : [ PROFILE_ME751 ], () => {
+		const layouts = {};
+		const tab = tf ? jparse(readfile(tf)) : null;
+		const me = jparse(readfile(PROFILE_ME751));
+		const mec = (type(me) == 'object' && type(me.classes) == 'object') ? me.classes : {};
+		const own = function(c) {
+			const k = mec['' + c], at = [], by = {};
+			let n = 0;
+			for (let a in ((type(k) == 'object') ? (k.attrs ?? []) : []))
+				if (type(a) == 'array') {
+					const x = { n: ++n, name: a[0], size: a[1], type: a[3], access: a[2] };
+					push(at, x);
+					by['' + x.n] = x;
+				}
+			return { name: (type(k) == 'object') ? k.name ?? null : null, attrs: at, by: by };
+		};
+		for (let t in ((type(tab) == 'object' && type(tab.classes) == 'array') ? tab.classes : [])) {
+			if (type(t) != 'object' || type(t.class) != 'int' || exists(layouts, '' + t.class))
+				continue;
+			const m = own(t.class), at = [];
+			for (let a in (t.attrs ?? []))
+				if (type(a) == 'object') {
+					const mm = m.by['' + a.n];
+					push(at, { n: a.n, name: mm ? mm.name : null, size: a.size, type: mm ? mm.type : null, access: a.access });
+				}
+			layouts['' + t.class] = { name: m.name ?? t.name ?? null, from: 'table', attrs: at };
+		}
+		for (let c, k in mec) {
+			if (exists(layouts, c) || type(k) != 'object')
+				continue;
+			const m = own(c);
+			layouts[c] = { name: m.name, from: 'module', attrs: m.attrs };
+		}
+		return sprintf('%J', layouts);
+	});
+}
+
+function profile_schema() {
+	const sc = readfile(PROFILE_SCHEMA_DOC);
+	if (type(sc) != 'string' || substr(ltrim(sc), 0, 1) != '{')
+		return { ok: false, schema_doc: null, model: null, layouts_doc: null,
+			error: stat(PROFILE_SCHEMA_DOC) ? 'the schema cannot be read' : 'the schema is not installed' };
+	const pe = persona_doc(null);
+	const name = (type(pe) == 'object' && type(pe.name) == 'string') ? pe.name : null;
+	const sha = profile_model_tables(name);
+	const uc = omcid_pid() != null ? omcid_call('unit_cells', {}) : null;
+	return { ok: true, schema_doc: sc, model: { name: name, oem_tables: sha }, layouts_doc: profile_layouts_doc(sha),
+		unit_cells: (type(uc) == 'object' && type(uc.reply) == 'object') ? uc.reply : null, error: null };
+}
+
+// the draft resolved by omcid's own resolver — its method profile_resolve
+// on this plugin's connection (the OMCID-UBUS block). Nothing here reads or judges the draft beyond its type: omcid's ONE reader
+// (src/common/omng_draft.h) refuses what it does not take, with its reason. -> omcid's answer, or { ok: false, code, error }
+function profile_preview(set) {
+	if (type(set) != 'object')
+		return { ok: false, code: 'usage', error: 'set: the options of the draft and their values' };
+	if (omcid_pid() == null)
+		return { ok: false, code: 'not_running', error: 'the GPON service is not running: the changes are checked when it starts' };
+	const r = omcid_call('profile_resolve', { set: set });
+	const d = r.reply;
+	if (type(d) != 'object')
+		return { ok: false, code: (r.status == 4) ? 'not_running' : 'failed',
+			error: (r.status == 4) ? 'the GPON service is not running: the changes are checked when it starts' :
+				sprintf('the GPON service did not answer the preview (%s)', r.error ?? 'no answer') };
+	if (d.ok !== true)
+		return { ok: false, code: (type(d.error) == 'string') ? d.error : 'failed',
+			error: (type(d.detail) == 'string') ? d.detail : 'the GPON service refused the draft' };
+	return d;
+}
+
+// PROFILE-END
+
+// IPHOST-BEGIN
+function iphost_get() {
+	if (omcid_pid() == null)
+		return { running: false, present: null, mac: null };
+	let d = null, r = null;
+	for (let n = 0; n < 2; n++) {
+		const st = omcid_call('mib.state', {});
+		const m = st.reply;
+		if (type(m) != 'object' || m.ok !== true)
+			return { running: true, present: null, mac: null,
+				error: (type(m) == 'object' && type(m.error) == 'string') ? m.error : st.error ?? 'no answer' };
+		if (m.iphost == null)
+			return { running: true, present: false, mac: null };
+		if (type(m.iphost) != 'int')
+			return { running: true, present: null, mac: null, error: 'no value' };
+		r = omcid_call('me.get', { class: 134, inst: m.iphost, attrs: [ 2 ] });
+		d = r.reply;
+		if (type(d) != 'object' || d.ok !== true || d.gen == m.gen)
+			break;   /* (an answer of the same MIB, or a refusal: no gen to compare) */
+		d = (n == 0) ? null : { ok: false, error: 'changed' };   /* the MIB was rebuilt between the two reads: once more */
+	}
+	if (type(d) != 'object')
+		return { running: true, present: null, mac: null, error: r.error ?? 'no answer' };
+	if (d.ok !== true)
+		return (d.error == 'no_class' || d.error == 'no_me') ? { running: true, present: false, mac: null }
+			: { running: true, present: null, mac: null, error: (type(d.error) == 'string') ? d.error : 'failed' };
+	if (d.upload == 'no')
+		return { running: true, present: false, mac: null };
+	const raw = (type(d.attrs) == 'object' && type(d.attrs['2']) == 'object') ? d.attrs['2'].raw : null;
+	if (type(raw) != 'string' || !match(raw, /^[0-9A-Fa-f]{12}$/))
+		return { running: true, present: null, mac: null, error: 'no value' };
+	const h = lc(raw);
+	return { running: true, present: true, mac: join(':', map([ 0, 2, 4, 6, 8, 10 ], (i) => substr(h, i, 2))) };
+}
+// IPHOST-END
+
+
+// LIVE-BEGIN
+
+// a sample number argument: absent, not a number or negative = 0 (samples are numbered from 1: 0 returns every sample)
+function live_seqarg(v) {
+	v = (type(v) == 'int' || type(v) == 'double') ? int(v) : 0;
+	return v < 0 ? 0 : v;
+}
+
+const LIVE_PAGES_MAX = 16;              // calls per live_get at most: a page open needs ≤ 5 FAST (300 / 64) and ≤ 8 SLOW
+                                        // (1440 / 192) pages; the bound only stops a daemon whose `more` never ends
+
+// one call of omci_ngd's object on this plugin's connection (the OMCID-UBUS block's ubus_call: its reconnect rule) -> { reply }
+// or { status, error } (4 no object `omci_ngd`: not running, 7 timeout, -1 no connection)
+function ngd_call(method, args) {
+	return ubus_call('omci_ngd', method, args);
+}
+
+// the newest sample number of a `live` / `live_slow` document's TEXT (its section's first member, ngd_live_body_win) — the
+// next page's cursor, read without parsing the document; null when it is not there
+function live_doc_seq(txt, tool) {
+	const k = ',"' + tool + '":{"seq":', i = (type(txt) == 'string') ? index(txt, k) : -1;
+	if (i < 0)
+		return null;
+	const v = split(substr(txt, i + length(k), 12), ',')[0], n = int(v);
+	return (type(n) == 'int' && sprintf('%d', n) === v) ? n : null;
+}
+
+// a `live` reply that can be used
+function live_ok(r) {
+	return type(r) == 'object' && r.ok === true && type(r.docs) == 'array' && length(r.docs) >= 1 && type(r.docs[0]) == 'string'
+		&& type(r.seq) == 'int';
+}
+
+// the documents past the cursors from omci_ngd's `live`, following its pages -> the answer { raw, seq, pid, inv_seq, tier,
+// period_ms, docs }, or { error: 'not_running' }. Every document is passed on as the daemon rendered it (nothing parsed here).
+// A follow-up call made only for SLOW pages answers the newest FAST sample too: kept only when it is a new one.
+function live_ngd(since, cursor, slow_wanted, slow_since) {
+	const a = {};
+	if (cursor)
+		a.since = since;
+	if (slow_wanted) {
+		a.slow = true;
+		a.slow_since = live_seqarg(slow_since);
+	}
+	const r = ngd_call('live', a);
+	let R = r.reply;
+	if (!live_ok(R))
+		return { error: 'not_running' };
+	const pid = R.pid, docs = [ ...R.docs ];
+	let fseq = live_doc_seq(R.docs[0], 'live'), sseq = (length(R.docs) > 1) ? live_doc_seq(R.docs[1], 'live_slow') : null;
+	for (let n = 1; n < LIVE_PAGES_MAX && (R.more === true || R.slow_more === true); n++) {
+		const b = {}, fmore = R.more === true;
+		if (fmore && fseq == null)
+			break;
+		b.since = fmore ? fseq : R.seq;
+		if (R.slow_more === true) {
+			if (sseq == null)
+				break;
+			b.slow = true;
+			b.slow_since = sseq;
+		}
+		const x = ngd_call('live', b);
+		if (!x.reply || !live_ok(x.reply) || x.reply.pid != pid)
+			break;                                  // (another daemon now: the client sees its pid at the next poll)
+		R = x.reply;
+		if (fmore || R.seq != b.since) {
+			push(docs, R.docs[0]);
+			fseq = live_doc_seq(R.docs[0], 'live') ?? fseq;
+		}
+		if (b.slow && length(R.docs) > 1) {
+			push(docs, R.docs[1]);
+			sseq = live_doc_seq(R.docs[1], 'live_slow') ?? sseq;
+		}
+	}
+	return { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+}
+
+// since ABSENT (null) = no cursor: the newest sample, never the FAST ring. The call is omci_ngd's heartbeat
+function live_get(since, want_slow, slow_since) {
+	const cursor = since != null;
+	return live_ngd(live_seqarg(since), cursor, want_slow, slow_since);
+}
+
+let inv_held = null, inv_held_seq = null;
+function inventory_get() {
+	const R = ngd_call('inventory', (inv_held != null) ? { inv_seq: inv_held_seq } : {}).reply;
+	if (type(R) != 'object')
+		return { error: 'not_running' };
+	if (R.ok === true && R.unchanged === true && R.inv_seq === inv_held_seq && inv_held != null)
+		return inv_held;
+	if (R.ok !== true || type(R.doc) != 'string')
+		return { error: 'not_running' };
+	inv_held = inv_held_seq = null;
+	const d = jparse(R.doc);
+	if (type(d) != 'object' || d.schema != 'omci-ng/1' || d.tool != 'live_inv' || type(d.live_inv) != 'object')
+		return { error: 'not_running' };
+	if (type(R.inv_seq) == 'int') {
+		inv_held = d.live_inv;
+		inv_held_seq = R.inv_seq;
+	}
+	return d.live_inv;
+}
+
+function events_get(slow_wanted) {
+	const e = ngd_call('events', {}).reply;
+	const out = { events: (type(e) == 'object' && e.ok === true && type(e.doc) == 'string') ? e.doc : null };
+	if (slow_wanted) {
+		const s = ngd_call('live', { slow: true, slow_since: 2147483647, watch: false }).reply;
+		out.slow = (live_ok(s) && length(s.docs) > 1 && type(s.docs[1]) == 'string') ? s.docs[1] : null;
+	}
+	return out;
+}
+
+// PP-PATHS BEGIN
+const PP_ROOT = '';
+// PP-PATHS END
+
+// the package database: apk (/lib/apk/db/installed, P:/V: lines) or opkg (/usr/lib/opkg/status, Package:/Version:). apk's
+// P: and V: lines are found by ONE match over the whole text (the C regex engine), not line by line here: a record's V: names
+// the package of the P: before it. ⚠ ucode's ^ and $ anchor at the TEXT's ends only (POSIX regcomp without REG_NEWLINE), so a
+// line is found by its newline: m[2] = P or V, m[3] = the value
+const SW_APK_RE = /(^|\n)([PV]):([^\n]*)/g;
+function sw_packages() {
+	const pk = {};
+	let txt = readfile(PP_ROOT + '/lib/apk/db/installed');
+	if (txt) {
+		let name = null;
+		for (let m in (match(txt, SW_APK_RE) ?? [])) {
+			if (m[2] == 'P')
+				name = m[3];
+			else if (name != null) {
+				pk[name] = m[3];
+				name = null;
+			}
+		}
+		return pk;
+	}
+	txt = readfile(PP_ROOT + '/usr/lib/opkg/status');
+	let name = null;
+	for (let line in split(txt ?? '', '\n')) {
+		let m = match(line, /^Package: (.+)$/);
+		if (m)
+			name = m[1];
+		else if ((m = match(line, /^Version: (.+)$/)) && name != null)
+			pk[name] = m[1];
+	}
+	return pk;
+}
+
+// The versions are a pure function of the release files and the package database (the kernel's release cannot change within a
+// boot, and the cache goes with the boot): kept by the RPC-CACHE block until a package is installed; uptime is read each time
+function software_get() {
+	const t = rpc_cache_text('software', [ PP_ROOT + '/lib/apk/db/installed', PP_ROOT + '/usr/lib/opkg/status',
+		PP_ROOT + '/etc/openwrt_release', PP_ROOT + IOP_VERSION_SRC ], () => sprintf('%J', {
+			openwrt: kv_file(readfile(PP_ROOT + '/etc/openwrt_release')),
+			kernel: trim(readfile(PP_ROOT + '/proc/sys/kernel/osrelease') ?? '') || null,
+			iop_version: iop_version(PP_ROOT),
+			packages: sw_packages()
+		}));
+	const d = jparse(t) ?? {};
+	const up = split(trim(readfile(PP_ROOT + '/proc/uptime') ?? ''), ' ')[0];
+	d.uptime_s = up ? int(+up) : null;
+	return d;
+}
+
+// LIVE-END
+
+// QOS-HW-BEGIN
+// QOS-HW-PATHS BEGIN
+const QOS_HW_CMD = '/usr/sbin/omng qos_hw';
+const QOS_HW_CACHE_S = 60;
+const QOS_HW_SVCMAP = '/var/run/omci-ng/service_map.json';
+// QOS-HW-PATHS END
+let qos_hw_text = null, qos_hw_src = null, qos_hw_gems = null, qos_hw_ts = 0;
+
+// the GEM port ids of omcid's Service Map <path> (service_map.json: every service's `gems`, and the GEM ports on a T-CONT outside every
+// service, `tconts[].gems` — the QoS panel draws those too) -> the walk's words { args, source } —
+// ONE parse per map version, kept on the file's identity (the DOC-CACHE key: a rewritten map is a new inode), so a walk
+// after the 60 s answer cache does not parse an unchanged map again. The path is an argument (the sandboxes point it at their file)
+let svcmap_gem_memo = null;
+function svcmap_gem_args(path) {
+	const k = doc_cache_key(stat(path));
+	if (svcmap_gem_memo == null || svcmap_gem_memo.path != path || svcmap_gem_memo.k != k || k == null) {
+		const d = jparse(readfile(path));
+		const ids = [];
+		for (let x in [ ...((type(d?.services) == 'array') ? d.services : []), ...((type(d?.tconts) == 'array') ? d.tconts : []) ])
+			for (let g in (type(x?.gems) == 'array') ? x.gems : [])
+				if (type(g) == 'int' && g >= 0 && g < 4096 && !(g in ids) && length(ids) < 64)
+					push(ids, g);
+		svcmap_gem_memo = { path: path, k: k, r: length(ids) ? { args: ' --gem-ids ' + join(',', ids), source: 'service_map' }
+		                                                       : { args: ' --gem-max 0', source: 'none' } };
+	}
+	return svcmap_gem_memo.r;
+}
+
+function qos_hw_gem_args() {
+	return svcmap_gem_args(QOS_HW_SVCMAP);
+}
+
+function qos_hw_assist() {
+	return qos_hw_src != null ? { gem_ports: qos_hw_gems, read_up: qos_hw_ts } : null;
+}
+
+function qos_hw_get() {
+	const now = uptime();
+	if (qos_hw_text != null && now - qos_hw_ts < QOS_HW_CACHE_S)
+		return { ...json(qos_hw_text).qos_hw, gem_source: qos_hw_src, age_s: int(now - qos_hw_ts) };
+	const ga = qos_hw_gem_args();
+	const out = run(QOS_HW_CMD + ga.args, 20);
+	const d = jparse(out);
+	if (type(d) != 'object' || d.schema != 'omci-ng/1' || d.tool != 'qos_hw' || type(d.qos_hw) != 'object' ||
+	    type(d.qos_hw.tconts) != 'array' || type(d.qos_hw.errors) != 'array')
+		return { error: 'bad_output' };
+	if (index(d.qos_hw.errors, 'no_device') >= 0)
+		return { error: 'no_device' };
+	qos_hw_text = out;
+	qos_hw_src = ga.source;
+	qos_hw_gems = d.qos_hw.gem_ports;
+	qos_hw_ts = now;
+	heavy_touch();
+	return { ...d.qos_hw, gem_source: ga.source, age_s: 0 };
+}
+
+const QOS_PROV_LIB = '/usr/share/omci-ng/assist/qos_prov.uc';
+const QOS_PROV_MIB = '/var/run/omci-ng/mib.json';
+
+// omcid's IOP mask as the join reads it (bit 0x10 scales CIR/PIR × 125): the mask omcid.json publishes with bit 0x10 following
+// the unit omcid reads the traffic descriptors in (its td_unit), by the library's own rule — the one the command-line tool
+// applies; null while omcid is not running
+function qos_prov_iop(qos_prov_lib) {
+	return qos_prov_lib.iop_from_omcid(omcid_doc());
+}
+
+function qos_prov_get() {
+	const qos_prov_lib = lib_load(LIB.qos_prov, [ QOS_PROV_LIB ], () => loadfile(QOS_PROV_LIB)());
+	if (type(qos_prov_lib) != 'object')
+		return { error: 'no_lib' };
+	// The view is a pure function of mib.json and qos_prov.uc — only the 1-, 2- and 4-byte numbers of ONU data, ONU-G, the bridge
+	// ports, the T-CONTs, the GEM ports, the queues and the traffic descriptors (a text, a serial number, a password or an address
+	// is never one: the one 4-byte text is ONU-G's maker code) —: kept as text by the RPC-CACHE block; the join with the chip's
+	// answer (no file) runs at every call
+	const mib = jparse(rpc_cache_text('qos_prov_mib', [ QOS_PROV_MIB, QOS_PROV_LIB ],
+		() => sprintf('%J', qos_prov_lib.mib_from_doc_text(readfile(QOS_PROV_MIB)))));
+	const hw = qos_hw_get();
+	return qos_prov_lib.join({ mib, qos_hw: hw?.error ? null : hw, iop_mask: qos_prov_iop(qos_prov_lib) });
+}
+// QOS-HW-END
+
+
+// PROC-TOP-BEGIN
+// PROC-TOP-PATHS BEGIN
+const PROC_TOP_ROOT = '/proc';
+// PROC-TOP-PATHS END
+const PROC_TOP_N = 10;
+const PROC_TOP_PID_RE = /^[0-9]+$/;      // (a pattern literal is compiled where it is evaluated: once here, not per process)
+const PROC_TOP_MIN_S = 9;               // a second tab, or the page re-opened, inside 9 s gets the last answer (the page asks every 30 s)
+const PROC_TOP_HZ = 100;                // USER_HZ: the unit of /proc/<pid>/stat's times on every Linux the unit runs
+let proc_top_prev = null, proc_top_last = null, proc_top_ts = -1000, proc_top_pkb = null;
+
+function proc_top_page_kb() {
+	if (proc_top_pkb == null) {
+		const a = readfile(PROC_TOP_ROOT + '/self/auxv') ?? '';
+		for (let le in [ false, true ]) {
+			const w = (o) => le ? (ord(a, o) | (ord(a, o + 1) << 8) | (ord(a, o + 2) << 16) | (ord(a, o + 3) << 24))
+				: ((ord(a, o) << 24) | (ord(a, o + 1) << 16) | (ord(a, o + 2) << 8) | ord(a, o + 3));
+			for (let i = 0; i + 8 <= length(a) && w(i) != 0; i += 8) {
+				const v = w(i + 4);
+				if (w(i) == 6 && v >= 4096 && v <= 65536 && !(v & (v - 1)))
+					proc_top_pkb = v / 1024;
+			}
+			if (proc_top_pkb != null)
+				break;
+		}
+	}
+	return proc_top_pkb;
+}
+
+function proc_top_total() {
+	// the first line of /proc/stat: "cpu user nice system idle iowait irq softirq steal …" — the sum of the first 8 fields
+	const f = split(trim(split(readfile(PROC_TOP_ROOT + '/stat') ?? '', '\n')[0] ?? ''), /\s+/);
+	let s = 0;
+	for (let i = 1; i <= 8 && i < length(f); i++)
+		s += +f[i] || 0;
+	return s;
+}
+
+// <pid> -> its row, { kernel: true } for a process with no resident pages (its stat is not read), null when gone
+function proc_top_one(pid, pkb) {
+	const sm = readfile(sprintf('%s/%s/statm', PROC_TOP_ROOT, pid));
+	const m = sm ? split(trim(sm), ' ') : null;
+	if (!m || length(m) < 3)
+		return null;                                   // gone between the listing and the read
+	if (!(+m[1] > 0))
+		return { kernel: true };                       // kernel threads have no user memory
+	const st = readfile(sprintf('%s/%s/stat', PROC_TOP_ROOT, pid));
+	if (!st)
+		return null;
+	const a = index(st, '('), b = rindex(st, ')');
+	if (a < 0 || b < a)
+		return null;
+	const f = split(trim(substr(st, b + 1)), ' ');   // f[0] = field 3 (state) … f[11] = utime (14), f[12] = stime (15)
+	if (length(f) < 20)
+		return null;
+	return { pid: +pid, name: substr(st, a + 1, b - a - 1), state: f[0], ticks: (+f[11] || 0) + (+f[12] || 0),
+		threads: +f[17] || 1, start: +f[19] || 0, rss_kb: (+m[1] || 0) * pkb, shared_kb: (+m[2] || 0) * pkb };
+}
+
+function proc_top() {
+	const now = uptime();
+	if (proc_top_last && now - proc_top_ts < PROC_TOP_MIN_S)
+		return { ...proc_top_last, age_s: int(now - proc_top_ts) };
+	const pkb = proc_top_page_kb();
+	if (pkb == null)
+		return { error: 'no_page_size' };
+	const total = proc_top_total();
+	let list = [];
+	const ticks = {};
+	let rss = 0, kernel = 0;
+	for (let n in (lsdir(PROC_TOP_ROOT) ?? [])) {
+		if (!match(n, PROC_TOP_PID_RE))
+			continue;
+		const p = proc_top_one(n, pkb);
+		if (!p)
+			continue;
+		if (p.kernel) {
+			kernel++;
+			continue;
+		}
+		ticks[n] = p.ticks;
+		rss += p.rss_kb;
+		push(list, p);
+	}
+	const prev = proc_top_prev;
+	const dt = prev ? total - prev.total : 0;
+	list = sort(list, function(x, y) { return y.rss_kb - x.rss_kb || x.pid - y.pid; });
+	const out = [];
+	for (let i = 0; i < length(list) && i < PROC_TOP_N; i++) {
+		const p = list[i];
+		const age = now * PROC_TOP_HZ - p.start;
+		const was = prev ? prev.ticks['' + p.pid] : null;
+		push(out, { pid: p.pid, name: p.name, state: p.state, rss_kb: p.rss_kb, shared_kb: p.shared_kb, threads: p.threads,
+			cpu_pct: (dt > 0 && was != null && p.ticks >= was) ? int((p.ticks - was) * 1000 / dt + 0.5) / 10.0 : null,
+			avg_pct: age > 0 ? int(p.ticks * 1000 / age + 0.5) / 10.0 : null });
+	}
+	proc_top_last = { procs: out, count: length(keys(ticks)) + kernel, rss_total_kb: rss,
+		interval_s: prev ? int((now - prev.now) * 10 + 0.5) / 10.0 : null };
+	proc_top_prev = { total: total, ticks: ticks, now: now };
+	proc_top_ts = now;
+	return { ...proc_top_last, age_s: 0 };
+}
+// PROC-TOP-END
+
+// MIB-BEGIN
+// MIB-PATHS BEGIN
+const MIB_LIB = '/usr/share/omci-ng/assist/mib.uc';
+const MIB_CLI = '/usr/bin/omci_mib';
+const MIB_DOC = '/var/run/omci-ng/mib.json';
+const MIB_ROOT = null;
+const MIB_SETSID = '/usr/bin/setsid';
+// MIB-PATHS END
+const MIB_KEY_S = 6;                    // the key's budget (omcid's mib.state waits OMCID_UBUS_S at most)
+const MIB_KEY_TTL_S = 4;                // a key read this recently is reused (the page polls every 3 s while a build runs)
+const MIB_SPAWN_HOLD_S = 20;            // a build started this recently counts as running before its lock exists (its ucode is
+                                        // still compiling): no second start from a second tab or a fast poll
+
+let mib_key_last = null, mib_key_ts = -1, mib_spawned = -1000;
+
+function mib_module() {
+	return lib_load(LIB.mib, [ MIB_LIB ], () => loadfile(MIB_LIB)());
+}
+
+function mib_opts() {
+	const o = { timeout_s: MIB_KEY_S };
+	const c = omcid_ubus();
+	if (c)
+		o.ubus = c;
+	if (MIB_ROOT != null)
+		o.root = MIB_ROOT;
+	return o;
+}
+
+function mib_spawn(force) {
+	let cmd = shellquote(MIB_CLI) + ' --build';
+	if (force)
+		cmd += ' --force';
+	if (MIB_ROOT != null)
+		cmd += ' --root ' + shellquote(MIB_ROOT);
+	if (stat(MIB_SETSID))
+		cmd = shellquote(MIB_SETSID) + ' ' + cmd;
+	if (!spawn_bg(cmd))
+		return false;
+	mib_key_ts = -1;                            // the next request looks again
+	mib_spawned = uptime();
+	return true;
+}
+
+function mib_doc_up(path) {
+	const f = open(path, 'r');
+	if (!f)
+		return null;
+	if (!f.seek(-160, 2))
+		f.seek(0);
+	const t = f.read(200);
+	f.close();
+	const m = match(t ?? '', /"updated_s": *([0-9]+)/);
+	return m ? +m[1] : null;
+}
+
+// the stored document's identity "<mib.cache_key>/<mib.built_s>" — the key mib.js computes for the document it holds
+// (take(): docKey) — from the document's first KiB: mib.uc writes the envelope, then `mib`'s scalar members (built_s and cache_key
+// among them) before any nested object; read only up to the first nested object, so a member of `key` or `template` never
+// stands in. null = not found (an older or other layout): the page then gets the whole document, as before
+function mib_doc_id(path) {
+	const f = open(path, 'r');
+	if (!f)
+		return null;
+	const t = f.read(1024);
+	f.close();
+	const m = match(t ?? '', /"mib": *\{([^{]*)/);
+	if (!m)
+		return null;
+	const k = match(m[1], /"cache_key": *"([^"\\]*)"/), b = match(m[1], /"built_s": *(-?[0-9]+)[ ,}]/);
+	return (k && b) ? k[1] + '/' + b[1] : null;
+}
+
+// a build runs: its lock names a live process, or this process started one moments ago and no document has been written since
+function mib_busy(M, o) {
+	if (M.building(o))
+		return true;
+	if (uptime() - mib_spawned >= MIB_SPAWN_HOLD_S)
+		return false;
+	const path = (MIB_ROOT ?? '') + MIB_DOC, st = stat(path);
+	if (!st)
+		return true;
+	const up = mib_doc_up(path);
+	return (up != null) ? up <= int(mib_spawned) : file_age(st) >= uptime() - mib_spawned;
+}
+
+function mib_get(share, format, known_key) {
+	if (share != null && type(share) != 'bool')
+		return { error: 'bad_args', detail: 'share must be true or false' };
+	if (format != null && format !== 'json' && format !== 'text')
+		return { error: 'bad_args', detail: 'format must be "json" or "text"' };
+	if (known_key != null && (type(known_key) != 'string' || length(known_key) > 200))
+		return { error: 'bad_args', detail: 'known_key must be a string of at most 200 characters' };
+	const M = mib_module();
+	if (!M)
+		return LIB.mib.error ? { error: 'failed', what: MIB_LIB, detail: LIB.mib.error } : { error: 'not_installed', what: MIB_LIB };
+	const o = mib_opts(), path = (MIB_ROOT ?? '') + MIB_DOC, now = uptime();
+	let k = mib_key_last;
+	if (!k || now - mib_key_ts > MIB_KEY_TTL_S || mib_key_ts < 0) {
+		k = M.key(o);
+		mib_key_last = k;
+		mib_key_ts = now;
+	}
+	// the page holds this very document (known_key == its identity): it is not read here at all
+	const same = !share && format !== 'text' && type(known_key) == 'string' && known_key != '' && mib_doc_id(path) === known_key;
+	const txt = same ? null : readfile(path), st = stat(path), stored = trim(readfile(path + '.key') ?? '');
+	const have = same ? st != null : txt != null;
+	const fresh = !k.error && have && stored == k.key;
+	let building = mib_busy(M, o);
+	if (!k.error && !fresh && !building)
+		building = mib_spawn(false);
+	const r = { ok: !k.error || !!k.settling, fresh, stale: have && !fresh, building, key: k.key ?? null,
+		age_s: null };
+	if (st) {                                   // the producer's uptime stamp; the mtime only for a document without one
+		const up = mib_doc_up(path);
+		r.age_s = (up != null) ? max(0, int(now - up)) : file_age(st);
+	}
+	if (k.settling) {
+		// the key is settling (omcid's MIB was reset < 15 s ago: mib.state's quiet_ms): NOT an error — the page keeps
+		// the last reading with its age ("the MIB has changed since this reading") and asks again (3 s while stale); no build is started
+		r.settling = true;
+		r.settle_ms = k.settle_ms ?? 0;
+	}
+	else if (k.error) {
+		r.error = 'no_mib';
+		r.detail = k.error;
+	}
+	if (same && st) {
+		r.unchanged = true;
+		return r;
+	}
+	if (txt == null)
+		return r;
+	if (!share && format !== 'text') {
+		r.doc = txt;
+		return r;
+	}
+	let t = share ? M.share(txt) : txt;
+	if (t != null && format === 'text')
+		t = M.text(t);
+	if (type(t) != 'string')
+		return { ...r, error: 'bad_output', what: path };
+	r.doc = t;
+	r.format = format ?? 'json';
+	r.shared = !!share;
+	return r;
+}
+
+function mib_refresh() {
+	const M = mib_module();
+	if (!M)
+		return { ok: false, error: LIB.mib.error ? 'failed' : 'not_installed', what: MIB_LIB };
+	if (mib_busy(M, mib_opts()))
+		return { ok: true, building: true, started: false };
+	return { ok: mib_spawn(true), building: true, started: true };
+}
+// MIB-END
+
+// MIB-TEMPLATES-BEGIN
+// every load (omci-utils-ng src/omcid/omcid_config.c omcid_cfg_resolve, Phase 1): the U-Boot variable mib_file when /etc/mibs/<it>
+// is a file, else gpon.onu.mib_file unless empty or "auto.ini", else data_1v_8q.ini for uni_type veip and data_1g_8q_us1280_ds512.ini
+// otherwise (omcid_config.h OMCID_CFG_AUTO_*); a change of the template in use re-registers the ONU (omcid_reload.c, by effect),
+// and the OLT then provisions the rebuilt MIB again.
+//   ubus call luci.gpon mib_templates   { dir, templates: [ { file, size, auto ("pptp" | "veip" | null), vendor_id, equipment_id
+//                                       (ONU-G / ONU2-G attr 1 as the file sets them, null when it sets none), pptp_uni, veip,
+//                                       pots (PPTP Ethernet UNI 11 / VEIP 329 / PPTP POTS UNI 53 instances), tconts (262),
+//                                       us_queues, ds_queues (priority queues 277: the id's top bit set = upstream, G.988 9.2.10) } ],
+//                                       uci (gpon.onu.mib_file as saved, null unset), in_use { template, source (auto | uci | env |
+//                                       argv), env (the U-Boot mib_file omcid read) } (null: omcid not running) }
+// What each file is FOR is read from its content, not its name (the shipped files carry no description). A file whose lines are
+// not "<class> <instance> …" records is not a template and is not listed. The list is a pure function of the directory's files
+// (templates carry no value of this unit): kept by the RPC-CACHE block under their identities; the saved option and the template
+// in use are read at every call. Every pattern is compiled once, here (a regular expression written inside a function is
+// compiled again at each evaluation: once per line), and only a line's first four tokens are split off.
+const MIB_DIR = '/etc/mibs/';
+const MIB_AUTO = { 'data_1g_8q_us1280_ds512.ini': 'pptp', 'data_1v_8q.ini': 'veip' };
+const MIB_TPL_INI_RE = /\.ini$/, MIB_TPL_WS_RE = /[ \t]+/, MIB_TPL_HEX_RE = /^0[xX][0-9a-fA-F]+$/, MIB_TPL_DEC_RE = /^[0-9]+$/;
+const MIB_TPL_SP_RE = /\\s/g, MIB_TPL_QUOTE_RE = /^["']|["']$/g, MIB_TPL_NULS_RE = /(\\0)+$/, MIB_TPL_NUL_RE = /\\0/g;
+
+function mib_tpl_num(t) {
+	return match(t, MIB_TPL_HEX_RE) ? int(substr(t, 2), 16) : (match(t, MIB_TPL_DEC_RE) ? int(t) : null);
+}
+
+// a template's first attribute text, its "\0" / "\s" escapes as the loader reads them, trailing NULs dropped
+function mib_tpl_text(t) {
+	if (t == null)
+		return null;
+	let s = replace(replace(t, MIB_TPL_SP_RE, ' '), MIB_TPL_QUOTE_RE, '');
+	s = replace(s, MIB_TPL_NULS_RE, '');
+	s = replace(s, MIB_TPL_NUL_RE, '');
+	return length(s) ? s : null;
+}
+
+function mib_tpl_parse(file, text) {
+	const r = { file: file, size: length(text), auto: MIB_AUTO[file] ?? null, vendor_id: null, equipment_id: null,
+		    pptp_uni: 0, veip: 0, pots: 0, tconts: 0, us_queues: 0, ds_queues: 0 };
+	let recs = 0, other = 0;
+	for (let line in split(text, '\n')) {
+		line = trim(line);
+		if (line == '' || substr(line, 0, 1) == '#')
+			continue;
+		let f = split(line, MIB_TPL_WS_RE, 5);
+		// a first token starting with '*' (created inactive) or '?' (active, never uploaded to the OLT) is a prefix the loader
+		// consumes whole (omcid_mibfile.c parse_line): such a ME is not one the OLT sees, so it is not counted
+		const pre = substr(f[0], 0, 1) == '*' || substr(f[0], 0, 1) == '?';
+		if (pre)
+			f = slice(f, 1);
+		const cls = mib_tpl_num(f[0] ?? ''), inst = mib_tpl_num(f[1] ?? '');
+		if (cls == null || inst == null) {
+			other++;
+			continue;
+		}
+		recs++;
+		if (pre)
+			continue;
+		if (cls == 11) r.pptp_uni++;
+		else if (cls == 329) r.veip++;
+		else if (cls == 53) r.pots++;
+		else if (cls == 262) r.tconts++;
+		else if (cls == 277) { if (inst & 0x8000) r.us_queues++; else r.ds_queues++; }
+		else if (cls == 256 && inst == 0) r.vendor_id = mib_tpl_text(f[2]);
+		else if (cls == 257 && inst == 0) r.equipment_id = mib_tpl_text(f[2]);
+	}
+	return (recs > 0 && other == 0) ? r : null;
+}
+
+function mib_templates() {
+	const names = sort(filter(lsdir(MIB_DIR) ?? [], (n) => match(n, MIB_TPL_INI_RE)));
+	const t = rpc_cache_text('mib_templates', [ MIB_DIR, ...map(names, (n) => MIB_DIR + n) ], () => {
+		const list = [];
+		for (let n in names) {
+			const x = readfile(MIB_DIR + n);
+			const r = x ? mib_tpl_parse(n, x) : null;
+			if (r)
+				push(list, r);
+		}
+		return sprintf('%J', list);
+	});
+	const v = cursor().get('gpon', 'onu', 'mib_file');
+	const d = omcid_doc();
+	const m = (type(d) == 'object' && type(d.mib) == 'object') ? d.mib : null;
+	return {
+		dir: MIB_DIR,
+		templates: jparse(t) ?? [],
+		uci: (type(v) == 'string' && length(v)) ? v : null,
+		in_use: m ? { template: m.template ?? null, source: m.source ?? null } : null
+	};
+}
+// MIB-TEMPLATES-END
+
+// UI-MODE-BEGIN
+// UI-PATHS BEGIN
+const UI_ROOT = '';
+const UI_UCI_DIR = null;
+const UI_UCI_SAVEDIR = null;
+// UI-PATHS END
+const UI_MENU = UI_ROOT + '/usr/share/luci/menu.d/luci-app-gpon-expert.json';
+const UI_MENU_TEMPLATE = UI_ROOT + '/usr/share/peterpon/menu.d/luci-app-gpon-expert.json';
+
+function ui_cursor() {
+	return cursor(UI_UCI_DIR, UI_UCI_SAVEDIR);
+}
+
+// the mode as stored and as the menu shows it — ui_mode_set's read-back
+function ui_mode_now() {
+	return { expert: ui_cursor().get('gpon', 'ui', 'expert') === '1', menu: !!stat(UI_MENU) };
+}
+
+// the expert menu file in (copy, then rename: never a half file in menu.d) or out; null on success, else the error word
+function ui_menu_sync(on) {
+	if (on) {
+		const txt = readfile(UI_MENU_TEMPLATE);
+		if (txt == null)
+			return 'no_template';
+		const tmp = UI_MENU + '.tmp';
+		const f = open(tmp, 'w');
+		if (!f)
+			return 'cannot_write';
+		const w = f.write(txt);
+		f.close();
+		if (w != length(txt) || !rename(tmp, UI_MENU)) {
+			unlink(tmp);
+			return 'cannot_write';
+		}
+	} else if (stat(UI_MENU) && !unlink(UI_MENU)) {
+		return 'cannot_remove';
+	}
+	for (let n in (lsdir(UI_ROOT + '/tmp') ?? []))
+		if (substr(n, 0, 15) == 'luci-indexcache')
+			unlink(UI_ROOT + '/tmp/' + n);
+	return null;
+}
+
+function ui_mode_set(expert) {
+	if (type(expert) != 'bool')
+		return { error: 'bad_args' };
+	const c = ui_cursor();
+	if (c.get('gpon', 'onu') == null)
+		return { error: 'no_gpon' };
+	if (c.get('gpon', 'ui') == null && !c.set('gpon', 'ui', 'ui'))
+		return { error: 'cannot_write' };
+	if (!c.set('gpon', 'ui', 'expert', expert ? '1' : '0') || !c.commit('gpon'))
+		return { error: 'cannot_commit' };
+	const err = ui_menu_sync(expert);
+	const now = ui_mode_now();
+	if (err || now.expert !== expert || now.menu !== expert)
+		return { error: err ?? 'did_not_stick', ...now };
+	return { ok: true, ...now };
+}
+// UI-MODE-END
+
+
+// CLOCK-BEGIN
+const CLOCK_SLACK = 120;
+function clock_sync(epoch) {
+	const e = +epoch;
+	/* stated positively: NaN (+'junk') fails every comparison, so a `< min || > max` test would let it through */
+	if (!((type(e) == 'int' || type(e) == 'double') && e >= 1672531200 && e <= 4102444800))
+		return { error: 'bad_epoch' };
+	const now = time(), want = int(e), off = want - now;
+	if (off > -CLOCK_SLACK && off < CLOCK_SLACK)
+		return { set: false, was_off_s: off };
+	const t = gmtime(want);
+	run(sprintf("date -u -s '%04d-%02d-%02d %02d:%02d:%02d' >/dev/null", t.year, t.mon, t.mday, t.hour, t.min, t.sec), 3);
+	log_note(sprintf('clock set from the browser (it was %d s %s)', off > 0 ? off : -off, off > 0 ? 'behind' : 'ahead'));
+	return { set: true, was_off_s: off };
+}
+// CLOCK-END
+
+// TOOLS-BEGIN
+// UNIT-ENV-RESET / -RESTORE / -ENVTEST, FLASH-TEST, FLASH-MAP, STICK-ID, GOI-DECODE, LIGHT-LIMITS, MAC-TABLE, PROFILE — live in ONE module,
+// TOOLS_LIB, loaded on the first call of one of their methods through LIB-LOAD (LIB.tools: again after an upgrade replaced it,
+// dropped by HEAVY-IDLE with the other libraries). The module returns a function of the plugin's helpers (tools_helpers) and
+// that function the blocks' entry points; each one keeps its name here as a stub, so the methods table is unchanged.
+// TOOLS-PATHS BEGIN (a sandbox test may rewrite exactly this line)
+const TOOLS_LIB = '/usr/share/ucode/luci/gpon_tools.uc';
+// TOOLS-PATHS END
+
+function tools_helpers() {
+	return { BIN_OMNG: BIN_OMNG, ONU: ONU, ONU_PROC: ONU_PROC, OPTIC: OPTIC, be32: be32, crc32: crc32, envmap: envmap, every: every, exec_argv: exec_argv, file_age: file_age, jparse: jparse, log_note: log_note, mono: mono, mt_num: mt_num, mt_table: mt_table, omng_doc: omng_doc, onu_reg: onu_reg, read_at: read_at, run: run, shellquote: shellquote, slot_names: slot_names, spawn_bg: spawn_bg, stamp: stamp, stamp_age: stamp_age, status: status, tmp_free: tmp_free, tmp_new: tmp_new, uptime: uptime };
+}
+
+function tools_call(name, a) {
+	const T = lib_load(LIB.tools, [ TOOLS_LIB ], () => loadfile(TOOLS_LIB)()(tools_helpers()));
+	if (type(T) != 'object' || type(T[name]) != 'function')
+		return { error: 'failed', what: TOOLS_LIB, detail: LIB.tools.error ?? 'not loaded' };
+	return T[name](...a);
+}
+
+function clock_info(...a) {
+	return tools_call('clock_info', a);
+}
+function flash_backup_plan(...a) {
+	return tools_call('flash_backup_plan', a);
+}
+function flash_copy_plan(...a) {
+	return tools_call('flash_copy_plan', a);
+}
+function flash_copy_start(...a) {
+	return tools_call('flash_copy_start', a);
+}
+function flash_health(...a) {
+	return tools_call('flash_health', a);
+}
+function flash_job_status(...a) {
+	return tools_call('flash_job_status', a);
+}
+function flash_layout_plan(...a) {
+	return tools_call('flash_layout_plan', a);
+}
+function flash_layout_start(...a) {
+	return tools_call('flash_layout_start', a);
+}
+function flash_map(...a) {
+	return tools_call('flash_map', a);
+}
+function flash_part(...a) {
+	return tools_call('flash_part', a);
+}
+function flash_test_call(...a) {
+	return tools_call('flash_test_call', a);
+}
+function flash_test_status(...a) {
+	return tools_call('flash_test_status', a);
+}
+function goi_decode(...a) {
+	return tools_call('goi_decode', a);
+}
+function light_limits(...a) {
+	return tools_call('light_limits', a);
+}
+function mac_table(...a) {
+	return tools_call('mac_table', a);
+}
+function profile_export(...a) {
+	return tools_call('profile_export', a);
+}
+function profile_import_plan(...a) {
+	return tools_call('profile_import_plan', a);
+}
+function profile_doc_get(...a) {
+	return tools_call('profile_doc_get', a);
+}
+function profile_doc_put(...a) {
+	return tools_call('profile_doc_put', a);
+}
+function profile_import_try(...a) {
+	return tools_call('profile_import_try', a);
+}
+function profile_remove(...a) {
+	return tools_call('profile_remove', a);
+}
+function profile_try(...a) {
+	return tools_call('profile_try', a);
+}
+function slot_inspect(...a) {
+	return tools_call('slot_inspect', a);
+}
+function slot_state(...a) {
+	return tools_call('slot_state', a);
+}
+function slot_verify_result(...a) {
+	return tools_call('slot_verify_result', a);
+}
+function slot_verify_start(...a) {
+	return tools_call('slot_verify_start', a);
+}
+function stick_id(...a) {
+	return tools_call('stick_id', a);
+}
+function uboot_apply(...a) {
+	return tools_call('uboot_apply', a);
+}
+function uboot_inspect(...a) {
+	return tools_call('uboot_inspect', a);
+}
+function uboot_state(...a) {
+	return tools_call('uboot_state', a);
+}
+function uboot_undo(...a) {
+	return tools_call('uboot_undo', a);
+}
+function uboot_value(...a) {
+	return tools_call('uboot_value', a);
+}
+function unit_env_calgate_download(...a) {
+	return tools_call('unit_env_calgate_download', a);
+}
+function unit_env_calgate_verify(...a) {
+	return tools_call('unit_env_calgate_verify', a);
+}
+function unit_env_envtest_go(...a) {
+	return tools_call('unit_env_envtest_go', a);
+}
+function unit_env_envtest_plan(...a) {
+	return tools_call('unit_env_envtest_plan', a);
+}
+function unit_env_reset_cancel(...a) {
+	return tools_call('unit_env_reset_cancel', a);
+}
+function unit_env_reset_go(...a) {
+	return tools_call('unit_env_reset_go', a);
+}
+function unit_env_reset_plan(...a) {
+	return tools_call('unit_env_reset_plan', a);
+}
+function unit_env_restore_plan(...a) {
+	return tools_call('unit_env_restore_plan', a);
+}
+function unit_env_restore_report(...a) {
+	return tools_call('unit_env_restore_report', a);
+}
+// TOOLS-END
+
+let heavy_doc_tick = 0;                        // doc_cache_tick at the previous sweep: moved = the document cache was used
+heavy_release_fn = function() {
+	const now = uptime();
+	let held = false;
+	for (let k in LIB) {                       // the libraries (LIB-LOAD)
+		if (LIB[k].used) {
+			LIB[k].used = false;
+			held = true;
+		}
+		else
+			LIB[k] = {};
+	}
+	if (doc_cache_tick != heavy_doc_tick && length(doc_cache) > 0)
+		held = true;                           // the parsed documents (DOC-CACHE block), on the same rule
+	else
+		doc_cache_drop();
+	heavy_doc_tick = doc_cache_tick;
+	let left = 0;
+	const keep = (age, max) => { if (age < max && max - age > left) left = max - age; return age < max; };
+	if (qos_hw_text != null && !keep(now - qos_hw_ts, QOS_HW_CACHE_S))
+		qos_hw_text = null;
+	// nothing used since the previous sweep: the small held answers go too, each rebuilt at its next use — the inventory asked
+	// again whole, the Service Map's GEM ids parsed again, and the process list's next answer is a first computation (no CPU
+	// share: no previous sample to take it from)
+	if (!held) {
+		inv_held = inv_held_seq = null;
+		proc_top_prev = proc_top_last = null;
+		svcmap_gem_memo = null;
+	}
+	gc();
+	if (held)
+		heavy_arm(HEAVY_IDLE_S);
+	else if (left > 0)
+		heavy_arm(left + 1);
+};
+
+// GH-BEGIN
+// GH-PATHS BEGIN
+const BIN_GH = '/usr/libexec/omci-ng/gh_issue';
+const FOREIGN_SESSION = '/tmp/omci-ng-foreign/session.txt';   // = omci-utils-ng omng_paths.h OMNG_GH_FOREIGN + gh_issue's name
+const FOREIGN_SEALED = '/tmp/omci-ng-foreign/sealed.txt';
+const FOREIGN_UPLOAD = '/tmp/omci-ng-foreign.upload';         // the page's cgi-io upload (acl.d)
+// GH-PATHS END
+
+function gh_run(args, secs, stdin) {
+	const r = exec_argv(BIN_GH, args, { secs: secs, stdin: stdin });
+	const d = jparse(r.out);
+	if (type(d) == 'object')
+		return d;
+	return { ok: false, code: r.timed_out ? 'timeout' : 'failed',
+		error: !stat(BIN_GH) ? 'the GitHub issue helper is not installed' : (r.timed_out ? 'the GitHub issue helper did not answer in time' : sprintf('the GitHub issue helper failed (exit %d)', r.rc)) };
+}
+
+// the form's input as gh_issue's input document (the one shape both doors use: gh_issue.c THE INPUT)
+function gh_input(a, consent) {
+	const d = (type(a.details) == 'object') ? a.details : {};
+	const txt = (v) => (type(v) == 'string' && length(v)) ? v : null;
+	if (a.kind == 'model_works' || a.kind == 'model_data') {
+		const m = { kind: a.kind, comment: '' + (a.comment ?? ''), device: txt(a.device), consent: consent === true };
+		if (a.kind == 'model_works') {
+			if (type(a.model_report) == 'object')
+				m.model_report = a.model_report;
+			m.original_is_model = txt(a.original_is_model);
+		} else {
+			if (a.session === true)
+				m.session = FOREIGN_SESSION;
+			if (a.sealed === true)
+				m.sealed = FOREIGN_SEALED;
+		}
+		return m;
+	}
+	return { kind: (a.kind == 'suggestion' || a.kind == 'feature') ? 'suggestion' : 'bug', comment: '' + (a.comment ?? ''),
+		details: { country: txt(d.country), isp: txt(d.isp), ont: txt(d.ont), olt_maker: txt(d.olt_maker) },
+		report: (type(a.report) == 'bool') ? a.report : null, consent: consent === true, wait_s: 12 };
+}
+
+function gh_write_input(dir, a, consent) {
+	const f = dir + '/input.json';
+	const doc = gh_input(a, consent);
+	if (doc.report == null)
+		delete doc.report;
+	return writefile(f, sprintf('%J\n', doc)) ? f : null;
+}
+
+function gh_prefill() {
+	const pid = omcid_pid();
+	const pe = (pid != null) ? persona_doc(pid) : null;
+	const olt = olt_vendor_now(pid);
+	const ont = pe ? (pe.name ?? pe.label) : null;
+	return { ont: (type(ont) == 'string' && length(ont)) ? ont : null, olt_maker: olt ? olt_maker(olt).name : null };
+}
+
+// gh_issue validates the input (consent, login), takes the module's one send and runs it in the background: its answer is the
+// start or the refusal; the input file is read before it answers, so the temp dir goes at once
+function gh_send(a) {
+	const action = a.action;
+	if (action != 'submit' && action != 'fallback')
+		return { ok: false, error: 'action must be submit or fallback' };
+	const d = tmp_new('/tmp', 'ghsend');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const inp = gh_write_input(d, a, action == 'submit' && a.consent === true);
+	const r = inp ? gh_run([ action, '--detach', '--input', inp ], 20) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+
+function gh_foreign(verb, doc, secs) {
+	const d = tmp_new('/tmp', 'ghfor');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const f = d + '/input.json';
+	const r = writefile(f, sprintf('%J\n', doc)) ? gh_run([ 'foreign', verb, '--input', f ], secs) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+
+function foreign_put(a) {
+	const fr = (type(a.frames) == 'array') ? a.frames : null;
+	if (!fr || length(fr) > 256 || type(a.id) != 'string' || type(a.seq) != 'int' || (a.dir != null && a.dir != 'olt' && a.dir != 'ont'))
+		return { ok: false, code: 'bad-input', error: 'foreign_put takes {id, seq, frames: [hex …] (at most 256), dir: olt | ont | null}' };
+	return gh_foreign('put', { id: a.id, seq: a.seq, frames: fr, dir: a.dir ?? null }, 20);
+}
+
+function foreign_seal() {
+	if (!stat(FOREIGN_UPLOAD))
+		return { ok: false, code: 'bad-input', error: 'no file was uploaded to seal' };
+	const r = gh_run([ 'seal', '--in', FOREIGN_UPLOAD, '--out', FOREIGN_SEALED ], 60);
+	unlink(FOREIGN_UPLOAD);
+	return r;
+}
+
+function gh_preview(a) {
+	const d = tmp_new('/tmp', 'ghpre');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const inp = gh_write_input(d, a, false);
+	const r = inp ? gh_run([ 'submit', '--dry-run', '--input', inp ], 20) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+// GH-END
+
+const methods = {
+	status: { call: function() { return status(); } },
+
+	info: { call: function() { return info(); } },
+
+	goi: { call: function() { return goi(); } },
+
+	goi_store: {
+		call: function() {
+			if (goi().present)
+				return { ok: false, error: 'U-Boot already holds a calibration; not overwritten' };
+			const r = exec_argv(BIN_GOI_STORE, [], { secs: 30, err: true });
+			const said = trim(r.out ?? ''), why = length(said) ? split(said, '\n')[-1] : null;
+			if (r.rc != 0)
+				return { ok: false, error: why ?? sprintf('storing the calibration failed (exit %d)', r.rc) };
+			const g = goi();
+			return g.present ? { ok: true, length: g.length } : { ok: false, error: 'the calibration was not stored: U-Boot still holds none' };
+		}
+	},
+
+	slot: { call: function() { return slot_state(); } },
+
+	slot_switch: {
+		args: { confirm: 'confirm' },
+		call: function(req) {
+			// a permanent commit carries its confirm word like every other erase / commit method
+			if ((req.args ?? {}).confirm !== 'switch')
+				return { ok: false, error: 'confirm must be "switch"' };
+			const s = slot_state();
+			if (!s.flash)
+				return { ok: false, error: 'running from RAM, not from a flash partition' };
+			if (s.single)
+				return { ok: false, error: 'this module has one flash slot (the single-slot layout)' };
+			if (!s.other_ok)
+				return { ok: false, error: sprintf('%s is not a bootable image (%s)', s.other ?? 'the other partition', s.other_reason ?? s.other_kind) };
+			// config_onu switch refuses (rc 1) while a copy, a layout change or a flash test holds the slots
+			const sw = exec_argv(BIN_CONFIG_ONU, [ 'switch' ], { secs: 15 });
+			if (sw.rc == 1)
+				return { ok: false, error: 'a flash job (a copy, a slot size change or a flash test) is running; try again when it has finished' };
+			const env = envmap(exec_argv('/usr/sbin/fw_printenv', [ 'committed_image' ], { secs: 5 }).out);
+			const committed = (env.committed_image != null) ? 'image' + env.committed_image : null;
+			return (committed == s.other) ? { ok: true, committed: committed } : { ok: false, error: sprintf('the switch did not take effect: %s still starts', committed ?? 'the same partition') };
+		}
+	},
+
+	// GH: the GitHub report form — gh_issue is the backend (the GH block above)
+	gh_status: { call: function() { return gh_run([ 'status' ], 5); } },
+	gh_consent: {
+		args: { kind: 'kind' },
+		call: function(req) {
+			const k = (req.args ?? {}).kind ?? 'bug';
+			if (!(k in [ 'bug', 'suggestion', 'feature', 'model_works', 'model_data' ]))
+				return { ok: false, code: 'bad-input', error: 'kind must be bug, suggestion, model_works or model_data' };
+			return gh_run([ 'consent', '--kind', k ], 5);
+		}
+	},
+	gh_prefill: { call: function() { return gh_prefill(); } },
+	gh_reachable: {
+		args: { timeout_s: 6 },
+		call: function(req) {
+			let t = +((req.args ?? {}).timeout_s ?? 6);
+			t = (t >= 2 && t <= 8) ? int(t) : 6;
+			return gh_run([ 'reachable', '--timeout', '' + t ], t + 25);
+		}
+	},
+	gh_preview: {
+		args: { kind: 'kind', comment: 'comment', details: {}, report: true, device: 'device', model_report: {},
+			original_is_model: 'original_is_model', session: true, sealed: true },
+		call: function(req) { return gh_preview(req.args ?? {}); }
+	},
+	gh_login_start: { call: function() { return gh_run([ 'login', 'start' ], 40); } },
+	gh_login_poll: { call: function() { return gh_run([ 'login', 'poll' ], 40); } },
+	gh_logout: { call: function() { return gh_run([ 'logout' ], 10); } },
+	gh_send: {
+		args: { action: 'action', kind: 'kind', comment: 'comment', details: {}, report: true, consent: true,
+			device: 'device', model_report: {}, original_is_model: 'original_is_model', session: true, sealed: true },
+		call: function(req) { return gh_send(req.args ?? {}); }
+	},
+	foreign_put: {
+		args: { id: 'id', seq: 0, frames: [], dir: 'dir' },
+		call: function(req) { return foreign_put(req.args ?? {}); }
+	},
+	foreign_done: {
+		args: { id: 'id' },
+		call: function(req) {
+			const a = req.args ?? {};
+			return (type(a.id) == 'string') ? gh_foreign('done', { id: a.id }, 150) : { ok: false, code: 'bad-input', error: 'foreign_done takes {id}' };
+		}
+	},
+	foreign_seal: { call: function() { return foreign_seal(); } },
+
+	logger_status: { call: function() { return logger_status(); } },
+
+	logger_control: {
+		args: { action: 'action' },
+		call: function(req) { return logger_control(req.args ? req.args.action : null); }
+	},
+
+	logger_pack: { call: function() { return logger_pack(); } },
+
+	apply_caps: { call: function() { return apply_caps(); } },
+
+	key_forms: { call: function() { return key_forms(); } },
+
+	omcid_state: {
+		call: function() {
+			const pid = omcid_pid();
+			const r = { running: pid != null, pid: pid, ploam_state: null, reregistrations: null };
+			if (pid != null) {
+				const d = omcid_doc(pid);
+				r.reregistrations = (d && type(d.reregistrations) == 'object') ? d.reregistrations : null;
+				r.ploam_state = ploam_state(status_live());
+			}
+			return r;
+		}
+	},
+
+	// the ONT identity: read ACL = profile_get, profile_library, profile_export, profile_import_plan; write
+	// ACL = profile_import_try, profile_remove (the PROFILE-BEGIN block; the actions: the TOOLS module's PROFILE block)
+	profile_get: { args: { known_key: 'known_key' }, call: function(req) { return profile_get((req.args ?? {}).known_key); } },
+	profile_library: { call: function() { return profile_library(); } },
+	profile_export: {
+		args: { operator: 'operator', country: 'country' },
+		call: function(req) { const a = req.args ?? {}; return profile_export(a.operator, a.country); }
+	},
+	profile_import_plan: {
+		args: { text: 'text' },
+		call: function(req) { const a = req.args ?? {}; return profile_import_plan(a.text); }
+	},
+	profile_import_try: {
+		args: { text: 'text' },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => profile_import_try(a.text, done)); }
+	},
+	profile_remove: {
+		args: { name: 'name' },
+		call: function(req) { const a = req.args ?? {}; return profile_remove(a.name); }
+	},
+	profile_schema: { call: function() { return profile_schema(); } },
+	profile_doc_get: {
+		args: { name: 'name' },
+		call: function(req) { const a = req.args ?? {}; return profile_doc_get(a.name); }
+	},
+	profile_doc_put: {
+		args: { name: 'name', doc: {}, dry_run: true },
+		call: function(req) { const a = req.args ?? {}; return profile_doc_put(a.name, a.doc, a.dry_run); }
+	},
+	iphost: { call: function() { return iphost_get(); } },
+	// the profile builder: read ACL = profile_preview; write ACL = profile_try
+	profile_preview: {
+		args: { set: {} },
+		call: function(req) { const a = req.args ?? {}; return profile_preview(a.set); }
+	},
+	profile_try: {
+		args: { set: {}, dry: false, i_understand: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => profile_try(a.set, a.dry, a.i_understand, done)); }
+	},
+
+	omcid_restart: {
+		args: { confirm: 'confirm' },
+		call: function(req) { return omcid_restart(req.args ? req.args.confirm : null); }
+	},
+
+	reboot: {
+		args: { confirm: 'confirm', reason: 'reason' },
+		call: function(req) { return reboot_now(req.args ? req.args.confirm : null, req.args ? req.args.reason : null); }
+	},
+
+	assist_get: {
+		args: { refresh: false },
+		// the QoS panel's cached chip answer (QOS-HW block), never a new walk
+		call: function(req) { const a = req.args ?? {};
+			return assist_get(a.refresh === true || a.refresh === 1, qos_hw_assist()); }
+	},
+
+	services: { call: function() { return services_get(); } },       // omcid's Service Map
+	tv: { call: function() { return tv_get(); } },                    // omcid's TV / multicast overview
+	olt_asked: { call: function() { return olt_asked_get(); } },      // what the OLT asked and how the module answered
+
+	trace_get: {
+		args: { format: 'format', last: 0, mask: false },
+		call: function(req) { const a = req.args ?? {}; return trace_get(a.format, a.last, a.mask); }
+	},
+
+	trace_pcap: { call: function() { return trace_pcap(); } },
+
+	assist_apply: {
+		args: { id: 'id', values: {}, confirm: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => assist_apply(a.id, a.values, a.confirm, done)); }
+	},
+
+	assist_undo: {
+		args: { id: 'id', force: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => assist_undo(a.id, a.force, done)); }
+	},
+
+	// the owner's Keep / Undo of a trial (write ACL): the journal's confirm / revert as the person
+	trial_confirm: {
+		args: { id: 'id' },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => trial_end('confirm', a.id, done)); }
+	},
+
+	trial_revert: {
+		args: { id: 'id' },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => trial_end('revert', a.id, done)); }
+	},
+
+	guard_set: {
+		args: { enabled: true },
+		call: function(req) { const a = req.args ?? {}; return guard_set(a.enabled); }
+	},
+
+	rescue_get: {
+		args: { refresh: false },
+		call: function(req) { const a = req.args ?? {};
+			return rescue_get(a.refresh === true || a.refresh === 1, qos_hw_assist()); }
+	},
+
+	// both of the above over one diagnosis (the Connection page's poll): read ACL assist_rescue_get; refresh forces the diagnosis
+	assist_rescue_get: {
+		args: { refresh: false },
+		call: function(req) { const a = req.args ?? {};
+			return assist_rescue_get(a.refresh === true || a.refresh === 1, qos_hw_assist()); }
+	},
+
+	rescue_try: {
+		args: { key: 'key', value: 'value', confirm: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => rescue_try(a.key, a.value, a.confirm, done)); }
+	},
+
+	rescue_undo: {
+		args: { key: 'key', force: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => rescue_undo(a.key, a.force, done)); }
+	},
+
+	// read ACL = olt_requests; write ACL = olt_fw_forget, olt_fw_image_delete
+	olt_requests: { call: function() { return olt_requests(); } },
+
+	olt_fw_forget: {
+		args: { confirm: 'confirm', restart: false },
+		call: function(req) { const a = req.args ?? {}; return olt_fw_forget(a.confirm, a.restart); }
+	},
+
+	olt_fw_image_delete: {
+		args: { confirm: 'confirm' },
+		call: function(req) { const a = req.args ?? {}; return olt_fw_image_delete(a.confirm); }
+	},
+
+	// the U-Boot page (UBOOT-BEGIN block): read ACL = uboot_state, uboot_value; write ACL = uboot_apply, uboot_undo
+	uboot_state: { call: function() { return uboot_state(); } },
+
+	uboot_value: {
+		args: { name: 'name' },
+		call: function(req) { const a = req.args ?? {}; return uboot_value(a.name); }
+	},
+
+	uboot_apply: {
+		args: { changes: {}, base: 'base', confirm: 'confirm' },
+		call: function(req) { const a = req.args ?? {}; return uboot_apply(a.changes, a.base, a.confirm); }
+	},
+
+	uboot_undo: {
+		args: { confirm: 'confirm' },
+		call: function(req) { const a = req.args ?? {}; return uboot_undo(a.confirm); }
+	},
+
+	// the live pages (LIVE-BEGIN block): read ACL = live_get, inventory_get, events_get
+	live_get: {
+		args: { since: 0, slow: false, slow_since: 0 },
+		call: function(req) {
+			const a = req.args ?? {};
+			return live_get(a.since, a.slow === true || a.slow === 1, a.slow_since);
+		}
+	},
+
+	inventory_get: { call: function() { return inventory_get(); } },
+
+	events_get: {
+		args: { slow: false },
+		call: function(req) { const a = req.args ?? {}; return events_get(a.slow === true || a.slow === 1); }
+	},
+
+	// the About / Realtime pages: read ACL = software_get
+	software_get: { call: function() { return software_get(); } },
+
+	// the MIB page (MIB-BEGIN block): read ACL = mib_get; write ACL = mib_refresh (a forced rebuild costs CPU)
+	// the MIB files gpon.onu.mib_file may name (MIB-TEMPLATES block): read ACL = mib_templates
+	mib_templates: { call: function() { return mib_templates(); } },
+	mib_get: {
+		args: { share: false, format: 'format', known_key: 'known_key' },
+		call: function(req) { const a = req.args ?? {}; return mib_get(a.share, a.format, a.known_key); }
+	},
+
+	mib_refresh: { call: function() { return mib_refresh(); } },
+
+	// Simple / Expert mode (UI-MODE-BEGIN block): write ACL = ui_mode_set (the mode is read through LuCI's uci)
+	ui_mode_set: {
+		args: { expert: false },
+		call: function(req) { const a = req.args ?? {}; return ui_mode_set(a.expert); }
+	},
+
+	// the QoS panel's hardware column (QOS-HW-BEGIN block): read ACL = qos_hw_get
+	qos_hw_get: { call: function() { return qos_hw_get(); } },
+	qos_prov_get: { call: function() { return qos_prov_get(); } },
+
+	// the flash panel's Inspect (SLOT-INSPECT-BEGIN block): read ACL = slot_inspect
+	slot_inspect: {
+		args: { slot: 0, force: false },
+		call: function(req) { const a = req.args ?? {}; return slot_inspect(a.slot, a.force === true || a.force === 1); }
+	},
+	// the Flash section's U-Boot inspector (UBOOT-INSPECT-BEGIN block): read ACL = uboot_inspect
+	uboot_inspect: { call: function() { return uboot_inspect(); } },
+
+	// the clocks and the flash part, read only (HW-CLOCKS-BEGIN block): read ACL = flash_part, clock_info
+	flash_part: { call: function() { return flash_part(); } },
+	clock_info: { call: function() { return clock_info(); } },
+
+	// the flash part's own health registers, read only (FLASH-HEALTH-BEGIN block): read ACL = flash_health
+	flash_health: {
+		args: { scan: 'none' },
+		call: function(req) { return flash_health((req.args ?? {}).scan); }
+	},
+
+	// the flash view's reset to defaults (UNIT-ENV-RESET-BEGIN block): read ACL = unit_env_reset_plan; write ACL =
+	// unit_env_reset, unit_env_reset_cancel
+	unit_env_reset_plan: {
+		args: { other_slot: false },
+		call: function(req) { return unit_env_reset_plan((req.args ?? {}).other_slot); }
+	},
+	unit_env_reset: {
+		args: { confirm: 'confirm', other_slot: false },
+		call: function(req) { const a = req.args ?? {}; return unit_env_reset_go(a.confirm, a.other_slot); }
+	},
+	// the flash view's restore (UNIT-ENV-RESTORE-BEGIN block): read ACL
+	unit_env_restore_plan: { call: function() { return unit_env_restore_plan(); } },
+	unit_env_restore_report: { call: function() { return unit_env_restore_report(); } },
+	unit_env_reset_cancel: {
+		args: { confirm: 'confirm' },
+		call: function(req) { return unit_env_reset_cancel((req.args ?? {}).confirm); }
+	},
+
+	// the boot loader settings test + rebuild and its calibration gate (UNIT-ENV-ENVTEST-BEGIN block): read ACL =
+	// unit_env_envtest_plan; write ACL = unit_env_calgate_download (it starts the gate), unit_env_calgate_verify, unit_env_envtest
+	unit_env_calgate_download: { call: function() { return unit_env_calgate_download(); } },
+	unit_env_calgate_verify: {
+		args: { data: 'data' },
+		call: function(req) { return unit_env_calgate_verify((req.args ?? {}).data); }
+	},
+	unit_env_envtest_plan: {
+		args: { full: false, rebuild: false },
+		call: function(req) { const a = req.args ?? {}; return unit_env_envtest_plan(a.full, a.rebuild); }
+	},
+	unit_env_envtest: {
+		args: { confirm: 'confirm', full: false },
+		call: function(req) { const a = req.args ?? {}; return unit_env_envtest_go(a.confirm, a.full); }
+	},
+
+	flash_test_plan: {
+		args: { slot: 'free', patterns: 'full' },
+		call: function(req) { const a = req.args ?? {}; return flash_test_call('plan', a.slot, a.patterns); }
+	},
+	flash_test_start: {
+		args: { slot: 'free', patterns: 'full', confirm: 'confirm' },
+		call: function(req) { const a = req.args ?? {}; return flash_test_call('start', a.slot, a.patterns, a.confirm); }
+	},
+	flash_test_status: { call: function() { return flash_test_status(); } },
+	slot_verify_start: {
+		args: { slot: 'running', compare: '/tmp/' },
+		call: function(req) { const a = req.args ?? {}; return slot_verify_start(a.slot, a.compare); }
+	},
+	slot_verify_result: {
+		args: { slot: 'running' },
+		call: function(req) { return slot_verify_result((req.args ?? {}).slot); }
+	},
+
+	flash_map: { call: function() { return flash_map(); } },
+	flash_copy_plan: {
+		args: { settings: true },
+		call: function(req) { return flash_copy_plan((req.args ?? {}).settings); }
+	},
+	flash_copy_start: {
+		args: { confirm: 'confirm', settings: true },
+		call: function(req) { const a = req.args ?? {}; return flash_copy_start(a.confirm, a.settings); }
+	},
+	flash_layout_plan: {
+		args: { boundary_kib: 0, factory: false, single: false },
+		call: function(req) { return flash_layout_plan(req.args ?? {}); }
+	},
+	flash_layout_start: {
+		args: { boundary_kib: 0, factory: false, single: false, confirm: 'confirm' },
+		call: function(req) { return flash_layout_start(req.args ?? {}); }
+	},
+	flash_job_status: { call: function() { return flash_job_status(); } },
+	flash_backup_plan: { call: function() { return flash_backup_plan(); } },
+
+	// which stick this is, read only (STICK-ID-BEGIN block): read ACL = stick_id
+	stick_id: { call: function() { return stick_id(); } },
+
+	// the Optical Calibration page's decode (GOI-DECODE-BEGIN block): read ACL = goi_decode
+	goi_decode: { call: function() { return goi_decode(); } },
+
+	// the Overview card's clock offer (CLOCK-BEGIN block): write ACL = clock_sync
+	clock_sync: {
+		args: { epoch: 0 },
+		call: function(req) { return clock_sync((req.args ?? {}).epoch); }
+	},
+
+	// the Light bars' own levels (LIGHT-LIMITS-BEGIN block): read ACL = light_limits
+	light_limits: { call: function() { return light_limits(); } },
+
+	// the learned MAC table (MAC-TABLE-BEGIN block): read ACL = mac_table
+	mac_table: { call: function() { return mac_table(); } },
+
+	// Under the hood's Memory section (PROC-TOP-BEGIN block): read ACL = proc_top
+	proc_top: { call: function() { return proc_top(); } }
+};
+
+return { 'luci.gpon': methods };

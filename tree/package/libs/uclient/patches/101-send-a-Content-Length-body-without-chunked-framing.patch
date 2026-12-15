@@ -1,0 +1,60 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] uclient-http: send a Content-Length body without chunked framing
+
+Every request body was sent chunked, and a caller-set Content-Length header
+went out beside "Transfer-Encoding: chunked" (a request a server may refuse,
+RFC 9112 6.3). When the caller sets Content-Length, send the body as is: no
+Transfer-Encoding header, no chunk sizes, no terminating chunk. The caller
+then writes exactly that many bytes with uclient_write(). Without the header
+nothing changes.
+---
+--- a/uclient-http.c
++++ b/uclient-http.c
+@@ -104,6 +104,7 @@
+ 	bool ssl_require_validation;
+ 	bool ssl;
+ 	bool eof;
++	bool body_length;	/* the caller set Content-Length: the body goes as is */
+ 	bool connection_close;
+ 	bool disconnect;
+ 	enum request_type req_type;
+@@ -706,10 +707,17 @@
+ 		url->port ? ":" : "",
+ 		url->port ? url->port : "");
+ 
+-	blobmsg_for_each_attr(cur, uh->headers.head, rem)
++	uh->body_length = false;
++	blobmsg_for_each_attr(cur, uh->headers.head, rem) {
+ 		ustream_printf(uh->us, "%s: %s\r\n", blobmsg_name(cur), (char *) blobmsg_data(cur));
++		if (!strcasecmp(blobmsg_name(cur), "Content-Length"))
++			uh->body_length = true;
++	}
+ 
+-	if (uclient_request_supports_body(uh->req_type))
++	/* A caller that sets Content-Length sends exactly that many bytes
++	 * through uclient_write(): the body then goes without chunked framing
++	 * (a server need not accept a chunked request body). */
++	if (uclient_request_supports_body(uh->req_type) && !uh->body_length)
+ 		ustream_printf(uh->us, "Transfer-Encoding: chunked\r\n");
+ 
+ 	err = uclient_http_add_auth_header(uh);
+@@ -1165,7 +1173,9 @@
+ 	if (err)
+ 		return err;
+ 
+-	if (len > 0) {
++	if (len > 0 && uh->body_length) {
++		ustream_write(uh->us, buf, len, false);
++	} else if (len > 0) {
+ 		ustream_printf(uh->us, "%X\r\n", len);
+ 		ustream_write(uh->us, buf, len, false);
+ 		ustream_printf(uh->us, "\r\n");
+@@ -1187,7 +1197,7 @@
+ 	if (err)
+ 		return err;
+ 
+-	if (uclient_request_supports_body(uh->req_type))
++	if (uclient_request_supports_body(uh->req_type) && !uh->body_length)
+ 		ustream_printf(uh->us, "0\r\n\r\n");
+ 	uh->state = HTTP_STATE_REQUEST_DONE;
+ 

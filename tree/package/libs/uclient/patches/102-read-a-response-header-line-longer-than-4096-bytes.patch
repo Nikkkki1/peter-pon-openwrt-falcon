@@ -1,0 +1,49 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] uclient-http: read a response header line longer than 4096 bytes
+
+A response whose header holds one line longer than the stream's read buffer
+(4096 bytes by default, a single buffer) is received in full and never
+parsed: in string mode a line is handed out only once it lies whole in one
+buffer, so the request sits until its timeout. github.com answers with a
+Content-Security-Policy line of more than 4 KiB on its pages and on its
+device sign-in; api.github.com does not, so a client that tests one host and
+then uses the other sees "reachable" and then a timeout.
+
+Give the client's stream, plain and TLS, a read buffer of 16 KiB.
+
+---
+--- a/uclient-http.c
++++ b/uclient-http.c
+@@ -84,6 +84,16 @@
+ 	[REQ_UNLOCK] = "UNLOCK",
+ };
+ 
++/*
++ * The longest line of a response the client can read. A stream in string
++ * mode hands out a line only once it lies whole in one read buffer, and
++ * with the default buffer (4096 bytes, one buffer) a longer header line
++ * never arrives: the reply is received and the request then waits for its
++ * timeout. Servers send such lines (a Content-Security-Policy header of
++ * 4 to 5 KiB is common).
++ */
++#define UCLIENT_HTTP_LINE_MAX	16384
++
+ struct uclient_http {
+ 	struct uclient uc;
+ 
+@@ -940,6 +950,7 @@
+ 	uh->us = us;
+ 	uh->ssl = false;
+ 
++	us->r.buffer_len = UCLIENT_HTTP_LINE_MAX;
+ 	us->string_data = true;
+ 	us->notify_state = uclient_notify_state;
+ 	us->notify_read = uclient_notify_read;
+@@ -1035,6 +1046,7 @@
+ 	if (ret)
+ 		return UCLIENT_ERROR_CONNECT;
+ 
++	us->r.buffer_len = UCLIENT_HTTP_LINE_MAX;
+ 	us->string_data = true;
+ 	us->notify_state = uclient_ssl_notify_state;
+ 	us->notify_read = uclient_ssl_notify_read;

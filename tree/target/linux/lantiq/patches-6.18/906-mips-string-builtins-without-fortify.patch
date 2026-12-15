@@ -1,0 +1,31 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: MIPS: let GCC inline constant-size memcpy/memset/memmove when FORTIFY_SOURCE is off
+
+arch/mips/Makefile builds the kernel with -ffreestanding, which turns off GCC's
+implicit string builtins. With CONFIG_FORTIFY_SOURCE, fortify-string.h maps
+memcpy/memset/memmove to __builtin_* (its __underlying_* helpers), so a copy or
+clear of a known small size is emitted inline. Without FORTIFY every one of
+them becomes an out-of-line call, in the core kernel and in the GPON drivers
+alike, among them the ONU driver's 12-byte DS-PLOAM slot copy on its hard-IRQ
+path.
+
+Map the three functions MIPS implements in assembly to the builtins, as
+arch/x86/include/asm/string_32.h does for 32-bit x86 under the same
+-ffreestanding. GCC still emits a call to the real function whenever the size
+is not a small constant. Files that define these functions themselves build
+with __NO_FORTIFY (lib/string.c, the zboot decompressor) and are left alone.
+
+
+--- a/arch/mips/include/asm/string.h
++++ b/arch/mips/include/asm/string.h
+@@ -19,4 +19,10 @@ extern void *memcpy(void *__to, __const_
+ #define __HAVE_ARCH_MEMMOVE
+ extern void *memmove(void *__dest, __const__ void *__src, size_t __n);
+ 
++#if !defined(CONFIG_FORTIFY_SOURCE) && !defined(__NO_FORTIFY)
++#define memset(s, c, n)		__builtin_memset(s, c, n)
++#define memcpy(d, s, n)		__builtin_memcpy(d, s, n)
++#define memmove(d, s, n)	__builtin_memmove(d, s, n)
++#endif
++
+ #endif /* _ASM_STRING_H */

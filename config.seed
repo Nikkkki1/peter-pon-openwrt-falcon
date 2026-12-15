@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The build configuration of the Huawei MA5671A image, as a seed: copy this file to .config, then make defconfig
+# (made by scripts/diffconfig.sh from the configuration the image is built with).
+CONFIG_KERNEL_BUILD_DOMAIN="buildhost"
+CONFIG_KERNEL_BUILD_USER="builder"
+CONFIG_TARGET_lantiq=y
+CONFIG_TARGET_lantiq_falcon=y
+CONFIG_TARGET_lantiq_falcon_DEVICE_huawei_ma5671a=y
+CONFIG_DEVEL=y
+CONFIG_TOOLCHAINOPTS=y
+CONFIG_BUSYBOX_CUSTOM=y
+CONFIG_BUSYBOX_CONFIG_DEVMEM=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_EDITING_HISTORY=256
+CONFIG_BUSYBOX_CONFIG_FEATURE_EDITING_MAX_LEN=2048
+CONFIG_BUSYBOX_CONFIG_FEATURE_SHOW_THREADS=y
+# CONFIG_BUSYBOX_CONFIG_FEATURE_SH_HISTFILESIZE is not set
+CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_BLOCKSIZE=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_GET=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_PUT=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_TOPMEM=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_TOP_INTERACTIVE=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_TOP_SMP_CPU=y
+# CONFIG_BUSYBOX_CONFIG_FEATURE_TRACEROUTE_USE_ICMP is not set
+CONFIG_BUSYBOX_CONFIG_FTPPUT=y
+CONFIG_BUSYBOX_CONFIG_GZIP_FAST=2
+CONFIG_BUSYBOX_CONFIG_MD5_SMALL=0
+CONFIG_BUSYBOX_CONFIG_SHA1_SMALL=0
+CONFIG_BUSYBOX_CONFIG_SHA3_SMALL=0
+CONFIG_BUSYBOX_CONFIG_STATIC=y
+CONFIG_BUSYBOX_CONFIG_TFTP=y
+CONFIG_BUSYBOX_CONFIG_UUDECODE=y
+CONFIG_BUSYBOX_CONFIG_UUENCODE=y
+# CONFIG_DROPBEAR_ECDSA is not set
+# CONFIG_DROPBEAR_RSA is not set
+# CONFIG_DROPBEAR_SMALL_CODE is not set
+# CONFIG_GCC_USE_VERSION_14 is not set
+CONFIG_GCC_USE_VERSION_15=y
+CONFIG_GCC_VERSION="15.3.0"
+CONFIG_IMAGEOPT=y
+# CONFIG_KERNEL_AIO is not set
+# CONFIG_KERNEL_BTRFS_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE is not set
+CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
+CONFIG_KERNEL_CC_STACKPROTECTOR_NONE=y
+# CONFIG_KERNEL_CC_STACKPROTECTOR_REGULAR is not set
+CONFIG_KERNEL_CFLAGS="-mdsp -ffixed-ac1hi -ffixed-ac1lo -ffixed-ac2hi -ffixed-ac2lo -ffixed-ac3hi -ffixed-ac3lo"
+# CONFIG_KERNEL_CGROUPS is not set
+CONFIG_KERNEL_DEVMEM=y
+# CONFIG_KERNEL_ELF_CORE is not set
+CONFIG_KERNEL_EROFS_FS=y
+# CONFIG_KERNEL_EROFS_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_EROFS_FS_SECURITY is not set
+# CONFIG_KERNEL_EROFS_FS_XATTR is not set
+CONFIG_KERNEL_EROFS_FS_ZIP=y
+CONFIG_KERNEL_EROFS_FS_ZIP_LZMA=y
+# CONFIG_KERNEL_EXT4_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_EXT4_FS_SECURITY is not set
+# CONFIG_KERNEL_F2FS_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_F2FS_FS_SECURITY is not set
+# CONFIG_KERNEL_FANOTIFY is not set
+# CONFIG_KERNEL_FHANDLE is not set
+# CONFIG_KERNEL_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_IPV6_MROUTE is not set
+# CONFIG_KERNEL_IPV6_SEG6_LWTUNNEL is not set
+# CONFIG_KERNEL_IP_MROUTE is not set
+# CONFIG_KERNEL_JFFS2_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_JFFS2_FS_SECURITY is not set
+# CONFIG_KERNEL_JFS_POSIX_ACL is not set
+# CONFIG_KERNEL_KEYS is not set
+# CONFIG_KERNEL_MPTCP is not set
+# CONFIG_KERNEL_NAMESPACES is not set
+# CONFIG_KERNEL_NET_L3_MASTER_DEV is not set
+# CONFIG_KERNEL_NF_CONNTRACK_TIMEOUT is not set
+# CONFIG_KERNEL_POSIX_MQUEUE is not set
+# CONFIG_KERNEL_SECCOMP is not set
+# CONFIG_KERNEL_STACKPROTECTOR is not set
+# CONFIG_KERNEL_SWAP is not set
+# CONFIG_KERNEL_TMPFS_POSIX_ACL is not set
+# CONFIG_KERNEL_UBIFS_FS_SECURITY is not set
+# CONFIG_KERNEL_XFS_POSIX_ACL is not set
+CONFIG_LUCI_LANG_ar=m
+CONFIG_LUCI_LANG_it=m
+CONFIG_LUCI_LANG_ms=m
+CONFIG_LUCI_LANG_pt=m
+CONFIG_LUCI_LANG_ru=m
+CONFIG_LUCI_LANG_tr=m
+CONFIG_LUCI_LANG_zh_Hans=m
+CONFIG_PACKAGE_cgi-io=y
+CONFIG_PACKAGE_gpon-pon-watch=y
+CONFIG_PACKAGE_gpon-stack-bin=y
+CONFIG_PACKAGE_gpon-stack-config=y
+CONFIG_PACKAGE_gpon-stack-firmware=y
+CONFIG_PACKAGE_kmod-gpon-onu-drv=y
+CONFIG_PACKAGE_kmod-gpon-optic-drv=y
+CONFIG_PACKAGE_kmod-gpon-sfp-i2c-drv=y
+# CONFIG_PACKAGE_kmod-lib-crc-ccitt is not set
+CONFIG_PACKAGE_kmod-ltq-ifxos=y
+# CONFIG_PACKAGE_kmod-ppp is not set
+CONFIG_PACKAGE_liblucihttp=y
+CONFIG_PACKAGE_liblucihttp-ucode=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-gpon=y
+CONFIG_PACKAGE_luci-app-package-manager=y
+CONFIG_PACKAGE_luci-app-watchcat=y
+CONFIG_PACKAGE_luci-base=y
+CONFIG_PACKAGE_luci-i18n-base-ar=m
+CONFIG_PACKAGE_luci-i18n-base-it=m
+CONFIG_PACKAGE_luci-i18n-base-ms=m
+CONFIG_PACKAGE_luci-i18n-base-pt=m
+CONFIG_PACKAGE_luci-i18n-base-ru=m
+CONFIG_PACKAGE_luci-i18n-base-tr=m
+CONFIG_PACKAGE_luci-i18n-base-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-firewall-ar=m
+CONFIG_PACKAGE_luci-i18n-firewall-it=m
+CONFIG_PACKAGE_luci-i18n-firewall-ms=m
+CONFIG_PACKAGE_luci-i18n-firewall-pt=m
+CONFIG_PACKAGE_luci-i18n-firewall-ru=m
+CONFIG_PACKAGE_luci-i18n-firewall-tr=m
+CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-footstrap-ar=m
+CONFIG_PACKAGE_luci-i18n-footstrap-it=m
+CONFIG_PACKAGE_luci-i18n-footstrap-ru=m
+CONFIG_PACKAGE_luci-i18n-footstrap-tr=m
+CONFIG_PACKAGE_luci-i18n-footstrap-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-gpon-ar=m
+CONFIG_PACKAGE_luci-i18n-gpon-it=m
+CONFIG_PACKAGE_luci-i18n-gpon-ms=m
+CONFIG_PACKAGE_luci-i18n-gpon-pt=m
+CONFIG_PACKAGE_luci-i18n-gpon-ru=m
+CONFIG_PACKAGE_luci-i18n-gpon-tr=m
+CONFIG_PACKAGE_luci-i18n-gpon-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-package-manager-ar=m
+CONFIG_PACKAGE_luci-i18n-package-manager-it=m
+CONFIG_PACKAGE_luci-i18n-package-manager-ms=m
+CONFIG_PACKAGE_luci-i18n-package-manager-pt=m
+CONFIG_PACKAGE_luci-i18n-package-manager-ru=m
+CONFIG_PACKAGE_luci-i18n-package-manager-tr=m
+CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-peterpon-ar=m
+CONFIG_PACKAGE_luci-i18n-peterpon-it=m
+CONFIG_PACKAGE_luci-i18n-peterpon-ms=m
+CONFIG_PACKAGE_luci-i18n-peterpon-pt=m
+CONFIG_PACKAGE_luci-i18n-peterpon-ru=m
+CONFIG_PACKAGE_luci-i18n-peterpon-tr=m
+CONFIG_PACKAGE_luci-i18n-peterpon-zh-cn=m
+CONFIG_PACKAGE_luci-i18n-watchcat-ar=m
+CONFIG_PACKAGE_luci-i18n-watchcat-it=m
+CONFIG_PACKAGE_luci-i18n-watchcat-ms=m
+CONFIG_PACKAGE_luci-i18n-watchcat-pt=m
+CONFIG_PACKAGE_luci-i18n-watchcat-ru=m
+CONFIG_PACKAGE_luci-i18n-watchcat-tr=m
+CONFIG_PACKAGE_luci-i18n-watchcat-zh-cn=m
+CONFIG_PACKAGE_luci-mod-admin-full=y
+CONFIG_PACKAGE_luci-mod-network=y
+CONFIG_PACKAGE_luci-mod-status=y
+CONFIG_PACKAGE_luci-mod-system=y
+CONFIG_PACKAGE_luci-proto-ipv6=y
+CONFIG_PACKAGE_luci-theme-bootstrap=y
+CONFIG_PACKAGE_luci-theme-footstrap=y
+CONFIG_PACKAGE_omci-utils-ng=y
+CONFIG_PACKAGE_omci-utils-ng-assist=y
+# CONFIG_PACKAGE_ppp is not set
+CONFIG_PACKAGE_rpcd=y
+CONFIG_PACKAGE_rpcd-mod-file=y
+CONFIG_PACKAGE_rpcd-mod-luci=y
+CONFIG_PACKAGE_rpcd-mod-rrdns=y
+CONFIG_PACKAGE_rpcd-mod-ucode=y
+CONFIG_PACKAGE_uboot-envtools=y
+CONFIG_PACKAGE_ucode-mod-html=y
+CONFIG_PACKAGE_ucode-mod-log=y
+CONFIG_PACKAGE_ucode-mod-math=y
+CONFIG_PACKAGE_uhttpd=y
+CONFIG_PACKAGE_uhttpd-mod-ubus=y
+CONFIG_PACKAGE_uhttpd-mod-ucode=y
+# CONFIG_PACKAGE_ustp is not set
+CONFIG_PACKAGE_watchcat=y
+CONFIG_PREINITOPT=y
+CONFIG_TARGET_EROFS_PCLUSTER_SIZE=256
+CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y
+CONFIG_TARGET_OPTIMIZATION="-Os -pipe -mno-branch-likely -mips32r2 -mtune=34kc -mdsp"
+CONFIG_TARGET_OPTIONS=y
+CONFIG_TARGET_PREINIT_IFNAME="lct0"
+CONFIG_TARGET_PREINIT_TIMEOUT=1
+CONFIG_TARGET_ROOTFS_EROFS=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+# CONFIG_TARGET_ROOTFS_SQUASHFS is not set
+# CONFIG_USE_FS_ACL_ATTR is not set
+CONFIG_USE_GC_SECTIONS=y
+CONFIG_USE_LTO=y
+# CONFIG_USE_MIPS16 is not set
+# CONFIG_USE_SECCOMP is not set
+CONFIG_ZLIB_OPTIMIZE_SPEED=y
+CONFIG_KERNEL_WERROR=y
+CONFIG_PACKAGE_TAR_POSIX_ACL=y
+CONFIG_PACKAGE_TAR_XATTR=y

@@ -1,0 +1,57 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] MIPS: lantiq: retire the early console when no real console replaced it
+
+The MIPS early console ("early0", prom_putchar()) writes every kernel line to the ASC with interrupts off, waiting
+on the TX FIFO character by character. printk unregisters a boot console when a real console with CON_CONSDEV
+registers, or at late_initcall when the boot console lives in init memory - early_console_prom does not. When the
+boot loader runs silent it passes an empty "console=": no real console registers, and early0 stayed for the
+whole uptime. Measured on an MA5671A: with the ASC at the 9,600 baud a non-console open of ttyLTQ0
+leaves, a 90-character line held interrupts off for 111 ms on the printing CPU; an out-of-memory report of ~160
+lines outlasted the hardware watchdog before anything was killed.
+
+Unregister the early console at late_initcall_sync (after the deferred probes) when it is still registered,
+unless keep_bootcon asks to keep it. ramoops keeps the whole log.
+
+
+diff -urN a/arch/mips/lantiq/early_printk.c b/arch/mips/lantiq/early_printk.c
+--- a/arch/mips/lantiq/early_printk.c
++++ b/arch/mips/lantiq/early_printk.c
+@@ -4,7 +4,9 @@
+  *  Copyright (C) 2010 John Crispin <john@phrozen.org>
+  */
+ 
++#include <linux/console.h>
+ #include <linux/cpu.h>
++#include <linux/init.h>
+ #include <lantiq_soc.h>
+ #include <asm/setup.h>
+ 
+@@ -29,3 +31,28 @@
+ 	ltq_w8(c, LTQ_ASC_TBUF);
+ 	local_irq_restore(flags);
+ }
++
++/*
++ * No boot console outlives the boot. early0 (prom_putchar above) waits on the TX FIFO with interrupts off for every
++ * character. printk drops a boot console when a real console with CON_CONSDEV registers, or at late_initcall when it
++ * lives in init memory; early_console_prom does not, so with no real console (the boot loader's silent "console="
++ * empty) it printed every kernel line for the whole uptime - 9 ms (115,200 baud) or 111 ms (9,600 baud) of
++ * interrupts off per 90-character line on the printing CPU. late_initcall_sync runs after the deferred probes: a
++ * real console that was going to register has. keep_bootcon keeps it, as it keeps every boot console.
++ */
++static bool ltq_keep_bootcon __initdata;
++
++static int __init ltq_keep_bootcon_setup(char *str)
++{
++	ltq_keep_bootcon = true;
++	return 0;
++}
++early_param("keep_bootcon", ltq_keep_bootcon_setup);
++
++static int __init ltq_early_console_retire(void)
++{
++	if (early_console && !ltq_keep_bootcon && console_is_registered(early_console))
++		unregister_console(early_console);
++	return 0;
++}
++late_initcall_sync(ltq_early_console_retire);

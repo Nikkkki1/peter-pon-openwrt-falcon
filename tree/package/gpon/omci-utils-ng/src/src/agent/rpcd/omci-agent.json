@@ -1,0 +1,38 @@
+{
+	"omci-agent": {
+		"description": "The agent API (omng agent): an AI agent diagnosing and trying changes on the GPON module",
+		"read": {
+			"ubus": {
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report", "page" ]
+			},
+			"uci": [ "omci_agent" ]
+		},
+		"write": {
+			"ubus": {
+				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run" ]
+			},
+			"uci": [ "omci_agent" ]
+		}
+	},
+	"omci-agent-token": {
+		"description": "The AI agent's own login (user omci-agent, made while agent access is on): the agent API object and nothing else",
+		"read": {
+			"ubus": {
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run" ]
+			}
+		}
+	},
+	"omci-monitor-token": {
+		"description": "The monitoring key's login (user omci-monitor, made while the monitoring key is on): the telemetry snapshot, read only, and nothing else",
+		"read": {
+			"ubus": {
+				"omci.monitor": [ "telemetry" ]
+			}
+		}
+	}
+}

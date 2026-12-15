@@ -1,0 +1,32 @@
+{
+ "format": "oem-model-1",
+ "id": "cig_3FE49717AOCK55",
+ "label": "Nokia G-010G-R (CIG G-97C), build 3FE49717AOCK55",
+ "base": "cig_3FE49717AOCK38",
+ "src": "the model's own firmware",
+ "delta": {
+  "tables": {
+   "document": "cig_3FE49717AOCK55",
+   "src": "DATA: the model's own firmware"
+  },
+  "identity": {
+   "7.0.1": {
+    "text": "3FE49717AOCK55",
+    "src": "DATA: a recording of a line"
+   }
+  },
+  "builds": [
+   "3FE49717AOCK55"
+  ],
+  "evidence": "provisional",
+  "text_values": [
+   {
+    "class": 65296,
+    "id": 0,
+    "attr": 11,
+    "hex": "00000011",
+    "src": "DATA: the model's own firmware"
+   }
+  ]
+ }
+}

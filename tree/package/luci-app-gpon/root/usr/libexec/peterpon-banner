@@ -1,0 +1,251 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: Apache-2.0
+'use strict';
+
+import { readfile, stdout } from 'fs';
+import { log } from 'math';
+
+const LOGO = [
+	' ______  _______  _______  _______  ______       ______  _______  _______',
+	'|   __ \\|    ___||_     _||    ___||   __ \\ ___ |   __ \\|       ||    |  |',
+	'|    __/|    ___|  |   |  |    ___||      <|___||    __/|   -   ||       |',
+	'|___|   |_______|  |___|  |_______||___|__|     |___|   |_______||__|____|'
+];
+const W = length(LOGO[3]);
+const TAG_L = 'F I B R E   F R E E D O M', TAG_R1 = 'powered by ', TAG_R2 = 'OpenWrt';
+const TAG_PAD = W - 1 - length(TAG_L) - length(TAG_R1) - length(TAG_R2);
+/* the stick as the boot detected it (omng stick_id writes /tmp/sysinfo/model; the device tree's model is the family's
+ * "SFP - Lantiq Falcon SFP Stick") — the words after the maker: "Nokia G-010S-P" -> G-010S-P, "Huawei MA5671A" -> MA5671A */
+const MODEL = split(trim(replace(readfile('/tmp/sysinfo/model') ?? '', /^SFP\s*-\s*/, '')), ' ');
+const STICK = '[ ' + (length(MODEL) > 1 ? join(' ', slice(MODEL, 1)) : (MODEL[0] || 'FALC ON')) + ' ]';
+function rep(ch, n) { let s = ''; for (let i = 0; i < n; i++) s += ch; return s; }
+const FIBRE = rep('=', W - length(STICK) - 2) + '>';
+const IND = ' ';
+// the two lights: the final text of each rule, its label's columns (drawn muted, the beams pass under them)
+const TX_LBL = ' TX 1310 nm ', RX_LBL = ' RX 1490 nm ';
+const TOP_TXT = '<' + rep('-', W - 4 - length(TX_LBL)) + TX_LBL + '---';
+const BOT_TXT = '---' + RX_LBL + rep('-', W - 4 - length(RX_LBL)) + '>';
+const TOP_LBL = [ W - 3 - length(TX_LBL), W - 3 ], BOT_LBL = [ 3, 3 + length(RX_LBL) ];
+
+const env = getenv() ?? {};
+const term = env.TERM ?? '';
+const plain = (env.NO_COLOR != null && env.NO_COLOR !== '') || term == '' || term == 'dumb';
+const c256 = !plain && (index(term, '256') >= 0 || env.COLORTERM != null);
+
+// The light, teal through blue to violet. Mid tones (each about 4:1 against black AND against white), because a login cannot ask
+// the terminal its background colour.
+const GRAD = c256 ? [ 30, 31, 31, 32, 32, 33, 33, 27, 63, 99, 99, 135 ] : [ 36, 36, 36, 36, 34, 34, 34, 34, 35, 35, 35, 35 ];
+const fg = (n) => plain ? '' : (c256 ? sprintf('\e[38;5;%dm', n) : sprintf('\e[%dm', n));
+const DIM = plain ? '' : (c256 ? '\e[38;5;240m' : '\e[90m');
+const SHINE = plain ? '' : '\e[1;97m';
+const PULSE = plain ? '' : (c256 ? '\e[1;38;5;51m' : '\e[1;96m');
+const BOLD = plain ? '' : '\e[1m';
+const RESET = plain ? '' : '\e[0m';
+const OWRT = plain ? '' : (c256 ? '\e[1;38;5;33m' : '\e[1;34m');     // OpenWrt's blue
+const MUTED = plain ? '' : (c256 ? '\e[38;5;244m' : '\e[90m');
+// a light's brightness steps, dark to hot: red when the light exists, grey when it does not; step 3 is the settled rule (about 4:1
+// on black and on white, like the other mid tones here)
+const RED = c256 ? [ 52, 88, 124, 160, 196, 203 ] : [ 31, 31, 31, 31, 91, 91 ];
+const GREY = c256 ? [ 236, 238, 240, 244, 248, 252 ] : [ 90, 90, 90, 90, 37, 37 ];
+const GOOD = plain ? '' : fg(GRAD[0]) + '\e[1m';
+const BAD = plain ? '' : '\e[1;31m';
+
+// The gradient as runs [ first column, end column, escape ] — column x takes GRAD[int(x * L / W)], so run k spans
+// ceil(k * W / L) .. ceil((k + 1) * W / L). Twelve iterations here instead of a scan per column per line per frame.
+const GRUNS = [];
+for (let k = 0, L = length(GRAD); k < L; k++)
+	push(GRUNS, [ int((k * W + L - 1) / L), int(((k + 1) * W + L - 1) / L), fg(GRAD[k]) ]);
+
+function logo_line(s, band) {
+	const n = length(s);
+	if (band < 0)
+		return IND + DIM + s + RESET;
+	const a = max(0, min(n, band - 2)), b = max(a, min(n, band + 3));
+	let o = IND;
+	for (let r in GRUNS) {
+		if (r[0] >= a) break;
+		o += r[2] + substr(s, r[0], min(r[1], a) - r[0]);
+	}
+	if (b > a) o += SHINE + substr(s, a, b - a);
+	if (b < n) o += RESET + DIM + substr(s, b);
+	return o + RESET;
+}
+
+function tag_line(on) {
+	const pad = rep(' ', TAG_PAD);
+	if (!on)
+		return IND + ' ' + DIM + TAG_L + pad + TAG_R1 + TAG_R2 + RESET;
+	return IND + ' ' + MUTED + TAG_L + pad + TAG_R1 + RESET + OWRT + TAG_R2 + RESET;
+}
+
+// the fibre: lit up to the pulse at p, the pulse itself, the rest dim; p >= length = arrived (the stick lights up)
+function fibre_line(p) {
+	const n = length(FIBRE);
+	if (p >= n)
+		return IND + fg(GRAD[0]) + FIBRE + RESET + ' ' + BOLD + STICK + RESET;
+	return IND + fg(GRAD[0]) + substr(FIBRE, 0, p) + RESET + PULSE + 'o' + RESET + DIM + substr(FIBRE, p + 1) + ' ' + STICK + RESET;
+}
+
+// columns [a, b) of a rule in one colour, its label's columns muted: at most three pieces, no loop
+function span(txt, lbl, a, b, esc) {
+	if (b <= a) return '';
+	const l0 = max(a, lbl[0]), l1 = min(b, lbl[1]);
+	if (l1 <= l0) return esc + substr(txt, a, b - a);
+	return ((l0 > a) ? esc + substr(txt, a, l0 - a) : '') + MUTED + substr(txt, l0, l1 - l0)
+		+ ((b > l1) ? esc + substr(txt, l1, b - l1) : '');
+}
+const in_lbl = (lbl, x) => x >= lbl[0] && x < lbl[1];
+
+// the settled rules: dashes in step 3 of the light's palette (muted without light), the direction head one step hotter and bold
+const rule_top = (pal, lit) => IND + (lit ? BOLD + pal[4] : MUTED) + '<' + RESET + span(TOP_TXT, TOP_LBL, 1, W, lit ? pal[3] : MUTED) + RESET;
+const rule_bot = (pal, lit) => IND + span(BOT_TXT, BOT_LBL, 0, W - 1, lit ? pal[3] : MUTED) + (lit ? BOLD + pal[4] : MUTED) + '>' + RESET;
+const dark = (txt, lbl) => IND + span(txt, lbl, 0, W, DIM) + RESET;
+
+// IN, the bottom rule at frame t: the wave's front at 5 columns a frame from the left; behind it a travelling brightness pattern
+// (crests 2 columns a frame to the right, '=' on the brightest step), its amplitude a10/10 fading to the settled step at the end;
+// ahead of it the dark rule. The front itself is a white-hot '>'. The wave's cells — one escape + one character per column — are
+// built once per distinct (phase, amplitude): at most 11 over the whole animation, each at its first use.
+const WAVE = [ 1, 2, 3, 4, 5, 5, 4, 3, 2, 1 ];
+const WAVEC = {};
+function wave_cells(t, a10, pal) {
+	const key = sprintf('%d.%d', (2 * t) % 10, a10);
+	if (WAVEC[key]) return WAVEC[key];
+	const c = [];
+	for (let x = 0; x < W; x++) {
+		const ch = substr(BOT_TXT, x, 1);
+		if (in_lbl(BOT_LBL, x)) { push(c, MUTED + ch); continue; }
+		if (x == W - 1) { push(c, BOLD + pal[4] + ch); continue; }
+		const lv = 3 + int(a10 * (WAVE[(x - 2 * t + 1200) % 10] - 3) / 10);
+		push(c, pal[lv] + ((lv == 5) ? '=' : ch));
+	}
+	return (WAVEC[key] = c);
+}
+function rx_line(t, a10, pal, lit) {
+	const f = 5 * t, c = wave_cells(t, a10, pal);
+	if (f >= W - 1)
+		return IND + join('', c) + RESET;
+	const front = in_lbl(BOT_LBL, f) ? MUTED + substr(BOT_TXT, f, 1) : (lit ? SHINE : pal[5]) + '>' + RESET;   // RESET: no bold after it
+	return IND + join('', slice(c, 0, f)) + front + span(BOT_TXT, BOT_LBL, f + 1, W, DIM) + RESET;
+}
+
+// OUT, the top rule at frame t: bursts leave the stick (the right end) at frames TX_AT, 6 columns a frame to the left, each a
+// white-hot '<' head, a hot '===' body and a cooling tail (9 cells); where the first burst has passed the rule keeps a dark glow,
+// ahead of it it is still dark. Bursts are 18 columns apart, so they never overlap; the background between them is two spans.
+const TX_AT = [ 15, 18, 21 ], TX_TAIL = [ 5, 5, 5, 4, 4, 3, 2, 1 ];
+function tx_line(t, pal, lit) {
+	const h0 = (W - 1) - 6 * (t - TX_AT[0]);                         // the first burst's head: right of it the glow
+	const bg = (a, b) => span(TOP_TXT, TOP_LBL, a, min(b, max(a, h0)), DIM) + span(TOP_TXT, TOP_LBL, max(a, h0), b, pal[1]);
+	const hs = sort(map(filter(TX_AT, (e) => t >= e), (e) => (W - 1) - 6 * (t - e)), (a, b) => a - b);
+	let o = IND, x = 0;
+	for (let h in hs) {
+		if (h + length(TX_TAIL) < 0 || h >= W) continue;
+		const a = max(h, 0);
+		o += bg(x, a);
+		for (let k = a - h; k <= length(TX_TAIL) && h + k < W; k++) {
+			const cx = h + k;
+			if (in_lbl(TOP_LBL, cx)) o += MUTED + substr(TOP_TXT, cx, 1);
+			else if (k == 0) o += (lit ? SHINE : pal[5]) + '<' + RESET;
+			else o += pal[TX_TAIL[k - 1]] + ((k <= 3) ? '=' : substr(TOP_TXT, cx, 1));
+		}
+		x = min(W, h + length(TX_TAIL) + 1);
+	}
+	return o + bg(x, W) + RESET;
+}
+
+// --------------------------------------------------------------------------------- the facts (all optional, never fatal)
+function kv(path) {
+	const r = {};
+	for (let l in split(readfile(path) ?? '', '\n')) {
+		const m = match(l, /^([A-Z_]+)=['"]?([^'"]*)['"]?$/);
+		if (m) r[m[1]] = m[2];
+	}
+	return r;
+}
+function doc(path) { try { return json(readfile(path) ?? 'null'); } catch (e) { return null; } }
+function dbm(mw) {
+	const v = +mw;
+	return (v == v && v > 0) ? sprintf('%.1f dBm', 10 * log(v) / log(10)) : null;
+}
+const ONAME = [ null, 'initial', 'standby', 'serial number', 'ranging', 'operational', 'intermittent LOS', 'emergency stop' ];
+const SEP = MUTED + '  |  ' + RESET;
+
+const pp = kv('/etc/peterpon_release'), ow = kv('/etc/openwrt_release');
+const kernel = trim(readfile('/proc/sys/kernel/osrelease') ?? '');
+const info = [ BOLD + (pp.PETERPON_NAME || 'Peter-Pon') + (pp.PETERPON_REVISION ? ' ' + pp.PETERPON_REVISION : '') + RESET ];
+if (ow.DISTRIB_DESCRIPTION)
+	push(info, ow.DISTRIB_DESCRIPTION);
+if (kernel != '')
+	push(info, 'Linux ' + kernel);
+
+const mon = (doc('/var/run/omci-ng/monitor.json') ?? {}).monitor ?? {};
+const ddm = ((doc('/var/run/omci-ng/sfp_i2c.json') ?? {}).sfp_i2c ?? {}).ddm ?? {};
+const st = (type(mon.ploam) == 'object') ? mon.ploam.state : null;
+const pon = [];
+if (type(st) == 'int' && st >= 1 && st <= 7)
+	push(pon, sprintf('PON %sO%d %s%s', (st == 5) ? GOOD : (st == 7) ? BAD : BOLD, st, ONAME[st], RESET));
+else
+	push(pon, 'PON status not available yet');
+const rx = dbm(ddm.rx_mw), tx = dbm(ddm.tx_mw);
+if (rx) push(pon, MUTED + 'RX ' + RESET + rx);
+if (tx) push(pon, MUTED + 'TX ' + RESET + tx);
+const up = int(+split(readfile('/proc/uptime') ?? '0', ' ')[0]);
+if (up > 0)
+	push(pon, MUTED + 'up ' + RESET + ((up >= 86400) ? sprintf('%dd %dh', int(up / 86400), int((up % 86400) / 3600))
+		: (up >= 3600) ? sprintf('%dh %02dm', int(up / 3600), int((up % 3600) / 60)) : sprintf('%dm', int(up / 60))));
+const info_line = IND + ' ' + join(SEP, info), pon_line = IND + ' ' + join(SEP, pon);
+const lit_mw = (mw) => { const v = +mw; return v == v && v > 0.000316; };      // > -35 dBm
+const rx_lit = lit_mw(ddm.rx_mw), tx_lit = lit_mw(ddm.tx_mw);
+const RX_PAL = map(rx_lit ? RED : GREY, fg), TX_PAL = map(tx_lit ? RED : GREY, fg);
+const top_final = plain ? IND + TOP_TXT : rule_top(TX_PAL, tx_lit);
+const bot_final = plain ? IND + BOT_TXT : rule_bot(RX_PAL, rx_lit);
+
+const HOME = 11, T_FIBRE = length(FIBRE), T_END = 36;
+const logo = (band) => map(LOGO, (l) => logo_line(l, band));
+const EOL = plain ? '\n' : '\e[K\n';
+const mv = (a, b) => (a > b) ? sprintf('\e[%dA', a - b) : (a < b) ? sprintf('\e[%dB', b - a) : '';
+function draw(rows) {
+	let o = '', cur = HOME;
+	for (let r in rows) {
+		o += mv(cur, r[0]) + '\r' + r[1] + EOL;
+		cur = r[0] + 1;
+	}
+	return o + mv(cur, HOME);
+}
+// frame t: the fibre's pulse (4 columns a frame, then arrived), the name lighting up (a band 5 columns a frame from frame 17), the
+// light out from frame TX_AT[0], the light in every frame with its wave fading over the last six
+function frame(t) {
+	const rows = [];
+	if (t <= int(T_FIBRE / 4) + 1)                                   // the last one: arrived, the stick lights up
+		push(rows, [ 5, fibre_line(min(4 * t, T_FIBRE)) ]);
+	const b = 5 * (t - 17);
+	if (b >= 0 && b <= W + 6) {
+		const l = logo(b);
+		for (let i = 0; i < 4; i++) push(rows, [ i, l[i] ]);
+		push(rows, [ 4, tag_line(b > W) ]);
+	}
+	if (t >= TX_AT[0])
+		push(rows, [ 6, tx_line(t, TX_PAL, tx_lit) ]);
+	push(rows, [ 9, rx_line(t, (t < T_END - 6) ? 10 : max(0, int(10 * (T_END - t) / 6)), RX_PAL, rx_lit) ]);
+	return draw(rows);
+}
+const first = plain ? join('\n', [ ...logo(W + 10), tag_line(true), fibre_line(T_FIBRE), top_final, info_line, pon_line, bot_final ]) + '\n\n'
+	: join(EOL, [ ...logo(-1), tag_line(false), fibre_line(0), dark(TOP_TXT, TOP_LBL), info_line, pon_line, dark(BOT_TXT, BOT_LBL), '' ]) + EOL;
+const last = plain ? '' : draw([ ...map(logo(W + 10), (l, i) => [ i, l ]), [ 4, tag_line(true) ], [ 5, fibre_line(T_FIBRE) ],
+	[ 6, top_final ], [ 9, bot_final ] ]);
+if (!plain) { frame(1); frame(17); frame(T_END - 1); }   // every kind once (fibre, front, logo, bursts, decay) before anything is drawn
+
+// --------------------------------------------------------------------------------- draw
+const out = function(s) { stdout.write(s); stdout.flush(); };
+const ms = function() { const c = clock(true); return c[0] * 1000 + c[1] / 1000000; };
+out('\n' + first);
+if (!plain) {
+	let due = ms() + 30;
+	for (let t = 1; t < T_END; t++) {
+		const f = frame(t);
+		const wait = int(due - ms());
+		if (wait > 0) sleep(wait);
+		out(f);
+		due = max(ms(), due) + 30;
+	}
+	out(last);
+}

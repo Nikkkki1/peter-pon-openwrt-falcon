@@ -1,0 +1,2494 @@
+{
+ "format": "oem-model-1",
+ "id": "fgw6",
+ "label": "MEO FGW6 (Altice Labs GR141IG)",
+ "engine": {
+  "family": "broadcom",
+  "takes": [
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "answers_src": "DATA: the model's own firmware",
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "PTIN"
+  },
+  "256.2": {
+   "text": "3NTRGW1330r020"
+  },
+  "256.4": {
+   "v": 1,
+   "src": "DATA: a recording of a line"
+  },
+  "257.1": {
+   "text": "GR141IG"
+  },
+  "257.2": {
+   "v": 134,
+   "src": "DATA: a recording of a line"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "hex": "0054eda620dcffae20dcffae0600",
+   "src": "DATA: a recording of a line"
+  },
+  "7.0.2": {
+   "v": 0
+  },
+  "7.0.3": {
+   "v": 0
+  },
+  "7.0.4": {
+   "v": 1
+  },
+  "7.1.1": {
+   "hex": "3348444d53573030303030303030"
+  },
+  "7.1.2": {
+   "v": 1
+  },
+  "7.1.3": {
+   "v": 1
+  },
+  "7.1.4": {
+   "v": 1
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "a recording of a line"
+ },
+ "mib": {
+  "file": "fgw6.ini",
+  "src": "DATA: a recording of a line",
+  "classes": [
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "unassigned_alloc_id": "ffff",
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
+    "src": "a recording of a line"
+   },
+   {
+    "class": 277,
+    "ids": [
+     257,
+     258,
+     259,
+     260,
+     261,
+     262,
+     263,
+     264,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831,
+     60417,
+     60418,
+     60419,
+     60420,
+     60421,
+     60422,
+     60423,
+     60424
+    ],
+    "values": {
+     "1": "00",
+     "2": "02aa",
+     "3": "02aa",
+     "4": "0000",
+     "5": "0000",
+     "7": "0000",
+     "8": "01",
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "02aa02aa02aa02aa",
+     "14": "ffff",
+     "15": "09",
+     "16": "00"
+    },
+    "values_by_id": {
+     "257": {
+      "6": "01010007"
+     },
+     "258": {
+      "6": "01010006"
+     },
+     "259": {
+      "6": "01010005"
+     },
+     "260": {
+      "6": "01010004"
+     },
+     "261": {
+      "6": "01010003"
+     },
+     "262": {
+      "6": "01010002"
+     },
+     "263": {
+      "6": "01010001"
+     },
+     "264": {
+      "6": "01010000"
+     },
+     "32768": {
+      "6": "80000007"
+     },
+     "32769": {
+      "6": "80000006"
+     },
+     "32770": {
+      "6": "80000005"
+     },
+     "32771": {
+      "6": "80000004"
+     },
+     "32772": {
+      "6": "80000003"
+     },
+     "32773": {
+      "6": "80000002"
+     },
+     "32774": {
+      "6": "80000001"
+     },
+     "32775": {
+      "6": "80000000"
+     },
+     "32776": {
+      "6": "80010007"
+     },
+     "32777": {
+      "6": "80010006"
+     },
+     "32778": {
+      "6": "80010005"
+     },
+     "32779": {
+      "6": "80010004"
+     },
+     "32780": {
+      "6": "80010003"
+     },
+     "32781": {
+      "6": "80010002"
+     },
+     "32782": {
+      "6": "80010001"
+     },
+     "32783": {
+      "6": "80010000"
+     },
+     "32784": {
+      "6": "80020007"
+     },
+     "32785": {
+      "6": "80020006"
+     },
+     "32786": {
+      "6": "80020005"
+     },
+     "32787": {
+      "6": "80020004"
+     },
+     "32788": {
+      "6": "80020003"
+     },
+     "32789": {
+      "6": "80020002"
+     },
+     "32790": {
+      "6": "80020001"
+     },
+     "32791": {
+      "6": "80020000"
+     },
+     "32792": {
+      "6": "80030007"
+     },
+     "32793": {
+      "6": "80030006"
+     },
+     "32794": {
+      "6": "80030005"
+     },
+     "32795": {
+      "6": "80030004"
+     },
+     "32796": {
+      "6": "80030003"
+     },
+     "32797": {
+      "6": "80030002"
+     },
+     "32798": {
+      "6": "80030001"
+     },
+     "32799": {
+      "6": "80030000"
+     },
+     "32800": {
+      "6": "80040007"
+     },
+     "32801": {
+      "6": "80040006"
+     },
+     "32802": {
+      "6": "80040005"
+     },
+     "32803": {
+      "6": "80040004"
+     },
+     "32804": {
+      "6": "80040003"
+     },
+     "32805": {
+      "6": "80040002"
+     },
+     "32806": {
+      "6": "80040001"
+     },
+     "32807": {
+      "6": "80040000"
+     },
+     "32808": {
+      "6": "80050007"
+     },
+     "32809": {
+      "6": "80050006"
+     },
+     "32810": {
+      "6": "80050005"
+     },
+     "32811": {
+      "6": "80050004"
+     },
+     "32812": {
+      "6": "80050003"
+     },
+     "32813": {
+      "6": "80050002"
+     },
+     "32814": {
+      "6": "80050001"
+     },
+     "32815": {
+      "6": "80050000"
+     },
+     "32816": {
+      "6": "80060007"
+     },
+     "32817": {
+      "6": "80060006"
+     },
+     "32818": {
+      "6": "80060005"
+     },
+     "32819": {
+      "6": "80060004"
+     },
+     "32820": {
+      "6": "80060003"
+     },
+     "32821": {
+      "6": "80060002"
+     },
+     "32822": {
+      "6": "80060001"
+     },
+     "32823": {
+      "6": "80060000"
+     },
+     "32824": {
+      "6": "80070007"
+     },
+     "32825": {
+      "6": "80070006"
+     },
+     "32826": {
+      "6": "80070005"
+     },
+     "32827": {
+      "6": "80070004"
+     },
+     "32828": {
+      "6": "80070003"
+     },
+     "32829": {
+      "6": "80070002"
+     },
+     "32830": {
+      "6": "80070001"
+     },
+     "32831": {
+      "6": "80070000"
+     },
+     "60417": {
+      "6": "01010007"
+     },
+     "60418": {
+      "6": "01010006"
+     },
+     "60419": {
+      "6": "01010005"
+     },
+     "60420": {
+      "6": "01010004"
+     },
+     "60421": {
+      "6": "01010003"
+     },
+     "60422": {
+      "6": "01010002"
+     },
+     "60423": {
+      "6": "01010001"
+     },
+     "60424": {
+      "6": "01010000"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783
+    ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8000"
+     },
+     "32770": {
+      "1": "8001"
+     },
+     "32771": {
+      "1": "8001"
+     },
+     "32772": {
+      "1": "8002"
+     },
+     "32773": {
+      "1": "8002"
+     },
+     "32774": {
+      "1": "8003"
+     },
+     "32775": {
+      "1": "8003"
+     },
+     "32776": {
+      "1": "8004"
+     },
+     "32777": {
+      "1": "8004"
+     },
+     "32778": {
+      "1": "8005"
+     },
+     "32779": {
+      "1": "8005"
+     },
+     "32780": {
+      "1": "8006"
+     },
+     "32781": {
+      "1": "8006"
+     },
+     "32782": {
+      "1": "8007"
+     },
+     "32783": {
+      "1": "8007"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "00",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "8": "05ee",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line",
+    "src": "a recording of a line"
+   }
+  ],
+  "upload": [
+   {
+    "src": "the model's own firmware",
+    "evidence": "model",
+    "records": [
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0f80"
+     },
+     {
+      "class": 5,
+      "id": 260,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 260,
+      "mask": "0f80"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "0f80"
+     },
+     {
+      "class": 5,
+      "id": 256,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 256,
+      "mask": "0f80"
+     },
+     {
+      "class": 5,
+      "id": 259,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 259,
+      "mask": "0f80"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 260,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 260,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 260,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 260,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 259,
+      "mask": "0004"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 82,
+      "id": 769,
+      "mask": "f800"
+     },
+     {
+      "class": 90,
+      "id": 0,
+      "mask": "ffff"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0002"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07f8"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff",
+      "upload_values": {
+       "1": "00"
+      }
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "7000"
+     },
+     {
+      "class": 277,
+      "id": 257,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 257,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 258,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 258,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 259,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 259,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 260,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 260,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 261,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 261,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 262,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 262,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 263,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 263,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 264,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 264,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60417,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60417,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60418,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60418,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60419,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60419,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60420,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60420,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60421,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60421,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60422,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60422,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60423,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60423,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 60424,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 60424,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "000f"
+     },
+     {
+      "class": 278,
+      "id": 32768,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32776,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32777,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32778,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32779,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32780,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32781,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32782,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32783,
+      "mask": "f000"
+     },
+     {
+      "class": 329,
+      "id": 257,
+      "mask": "c000"
+     },
+     {
+      "class": 329,
+      "id": 257,
+      "mask": "2000"
+     },
+     {
+      "class": 329,
+      "id": 257,
+      "mask": "1800"
+     },
+     {
+      "class": 336,
+      "id": 0,
+      "mask": "ff00"
+     },
+     {
+      "class": 336,
+      "id": 0,
+      "mask": "00f0"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "c000"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "2000"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "1000"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "0800"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "0400"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "0200"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "0100"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "0010"
+     },
+     {
+      "class": 347,
+      "id": 2,
+      "mask": "000a"
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "fff0"
+     },
+     {
+      "class": 367,
+      "id": 0,
+      "mask": "ffff"
+     },
+     {
+      "class": 373,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 65296,
+      "id": 0,
+      "mask": "ff80"
+     },
+     {
+      "class": 65296,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 65297,
+      "id": 257,
+      "mask": "fe00"
+     }
+    ]
+   }
+  ],
+  "configuration": {
+   "line": {
+    "v": "the OEM ONT on its operator's PTIN OLT, its first complete MIB upload after a MIB reset",
+    "kind": "operator",
+    "src": "a recording of a line"
+   }
+  },
+  "builds": [
+   "3GN9030300r32"
+  ],
+  "evidence": "model"
+ },
+ "dying_gasp": true,
+ "dying_gasp_src": "DATA: the model's own firmware",
+ "policy": {
+  "table_with_others": "all",
+  "behaviours": [
+   "ext_vlan_tpid_8100",
+   "cp_vendor_from_mib",
+   "cp_type_any",
+   "dyn_pwr_later"
+  ]
+ },
+ "policy_src": "DATA: the model's own firmware",
+ "sink_classes": [
+  329
+ ],
+ "sink_classes_src": "the model's own firmware",
+ "me_types": [
+  2,
+  5,
+  6,
+  7,
+  11,
+  24,
+  45,
+  46,
+  47,
+  48,
+  49,
+  50,
+  51,
+  52,
+  78,
+  79,
+  82,
+  84,
+  89,
+  90,
+  130,
+  131,
+  133,
+  134,
+  135,
+  136,
+  137,
+  148,
+  157,
+  158,
+  159,
+  162,
+  163,
+  164,
+  171,
+  240,
+  241,
+  242,
+  256,
+  257,
+  262,
+  263,
+  264,
+  266,
+  267,
+  268,
+  272,
+  273,
+  274,
+  276,
+  277,
+  278,
+  279,
+  280,
+  281,
+  287,
+  296,
+  297,
+  298,
+  307,
+  308,
+  309,
+  310,
+  311,
+  312,
+  321,
+  322,
+  329,
+  330,
+  332,
+  334,
+  336,
+  340,
+  341,
+  342,
+  343,
+  344,
+  345,
+  346,
+  347,
+  348,
+  350,
+  351,
+  367,
+  373,
+  425,
+  426,
+  453,
+  454,
+  65282,
+  65296,
+  65297,
+  65300
+ ],
+ "me_types_src": "DATA: the model's own firmware",
+ "test_readings": [
+  {
+   "type": 7,
+   "hex": "32c3"
+  }
+ ],
+ "test_readings_src": "DATA: the model's own firmware",
+ "classes": [
+  {
+   "class": 82,
+   "name": "PPTP video UNI",
+   "src": "G.988 9.13.1; the FGW6 class table (Pptp Video UNI, attributes 1-5, 2 read-only) and its upload 0x0301",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Administrative state",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "Operational state",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 3,
+     "name": "ARC",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "ARC interval",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "Power control",
+     "size": 1,
+     "access": "RW"
+    }
+   ]
+  },
+  {
+   "class": 90,
+   "name": "PPTP video ANI",
+   "src": "the model's own firmware",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Administrative state",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "Operational state",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 3,
+     "name": "ARC",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "ARC interval",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "Frequency range low",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 6,
+     "name": "Frequency range high",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 7,
+     "name": "Signal capability",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "name": "Optical signal level",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 9,
+     "name": "Pilot signal level",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 10,
+     "name": "Signal level min",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 11,
+     "name": "Signal level max",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 12,
+     "name": "Pilot frequency",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "AGC mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "AGC setting",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "Video lower optical threshold",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "Video upper optical threshold",
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "get_values": [
+    {
+     "n": 2,
+     "hex": "00",
+     "src": "DATA: the model's own firmware"
+    },
+    {
+     "n": 8,
+     "hex": "19",
+     "src": "DATA: the model's own firmware"
+    }
+   ]
+  },
+  {
+   "class": 330,
+   "name": "Generic status portal",
+   "creatable": true,
+   "src": "the model's own firmware",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Status document table",
+     "size": 1,
+     "access": "R",
+     "table": true
+    },
+    {
+     "n": 2,
+     "name": "Configuration document table",
+     "size": 1,
+     "access": "R",
+     "table": true
+    },
+    {
+     "n": 3,
+     "name": "AVC report rate",
+     "size": 1,
+     "access": "RWS"
+    }
+   ]
+  },
+  {
+   "class": 350,
+   "name": "Huawei 350 (the FGW6's layout)",
+   "src": "the FGW6 class table (Huawei 350, 12 attributes) and MDM huawei350ParamArray (sizes, defaults = its upload's values)",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "attribute 2",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "attribute 3",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "TLS",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "MAC count",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "attribute 6",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "attribute 7",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "attribute 8",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "attribute 9",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "Optical level",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "Laser bias",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "Temperature",
+     "size": 1,
+     "access": "RW"
+    }
+   ]
+  },
+  {
+   "class": 367,
+   "name": "Huawei 367 (the FGW6's layout)",
+   "src": "the FGW6's upload (mask 0xffff) and MDM huawei367ParamArray (sizes)",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "VLAN extended",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "attribute 3",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "attribute 4",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "attribute 5",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "attribute 6",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "attribute 7",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "attribute 8",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "attribute 9",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "attribute 10",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "attribute 11",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "attribute 12",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "attribute 13",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "attribute 14",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "attribute 15",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "attribute 16",
+     "size": 1,
+     "access": "RW"
+    }
+   ]
+  },
+  {
+   "class": 373,
+   "name": "Huawei 373 (the FGW6's layout)",
+   "src": "the model's own firmware",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "attribute 2",
+     "size": 2,
+     "access": "RW"
+    }
+   ]
+  },
+  {
+   "class": 65296,
+   "name": "ALU ONT generic V2 (the FGW6's layout)",
+   "src": "the model's own firmware",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "IGMP snoop enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "Force data storage command",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "Time of last storage operation",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "name": "Craft enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "Ethernet port-to-port traffic enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "Static multicast VLAN translation",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "ALU proprietary ME capabilities",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "name": "Flexible PQ assignment capability",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 9,
+     "name": "SLID capability",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "YP serial number",
+     "size": 24,
+     "access": "R"
+    }
+   ]
+  },
+  {
+   "class": 65297,
+   "name": "ALU UNI supplemental V2 (the FGW6's layout)",
+   "src": "the model's own firmware",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Downstream tag handling mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "IGMP access control mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "Multicast VID",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "Multicast P-bit",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "IGMP channel bridge port number",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "Upstream default priority",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "IPTV already configured",
+     "size": 1,
+     "access": "RW"
+    }
+   ]
+  },
+  {
+   "class": 257,
+   "name": "ONU2-G",
+   "src": "DATA: the model's own firmware",
+   "not_uploaded": [
+    14
+   ]
+  },
+  {
+   "class": 278,
+   "name": "Traffic scheduler",
+   "src": "DATA: the model's own firmware",
+   "access": [
+    {
+     "n": 3,
+     "access": "RW"
+    }
+   ]
+  }
+ ]
+}

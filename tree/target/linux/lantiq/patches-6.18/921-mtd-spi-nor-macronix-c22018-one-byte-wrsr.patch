@@ -1,0 +1,90 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: mtd: spi-nor: macronix: c22018 writes its status register with one byte, never reading 35h
+
+Units in service carry JEDEC c22018, an ID nine Macronix
+parts share (MX25L12805D, -12835E, -12836E, -12845E, -12835F, -12833F,
+-12872F, -12873F, -12845G). spi-nor 6.18 gives that entry static
+parameters only (backport 439: no SFDP parse, no quad read), so the
+core's default stays: SNOR_F_HAS_16BIT_SR without SNOR_F_NO_READ_CR. Its
+status-register writer (spi_nor_write_16bit_sr_and_check(), reached from
+the lock / unlock paths when the BP bits must change) then
+
+ - reads "SR2" with 35h: on the F and G parts that is EQIO, enter QPI
+   mode (MX25L12835F p. 15, MX25L12833F p. 14, MX25L12872F p. 14,
+   MX25L12873F p. 15, MX25L12845G p. 16) - every later one-line command is misread
+   until RSTQIO or a power cycle, so the next window read returns
+   garbage and a warm reset leaves U-Boot unable to read the flash; on
+   the 05D and E parts 35h is no command (their tables warn an
+   undefined code may "enter the hidden mode");
+ - writes SR + that byte as a 16-bit WRSR: on the F and G parts the
+   second byte is the configuration register, whose TB bit is
+   one-time programmable (MX25L12845G p. 34, MX25L12835F p. 32).
+
+Every one of the nine takes WRSR with one status byte (MX25L12805D
+p. 14, MX25L12835E pp. 22-23, MX25L12845E p. 18: CS# high after the
+status byte, MX25L12836E p. 18; MX25L12835F p. 34, MX25L12833F p. 33, MX25L12872F p. 33,
+MX25L12873F p. 34, MX25L12845G p. 36: "at the 8 bits or 16 bits data
+boundary"). So clear SNOR_F_HAS_16BIT_SR for this entry in a late_init
+fixup: spi_nor_write_sr_and_check() takes spi_nor_write_sr1_and_check(),
+one byte, RDSR 05h to check, no 35h. Nothing else changes. The BP write
+path runs only when the protection bits must change (they are 0 from the
+factory, MX25L12845G p. 33); the other status write, the quad enable, runs
+only on a part whose SFDP grants quad reads (the 922 patch) and is one byte
+by itself (spi_nor_sr1_bit6_quad_enable()). Upstream master reaches the same for the
+F/G parts through SFDP (90a8ed3c63b9 parses it for every part; BFPT QER
+"SR1 bit 6" drops the SR2 opcodes), not for the 05D / E parts, whose
+SFDP (if any) has no QER.
+
+The S25FL128S and the W25Q128 (other IDs) are untouched.
+
+
+--- a/drivers/mtd/spi-nor/macronix.c
++++ b/drivers/mtd/spi-nor/macronix.c
+@@ -83,6 +83,33 @@
+ 	return 0;
+ }
+ 
++static int
++mx25l12805d_late_init_fixups(struct spi_nor *nor)
++{
++	/*
++	 * Every part sharing JEDEC ID c22018 (MX25L12805D, MX25L12835E,
++	 * MX25L12836E, MX25L12845E, MX25L12835F, MX25L12833F, MX25L12872F,
++	 * MX25L12873F, MX25L12845G) takes Write Status 01h with ONE status
++	 * byte (CS# high after it), and none of them reads a configuration
++	 * register with 35h: on the F and G parts 35h is EQIO, enter QPI
++	 * mode, after which every one-line command is misread until RSTQIO
++	 * or a power cycle; on the 05D and E parts it is no command at all.
++	 * The core's default 16-bit Write Status reads "SR2" with 35h and
++	 * writes it back as the second byte, which on the F and G parts is
++	 * the configuration register with its one-time programmable TB bit.
++	 * Only the lock/unlock paths write the status register here (this
++	 * entry has no quad read, so no quad enable), but those must not do
++	 * either: one byte, no 35h.
++	 */
++	nor->flags &= ~SNOR_F_HAS_16BIT_SR;
++
++	return 0;
++}
++
++static const struct spi_nor_fixups mx25l12805d_fixups = {
++	.late_init = mx25l12805d_late_init_fixups,
++};
++
+ static const struct spi_nor_fixups mx25l25635_fixups = {
+ 	.post_bfpt = mx25l25635_post_bfpt_fixups,
+ 	.post_sfdp = macronix_qpp4b_post_sfdp_fixups,
+@@ -130,11 +157,12 @@
+ 		.size = SZ_8M,
+ 		.no_sfdp_flags = SECT_4K,
+ 	}, {
+-		/* MX25L12805D */
++		/* MX25L12805D, MX25L12835E/36E/45E, MX25L12835F/33F/72F/73F, MX25L12845G */
+ 		.id = SNOR_ID(0xc2, 0x20, 0x18),
+ 		.size = SZ_16M,
+ 		.flags = SPI_NOR_HAS_LOCK | SPI_NOR_4BIT_BP,
+ 		.no_sfdp_flags = SECT_4K,
++		.fixups = &mx25l12805d_fixups,
+ 	}, {
+ 		/* MX25L25635E, MX25L25645G */
+ 		.id = SNOR_ID(0xc2, 0x20, 0x19),

@@ -1,0 +1,8 @@
+
+config pin
+	option name 'tx_disable'
+	option pin '255'
+
+config pin
+	option name 'los'
+	option pin '5'

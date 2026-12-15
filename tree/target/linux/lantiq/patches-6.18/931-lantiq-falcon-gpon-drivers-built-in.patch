@@ -1,0 +1,434 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] lantiq: falcon: the GPON drivers built into the kernel (drivers/gpon)
+
+The six GPON driver modules of the FALC ON SFP ONT -- drv_ifxos,
+mod_sfp_i2c, mod_optic, mod_onu, mod_onu_led_trigger, mod_onu_netdev -- are linked into vmlinux instead of being
+loaded from /etc/modules.d: no .ko files, modules.d entries or EEPROM firmware file in the root, the drivers up
+seconds earlier, one erase block more free in the slot.
+
+This patch adds only the Kbuild side: CONFIG_FALCON_GPON_BUILTIN (drivers/gpon/Kconfig), drivers/gpon/ linked
+LAST in drivers/Makefile (their device_initcalls then run after every other driver's), one Kbuild per module laid
+out as the OpenWrt packages are (onu/{src,led-trigger,netdev}, optic/src, sfp_i2c, ifxos), and the two
+configure-made config headers. The SOURCES are not copied into the kernel: target/linux/lantiq/gpon-builtin.sh
+links them in from package/gpon/gpon-*-drv/src (and unpacks ltq-ifxos's tarball + patches) before every kernel
+make, and writes each directory's objs.mk (object list + the package Makefile's CFLAGS_MODULE). Where GPON_KO_TREE
+names a kernel tree with module support, the packages also build the .ko files (not installed), for comparison with the
+vendor's modules.
+
+Link order = the vendor's module load order (ifxos, sfp_i2c, optic, onu, led_trigger, netdev).
+mod_optic's globals gtc / status / sys1 are renamed by -D (mod_onu defines the same three; as modules they had
+separate namespaces). drv_ifxos builds without -DMODULE and with -include linux/module.h. The built-in
+drivers export no symbol (gpon_builtin_noexport.h): nothing imports them, and a .ko built from the same
+sources against a kernel that has them built in would otherwise be modpost's "exported twice" error.
+
+
+diff -urN a/drivers/gpon/gpon_builtin_noexport.h b/drivers/gpon/gpon_builtin_noexport.h
+--- /dev/null
++++ b/drivers/gpon/gpon_builtin_noexport.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * gpon_builtin_noexport.h -- the GPON drivers built into the kernel export nothing (-include'd by every drivers/gpon Kbuild).
++ *
++ * As modules, drv_ifxos, mod_optic and mod_onu exported symbols for each other (152 EXPORT_SYMBOL / _GPL sites). Linked
++ * into vmlinux they call each other directly, no module is left to import them, and a .ko built from the same sources
++ * against a kernel that has them built in would be modpost's "exported twice" error. So the
++ * export macros are emptied here, after linux/export.h (a later #include of it hits its guard); what only an export kept
++ * alive is then dropped by --gc-sections.
++ * No driver looks a symbol up at run time (no symbol_get / kallsyms lookup).
++ */
++#include <linux/export.h>
++#undef EXPORT_SYMBOL
++#undef EXPORT_SYMBOL_GPL
++#define EXPORT_SYMBOL(sym)
++#define EXPORT_SYMBOL_GPL(sym)
+diff -urN a/drivers/gpon/ifxos/Kbuild b/drivers/gpon/ifxos/Kbuild
+--- /dev/null
++++ b/drivers/gpon/ifxos/Kbuild
+@@ -0,0 +1,14 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# drv_ifxos built in: ltq-ifxos's tarball + patches, unpacked into tree/.
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++# The object list is the package's generated Kbuild's (its Makefile.am list is conditional); gpon-builtin.sh checks the
++# two are equal at image time. No -DMODULE (with it linux/module.h takes the module branch); -include linux/module.h
++# because the sources include it only #ifdef MODULE.
++include $(src)/objs.mk
++obj-y := drv_ifxos.o
++drv_ifxos-y := tree/src/common/ifxos_version.o tree/src/common/ifxos_debug.o tree/src/common/ifxos_sys_show.o tree/src/common/ifx_fifo.o tree/src/linux/ifxos_linux_module_drv.o tree/src/linux/ifxos_linux_copy_user_space_drv.o tree/src/linux/ifxos_linux_memory_alloc_drv.o tree/src/linux/ifxos_linux_memory_map_drv.o tree/src/linux/ifxos_linux_event_drv.o tree/src/linux/ifxos_linux_lock_drv.o tree/src/linux/ifxos_linux_select_drv.o tree/src/linux/ifxos_linux_thread_drv.o tree/src/linux/ifxos_linux_mutex_drv.o tree/src/linux/ifxos_linux_time_drv.o tree/src/linux/ifxos_linux_socket_drv.o tree/src/linux/ifxos_linux_socket_ipv6_drv.o
++ccflags-y := -DHAVE_CONFIG_H -DLINUX -D__LINUX__ -D__KERNEL__ -DEXPORT_SYMTAB -DHAVE_IFXOS_IPV6_SUPPORT=0 \
++	-I$(src)/tree/src/include -include $(srctree)/drivers/gpon/gpon_builtin_noexport.h -include linux/module.h $(GPON_PKG_CFLAGS)
+diff -urN a/drivers/gpon/Kconfig b/drivers/gpon/Kconfig
+--- /dev/null
++++ b/drivers/gpon/Kconfig
+@@ -0,0 +1,12 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config FALCON_GPON_BUILTIN
++	bool "Lantiq FALC ON GPON drivers, built in"
++	depends on SOC_FALCON
++	help
++	  The six GPON driver modules of the Lantiq FALC ON SFP ONT linked into
++	  the kernel: drv_ifxos, mod_sfp_i2c, mod_optic, mod_onu,
++	  mod_onu_led_trigger, mod_onu_netdev (each keeps its KBUILD_MODNAME, so
++	  /sys/module/<name>/parameters stays). Their sources are OpenWrt's
++	  packages, placed here by target/linux/lantiq/gpon-builtin.sh before
++	  each kernel make. mod_sfp_i2c requests sfp_i2c_tc.bin at init: list
++	  it in EXTRA_FIRMWARE.
+diff -urN a/drivers/gpon/Makefile b/drivers/gpon/Makefile
+--- /dev/null
++++ b/drivers/gpon/Makefile
+@@ -0,0 +1,5 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# The six GPON driver modules linked into vmlinux instead of loaded from /etc/modules.d.
++# Link order = initcall order (each is a device_initcall) = the order /etc/modules.d loaded
++# them as modules: 10 ifxos, 20 sfp_i2c, 30 optic, 35 onu (mod_onu, mod_onu_led_trigger, mod_onu_netdev).
++obj-y += ifxos/ sfp_i2c/ optic/ onu/
+diff -urN a/drivers/gpon/onu/Kbuild b/drivers/gpon/onu/Kbuild
+--- /dev/null
++++ b/drivers/gpon/onu/Kbuild
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-y += src/ led-trigger/ netdev/
+diff -urN a/drivers/gpon/onu/led-trigger/Kbuild b/drivers/gpon/onu/led-trigger/Kbuild
+--- /dev/null
++++ b/drivers/gpon/onu/led-trigger/Kbuild
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# mod_onu_led_trigger built in (package/gpon/gpon-onu-drv/src/led-trigger).
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++include $(src)/objs.mk
++obj-y := mod_onu_led_trigger.o
++ccflags-y := -DLINUX -DHAVE_CONFIG_H -I$(src) -I$(src)/../src -I$(src)/../src/include \
++	-include $(srctree)/drivers/gpon/gpon_builtin_noexport.h -fno-inline-functions-called-once $(GPON_PKG_CFLAGS)
+diff -urN a/drivers/gpon/onu/netdev/Kbuild b/drivers/gpon/onu/netdev/Kbuild
+--- /dev/null
++++ b/drivers/gpon/onu/netdev/Kbuild
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# mod_onu_netdev built in (package/gpon/gpon-onu-drv/src/netdev).
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++include $(src)/objs.mk
++obj-y := mod_onu_netdev.o
++ccflags-y := -DLINUX -DHAVE_CONFIG_H -I$(src) -I$(src)/../src -I$(src)/../src/include \
++	-include $(srctree)/drivers/gpon/gpon_builtin_noexport.h -fno-inline-functions-called-once $(GPON_PKG_CFLAGS)
+diff -urN a/drivers/gpon/onu/src/drv_onu_config.h b/drivers/gpon/onu/src/drv_onu_config.h
+--- /dev/null
++++ b/drivers/gpon/onu/src/drv_onu_config.h
+@@ -0,0 +1,128 @@
++/* src/drv_onu_config.h.  Generated from drv_onu_config.h.in by configure.  */
++/* src/drv_onu_config.h.in.  Generated from configure.in by autoheader.  */
++
++
++/******************************************************************************
++
++                               Copyright (c) 2012
++                            Lantiq Deutschland GmbH
++
++  For licensing information, see the file 'LICENSE' in the root folder of
++  this software module.
++
++******************************************************************************/ 
++#ifndef _GPON_ONU_CONFIG_H
++#define _GPON_ONU_CONFIG_H
++
++/* compile for linux kernel */
++#define ENABLE_LINUX /**/
++
++/* enable event logger debugging */
++/* #undef EVENT_LOGGER_DEBUG */
++
++/* Define to 1 if you have the <inttypes.h> header file. */
++#define HAVE_INTTYPES_H 1
++
++/* Define to 1 if you have the <stdint.h> header file. */
++#define HAVE_STDINT_H 1
++
++/* Define to 1 if you have the <stdio.h> header file. */
++#define HAVE_STDIO_H 1
++
++/* Define to 1 if you have the <stdlib.h> header file. */
++#define HAVE_STDLIB_H 1
++
++/* Define to 1 if you have the <strings.h> header file. */
++#define HAVE_STRINGS_H 1
++
++/* Define to 1 if you have the <string.h> header file. */
++#define HAVE_STRING_H 1
++
++/* Define to 1 if you have the <sys/stat.h> header file. */
++#define HAVE_SYS_STAT_H 1
++
++/* Define to 1 if you have the <sys/types.h> header file. */
++#define HAVE_SYS_TYPES_H 1
++
++/* Define to 1 if the system has the type 'ulong_t'. */
++/* #undef HAVE_ULONG_T */
++
++/* Define to 1 if you have the <unistd.h> header file. */
++#define HAVE_UNISTD_H 1
++
++/* Command Line Interface Dump */
++#define INCLUDE_CLI_DUMP_SUPPORT /**/
++
++/* Command Line Interface */
++#define INCLUDE_CLI_SUPPORT /**/
++
++/* COP debug */
++#define INCLUDE_COP_DEBUG /**/
++
++/* Debug Support */
++#define INCLUDE_DEBUG_SUPPORT /**/
++
++/* proc filesystem */
++#define INCLUDE_PROCFS_SUPPORT /**/
++
++/* Enable remote-only ONU */
++/* #undef INCLUDE_REMOTE_ONLY_ONU */
++
++/* Enable remote ONU */
++#define INCLUDE_REMOTE_ONU 1
++
++/* SCE debug */
++#define INCLUDE_SCE_DEBUG /**/
++
++/* Export debug symbols */
++/* #undef ONU_DBG_EXPORTS */
++
++/* Selected device type */
++#define ONU_DEVICE_PSB980xx ONU_DEVICE_PSB98030
++
++/* ONU library */
++/* #undef ONU_LIBRARY */
++
++/* Maximum number of supported LAN ports */
++#define ONU_MAX_ETH_UNI 4
++
++/* Enable XML and JSON SCE tables wrappers */
++/* #undef ONU_SCE_TABLES_WRAPPERS */
++
++/* ONU simulation */
++/* #undef ONU_SIMULATION */
++
++/* TOD output on ASC1 */
++/* #undef ONU_TOD_ASC1 */
++
++/* Name of package */
++#define PACKAGE "gpon_onu_drv"
++
++/* Define to the address where bug reports for this package should be sent. */
++#define PACKAGE_BUGREPORT ""
++
++/* Define to the full name of this package. */
++#define PACKAGE_NAME "GPON Optical Network Unit Driver"
++
++/* Define to the full name and version of this package. */
++#define PACKAGE_STRING "GPON Optical Network Unit Driver 4.5.0"
++
++/* Define to the one symbol short name of this package. */
++#define PACKAGE_TARNAME "gpon_onu_drv"
++
++/* Define to the home page for this package. */
++#define PACKAGE_URL ""
++
++/* Define to the version of this package. */
++#define PACKAGE_VERSION "4.5.0"
++
++/* Define to 1 if all of the C89 standard headers exist (not just the ones
++   required in a freestanding environment). This macro is provided for
++   backward compatibility; new code need not use it. */
++#define STDC_HEADERS 1
++
++/* Version number of package */
++#define VERSION "4.5.0"
++
++
++#endif /* _GPON_ONU_CONFIG_H */
+diff -urN a/drivers/gpon/onu/src/Kbuild b/drivers/gpon/onu/src/Kbuild
+--- /dev/null
++++ b/drivers/gpon/onu/src/Kbuild
+@@ -0,0 +1,11 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# mod_onu built in (package/gpon/gpon-onu-drv/src/src). drv_onu_config.h: the package's configure output.
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++# -fno-inline-functions-called-once: the package's Makefile.am runs kbuild with CONFIG_DEBUG_SECTION_MISMATCH=y, which adds it.
++include $(src)/objs.mk
++obj-y := mod_onu.o
++ccflags-y := -DLINUX -femit-struct-debug-detailed=any -DHAVE_CONFIG_H -I$(src) -I$(src)/include \
++	-I$(src)/../../ifxos/tree/src/include -include $(srctree)/drivers/gpon/gpon_builtin_noexport.h -fno-inline-functions-called-once $(GPON_PKG_CFLAGS)
+diff -urN a/drivers/gpon/optic/Kbuild b/drivers/gpon/optic/Kbuild
+--- /dev/null
++++ b/drivers/gpon/optic/Kbuild
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-y += src/
+diff -urN a/drivers/gpon/optic/src/drv_optic_config.h b/drivers/gpon/optic/src/drv_optic_config.h
+--- /dev/null
++++ b/drivers/gpon/optic/src/drv_optic_config.h
+@@ -0,0 +1,104 @@
++/* src/drv_optic_config.h.  Generated from drv_optic_config.h.in by configure.  */
++/* src/drv_optic_config.h.in.  Generated from configure.in by autoheader.  */
++
++
++/******************************************************************************
++
++                               Copyright (c) 2011
++                            Lantiq Deutschland GmbH
++
++  For licensing information, see the file 'LICENSE' in the root folder of
++  this software module.
++
++******************************************************************************/
++#ifndef _GPON_OPTIC_CONFIG_H
++#define _GPON_OPTIC_CONFIG_H
++
++/* compile for linux kernel */
++#define ENABLE_LINUX /**/
++
++/* enable event logger debugging */
++/* #undef EVENT_LOGGER_DEBUG */
++
++/* Define to 1 if you have the <inttypes.h> header file. */
++#define HAVE_INTTYPES_H 1
++
++/* Define to 1 if you have the <stdint.h> header file. */
++#define HAVE_STDINT_H 1
++
++/* Define to 1 if you have the <stdio.h> header file. */
++#define HAVE_STDIO_H 1
++
++/* Define to 1 if you have the <stdlib.h> header file. */
++#define HAVE_STDLIB_H 1
++
++/* Define to 1 if you have the <strings.h> header file. */
++#define HAVE_STRINGS_H 1
++
++/* Define to 1 if you have the <string.h> header file. */
++#define HAVE_STRING_H 1
++
++/* Define to 1 if you have the <sys/stat.h> header file. */
++#define HAVE_SYS_STAT_H 1
++
++/* Define to 1 if you have the <sys/types.h> header file. */
++#define HAVE_SYS_TYPES_H 1
++
++/* Define to 1 if the system has the type 'ulong_t'. */
++/* #undef HAVE_ULONG_T */
++
++/* Define to 1 if you have the <unistd.h> header file. */
++#define HAVE_UNISTD_H 1
++
++/* Command Line Interface */
++#define INCLUDE_CLI_SUPPORT /**/
++
++/* Debug Support */
++#define INCLUDE_DEBUG_SUPPORT /**/
++
++/* proc filesystem */
++#define INCLUDE_PROCFS_SUPPORT /**/
++
++/* Enable remote-only ONU */
++/* #undef INCLUDE_REMOTE_ONLY_ONU */
++
++/* Enable remote ONU */
++#define INCLUDE_REMOTE_ONU 1
++
++/* OPTIC library */
++/* #undef OPTIC_LIBRARY */
++
++/* OPTIC simulation */
++/* #undef OPTIC_SIMULATION */
++
++/* Name of package */
++#define PACKAGE "gpon_optic_drv"
++
++/* Define to the address where bug reports for this package should be sent. */
++#define PACKAGE_BUGREPORT ""
++
++/* Define to the full name of this package. */
++#define PACKAGE_NAME "GPON Optic Driver"
++
++/* Define to the full name and version of this package. */
++#define PACKAGE_STRING "GPON Optic Driver 4.5.0"
++
++/* Define to the one symbol short name of this package. */
++#define PACKAGE_TARNAME "gpon_optic_drv"
++
++/* Define to the home page for this package. */
++#define PACKAGE_URL ""
++
++/* Define to the version of this package. */
++#define PACKAGE_VERSION "4.5.0"
++
++/* Define to 1 if all of the C89 standard headers exist (not just the ones
++   required in a freestanding environment). This macro is provided for
++   backward compatibility; new code need not use it. */
++#define STDC_HEADERS 1
++
++/* Version number of package */
++#define VERSION "4.5.0"
++
++
++#endif /* _GPON_OPTIC_CONFIG_H */
+diff -urN a/drivers/gpon/optic/src/Kbuild b/drivers/gpon/optic/src/Kbuild
+--- /dev/null
++++ b/drivers/gpon/optic/src/Kbuild
+@@ -0,0 +1,14 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# mod_optic built in (package/gpon/gpon-optic-drv/src/src). drv_optic_config.h: the package's configure output.
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++# -Dgtc= -Dstatus= -Dsys1=: mod_optic and mod_onu both define these three globals (their register-base pointers); as
++# modules each had its own namespace, in vmlinux they would collide, so mod_optic's are renamed here — the .ko keeps the
++# vendor's 7.5.1 names.
++include $(src)/objs.mk
++obj-y := mod_optic.o
++ccflags-y := -DLINUX -femit-struct-debug-detailed=any -DHAVE_CONFIG_H -I$(src) -I$(src)/include \
++	-I$(src)/../../ifxos/tree/src/include -include $(srctree)/drivers/gpon/gpon_builtin_noexport.h $(GPON_PKG_CFLAGS) \
++	-Dgtc=optic_gtc -Dstatus=optic_status -Dsys1=optic_sys1
+diff -urN a/drivers/gpon/sfp_i2c/Kbuild b/drivers/gpon/sfp_i2c/Kbuild
+--- /dev/null
++++ b/drivers/gpon/sfp_i2c/Kbuild
+@@ -0,0 +1,11 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# mod_sfp_i2c built in (package/gpon/gpon-sfp-i2c-drv/src). firmware/sfp_i2c_tc.bin is its EEPROM engine, built by
++# the package's engine/build_engine.sh, for CONFIG_EXTRA_FIRMWARE: the init requests it before the root is mounted
++# (a file under /lib/firmware is not there yet).
++# The sources beside this file are symlinks into OpenWrt's package/gpon/… (or ltq-ifxos's prepared tarball), and objs.mk
++# (the object list and GPON_PKG_CFLAGS, the package Makefile's CFLAGS_MODULE) is generated: both are made before every
++# kernel make by target/linux/lantiq/gpon-builtin.sh. The flags are the .ko build's, so the built-in code is the code of
++# the .ko. The drivers export nothing (gpon_builtin_noexport.h).
++include $(src)/objs.mk
++obj-y := mod_sfp_i2c.o
++ccflags-y := -I$(src) -include $(srctree)/drivers/gpon/gpon_builtin_noexport.h $(GPON_PKG_CFLAGS)
+diff -urN a/drivers/Kconfig b/drivers/Kconfig
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -251,4 +251,6 @@
+ 
+ source "drivers/cdx/Kconfig"
+ 
++source "drivers/gpon/Kconfig"
++
+ endmenu
+diff -urN a/drivers/Makefile b/drivers/Makefile
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -197,3 +197,5 @@
+ 
+ obj-$(CONFIG_DIBS)		+= dibs/
+ obj-$(CONFIG_S390)		+= s390/
++# last: the GPON drivers' device_initcalls run after every other driver's (SPI flash and MTD included)
++obj-$(CONFIG_FALCON_GPON_BUILTIN)	+= gpon/

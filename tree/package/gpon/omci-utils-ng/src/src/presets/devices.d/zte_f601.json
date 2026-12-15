@@ -1,0 +1,27 @@
+{
+ "name": "zte_f601",
+ "label": "ZTE F601",
+ "oem": "ZTE ZXHN F601 GPON SFU, ZTE's own firmware (gpon_omci)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_src": "the model's own firmware",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "vendor_id": "ZTEG",
+   "equipment_id_prefix": "F601",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "provisional_in_force": {
+  "by": "owner",
+  "date": "2026-12-02",
+  "src": "a decision for this release: the F601's firmware-derived content is in force by the module's identity"
+ },
+ "model": "zte_f601",
+ "lines": [],
+ "lines_src": "a recording of a line"
+}

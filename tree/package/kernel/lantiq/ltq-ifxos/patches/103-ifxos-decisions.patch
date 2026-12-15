@@ -1,0 +1,64 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] ifxos: a timed lock wait that only times out retries; a failed socket create is any negative result
+
+Two fixes to code the GPON drivers do not call (dead in this build), so the source is right if a consumer appears.
+  IFXOS_LockTimedGet: the timeout event's bValid is cleared before IFXOS_EventInit; a wait that merely times out retries,
+         only a signal aborts.
+  IFXOS_SocketCreate: sock_create(...) < 0 instead of == -1.
+The vendor's 7.5.1 drv_ifxos has both bugs.
+
+diff -urN a/src/linux/ifxos_linux_lock_drv.c b/src/linux/ifxos_linux_lock_drv.c
+--- a/src/linux/ifxos_linux_lock_drv.c
++++ b/src/linux/ifxos_linux_lock_drv.c
+@@ -258,6 +258,7 @@
+ {
+    IFXOS_event_t timeoutEvent;
+    IFX_uint32_t timeCnt;
++   IFX_int32_t waitRet;	/* the timed wait's return code: see the wait below */
+ 
+    if (pRetCode)
+    {
+@@ -288,6 +289,11 @@
+             default:
+                /* Blocking call with timeout */
+                /* Initialize timeout event */
++               /* The timeout event is a stack object and
++                  IFXOS_EventInit refuses one whose bValid already reads IFX_TRUE; the vendor's 7.5.1
++                  drv_ifxos passes it with no prior store, so stack garbage decided whether the call
++                  failed at once.  Mark it invalid first. */
++               timeoutEvent.bValid = IFX_FALSE;
+                if (IFXOS_EventInit(&timeoutEvent) != IFX_SUCCESS)
+                {
+                   return IFX_ERROR;
+@@ -313,7 +319,15 @@
+                   }
+ 
+                   /* Start sleeping on timeout */
+-                  if (IFXOS_EventWait (&timeoutEvent, 10, IFX_NULL) != IFX_SUCCESS)
++                  /* Nobody signals this event, so the 10 ms
++                     wait always ENDS BY TIMEOUT (IFX_ERROR, *pRetCode = 1) — the vendor's 7.5.1 drv_ifxos
++                     took that as failure and returned -1 after ONE wait, with *pRetCode left 0, whatever
++                     timeout_ms asked for.  A timed-out wait now retries until timeCnt passes
++                     timeout_ms (the loop's own exit, which sets *pRetCode = 1); only an interrupted wait
++                     (a signal) still returns IFX_ERROR at once.  No GPON module imports this function. */
++                  waitRet = 0;
++                  if ((IFXOS_EventWait (&timeoutEvent, 10, &waitRet) != IFX_SUCCESS) &&
++                      (waitRet != 1))
+                   {
+                      return IFX_ERROR;
+                   }
+diff -urN a/src/linux/ifxos_linux_socket_drv.c b/src/linux/ifxos_linux_socket_drv.c
+--- a/src/linux/ifxos_linux_socket_drv.c
++++ b/src/linux/ifxos_linux_socket_drv.c
+@@ -109,7 +109,10 @@
+    IFXOS_RETURN_IF_POINTER_NULL(pSocketFd, IFX_ERROR);
+ 
+    /* arg3 = 0: do not specifiy the protocol */
+-   if (sock_create(PF_INET, socType, 0, pSocketFd) == -1)
++   /* sock_create returns 0 or a negative errno; the vendor's
++      7.5.1 drv_ifxos fails only on -1 (-EPERM), so any other errno (-ENOMEM, -EAFNOSUPPORT, ...) read as
++      success with no socket.  Test < 0.  No GPON module imports the socket API. */
++   if (sock_create(PF_INET, socType, 0, pSocketFd) < 0)
+    {
+       return IFX_ERROR;
+    }

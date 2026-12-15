@@ -1,0 +1,131 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] lantiq/falcon: the GPON island's CPU0 pin is not inherited across exec
+
+The 909 patch pins a task to CPU0 at its first GPON driver call, and the pin outlived that program: everything omci_ngd, monitor and
+pon_watch start (an engine tick, logread, ping …) inherited CPU0 through fork + exec although none of them enters
+a driver (Cpus_allowed_list read 0 for each) — so their CPU landed on CPU0 while CPU1 idled. Now
+gpon_island_enter remembers the mask it replaced (task_struct.gpon_island_saved, .gpon_island_pinned) and begin_new_exec gives it
+back (gpon_island_exec), but only while the mask is still exactly the island's pin (a later sched_setaffinity is the user's). A
+program that does call a GPON driver is pinned again by its own first call; a forked child that keeps running the same program
+keeps the pin (it may share the parent's driver handles). /proc/gpon_island counts the hand-backs (exec_unpinned).
+The drivers' invariant is unchanged: their code still runs only on GPON_ISLAND_CPU.
+
+
+diff -urN a/arch/mips/lantiq/falcon/gpon_island.c b/arch/mips/lantiq/falcon/gpon_island.c
+--- a/arch/mips/lantiq/falcon/gpon_island.c
++++ b/arch/mips/lantiq/falcon/gpon_island.c
+@@ -16,6 +16,7 @@
+ static atomic_t island_remote = ATOMIC_INIT(0);		/* gpon_island_call()s run on the island's kworker */
+ static atomic_t island_violations = ATOMIC_INIT(0);	/* GPON code found running off the island */
+ static atomic_t island_refused = ATOMIC_INIT(0);	/* entries refused: the task could not be placed on the island */
++static atomic_t island_exec_unpinned = ATOMIC_INIT(0);	/* exec()s that gave a pinned task its earlier CPUs back (910) */
+ static char island_last[TASK_COMM_LEN + 48];	/* the last task pinned: comm[pid] and its first call (/proc only) */
+ static DEFINE_SPINLOCK(island_last_lock);
+ 
+@@ -30,9 +31,12 @@
+ 
+ int gpon_island_enter(const char *who)
+ {
++	cpumask_t before;
++
+ 	might_sleep();
+ 	if (cpumask_subset(current->cpus_ptr, cpumask_of(GPON_ISLAND_CPU)))
+ 		return 0;
++	cpumask_copy(&before, current->cpus_ptr);
+ 	if ((current->flags & PF_KTHREAD) || set_cpus_allowed_ptr(current, cpumask_of(GPON_ISLAND_CPU))) {
+ 		/* a kernel thread must come through gpon_island_call(); a user task the scheduler will not move (a cpuset):
+ 		 * refuse the call rather than run the drivers off the island */
+@@ -42,6 +46,10 @@
+ 		return -EBUSY;
+ 	}
+ 	atomic_inc(&island_pinned);
++	/* remember what the pin replaced — a program this task exec()s starts there again (gpon_island_exec). A fork
++	 * copies both fields: a child that keeps running this program keeps the pin it may need for the handles it shares. */
++	cpumask_copy(&current->gpon_island_saved, &before);
++	current->gpon_island_pinned = 1;
+ 	/* counted and named in /proc/gpon_island, not logged: every `onu` / `optic` CLI run is a new task (pon_watch alone
+ 	   starts some every few seconds), so a line per pin would flood the kernel log */
+ 	spin_lock(&island_last_lock);
+@@ -71,11 +79,30 @@
+ }
+ EXPORT_SYMBOL_GPL(gpon_island_kthread_bind);
+ 
++/* called by begin_new_exec(): the GPON island's pin belongs to the program that made a GPON call, not to the next
++ * program the task runs — omci_ngd, monitor and pon_watch are pinned by their own driver calls, and every child they start
++ * (an engine tick, logread, ping…) inherited CPU0 through fork + exec although it never enters a driver.
++ * The mask is given back only while it is still exactly the island's pin: a later sched_setaffinity is the user's. A program
++ * that does call a GPON driver is pinned again by its own first call (gpon_island_enter). */
++void gpon_island_exec(void)
++{
++	might_sleep();
++	if (!current->gpon_island_pinned)
++		return;
++	current->gpon_island_pinned = 0;
++	if (!cpumask_equal(current->cpus_ptr, cpumask_of(GPON_ISLAND_CPU)) ||
++	    !cpumask_intersects(&current->gpon_island_saved, cpu_online_mask))
++		return;
++	if (!set_cpus_allowed_ptr(current, &current->gpon_island_saved))
++		atomic_inc(&island_exec_unpinned);
++}
++
+ static int gpon_island_show(struct seq_file *m, void *v)
+ {
+ 	seq_printf(m, "cpu: %d\npinned_tasks: %d\nremote_calls: %d\nrefused: %d\nviolations: %d\n", GPON_ISLAND_CPU,
+ 		   atomic_read(&island_pinned), atomic_read(&island_remote), atomic_read(&island_refused),
+ 		   atomic_read(&island_violations));
++	seq_printf(m, "exec_unpinned: %d\n", atomic_read(&island_exec_unpinned));
+ 	spin_lock(&island_last_lock);
+ 	seq_printf(m, "last_pinned: %s\n", island_last[0] ? island_last : "-");
+ 	spin_unlock(&island_last_lock);
+diff -urN a/fs/exec.c b/fs/exec.c
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1272,6 +1272,11 @@
+ 		__set_task_comm(me, kbasename(bprm->filename), true);
+ 	}
+ 
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++	/* the lantiq 910 patch: the GPON CPU0 island pins a task at its first driver call (the 909 patch); the program it runs now
++	 * starts with the CPUs it had before that pin, and is pinned again only if it calls a GPON driver itself */
++	gpon_island_exec();
++#endif
+ 	/* An exec changes our domain. We are no longer part of the thread
+ 	   group */
+ 	WRITE_ONCE(me->self_exec_id, me->self_exec_id + 1);
+diff -urN a/include/linux/sched.h b/include/linux/sched.h
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -921,6 +921,11 @@
+ 	const cpumask_t			*cpus_ptr;
+ 	cpumask_t			*user_cpus_ptr;
+ 	cpumask_t			cpus_mask;
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++	/* the GPON CPU0 island (the lantiq 909/910 patches): the mask this task had before its first GPON call pinned it to CPU0 —
++	 * a program it later exec()s gets this mask back (gpon_island_exec) */
++	cpumask_t			gpon_island_saved;
++#endif
+ 	void				*migration_pending;
+ 	unsigned short			migration_disabled;
+ 	unsigned short			migration_flags;
+@@ -1007,6 +1012,10 @@
+ 	/* Bit to tell TOMOYO we're in execve(): */
+ 	unsigned			in_execve:1;
+ 	unsigned			in_iowait:1;
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++	/* pinned to CPU0 by gpon_island_enter (the 910 patch): written only by current — at the pin and at exec */
++	unsigned			gpon_island_pinned:1;
++#endif
+ #ifndef TIF_RESTORE_SIGMASK
+ 	unsigned			restore_sigmask:1;
+ #endif
+@@ -1980,6 +1989,10 @@
+ extern struct task_struct *find_get_task_by_vpid(pid_t nr);
+ 
+ extern int wake_up_state(struct task_struct *tsk, unsigned int state);
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++/* the lantiq 910 patch: a new program does not inherit the GPON island's CPU0 pin */
++extern void gpon_island_exec(void);
++#endif
+ extern int wake_up_process(struct task_struct *tsk);
+ extern void wake_up_new_task(struct task_struct *tsk);
+ 

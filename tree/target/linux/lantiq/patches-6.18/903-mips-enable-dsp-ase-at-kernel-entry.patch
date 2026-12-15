@@ -1,0 +1,68 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] MIPS: enable the DSP ASE at every CPU's kernel entry, so a -mdsp kernel can boot
+
+configure_status() sets Status.MX only from trap_init() (per_cpu_trap_init() on a secondary CPU), but a kernel built
+with -mdsp executes DSP-ASE indexed loads from setup_arch() on (prom_init() on lantiq falcon) and, on a secondary CPU,
+from start_secondary()'s cpu_probe(); each faults while MX is clear: the kernel hangs before its first console line.
+Set MX in kernel_entry and in smp_bootstrap (MIPS MT SMP: MX is per thread context,
+TCStatus.TMX, so CPU1 needs its own) when Config3.DSPP says the CPU has the ASE.
+
+
+--- a/arch/mips/kernel/head.S
++++ b/arch/mips/kernel/head.S
+@@ -81,12 +81,47 @@
+ 
+ 	__REF
+ 
++#ifdef CONFIG_CPU_MIPSR2
++	/*
++	 * Enable the DSP ASE (Status.MX) before any C code runs, when the CPU implements it (Config3.DSPP, reached through
++	 * the Config.M -> Config1.M -> Config2.M chain). A kernel built with -mdsp (OpenWrt KERNEL_CFLAGS) contains DSP-ASE
++	 * indexed loads (lwx/lhx/lbux) in ordinary C from setup_arch() on — prom_init() among them — and every DSP-ASE
++	 * instruction raises a DSP-State-Disabled exception while MX is clear. configure_status() sets MX only from
++	 * trap_init() (per_cpu_trap_init() on a secondary CPU), after C code has already run, so a -mdsp kernel otherwise
++	 * hangs silently: the boot CPU before its first console line, a secondary CPU in start_secondary()'s cpu_probe().
++	 * This sets exactly the bit configure_status() sets later; on a CPU without the ASE it changes nothing. Under MIPS
++	 * MT, MX is per thread context (TCStatus.TMX): every CPU's entry sets its own.
++	 */
++	.macro	enable_dsp_mx
++	mfc0	t0, CP0_CONFIG
++	bgez	t0, 9f				# Config.M clear: no Config1
++	mfc0	t0, CP0_CONFIG, 1
++	bgez	t0, 9f				# Config1.M clear: no Config2
++	mfc0	t0, CP0_CONFIG, 2
++	bgez	t0, 9f				# Config2.M clear: no Config3
++	mfc0	t0, CP0_CONFIG, 3
++	andi	t0, MIPS_CONF3_DSP
++	beqz	t0, 9f				# no DSP ASE
++	mfc0	t0, CP0_STATUS
++	li	t1, ST0_MX
++	or	t0, t1
++	mtc0	t0, CP0_STATUS
++	_ehb
++9:
++	.endm
++#else
++	.macro	enable_dsp_mx
++	.endm
++#endif
++
+ NESTED(kernel_entry, 16, sp)			# kernel entry point
+ 
+ 	kernel_entry_setup			# cpu specific setup
+ 
+ 	setup_c0_status_pri
+ 
++	enable_dsp_mx
++
+ 	/* We might not get launched at the address the kernel is linked to,
+ 	   so we jump there.  */
+ 	PTR_LA	t0, 0f
+@@ -149,6 +184,7 @@
+ NESTED(smp_bootstrap, 16, sp)
+ 	smp_slave_setup
+ 	setup_c0_status_sec
++	enable_dsp_mx
+ 	j	start_secondary
+ 	END(smp_bootstrap)
+ #endif /* CONFIG_SMP */

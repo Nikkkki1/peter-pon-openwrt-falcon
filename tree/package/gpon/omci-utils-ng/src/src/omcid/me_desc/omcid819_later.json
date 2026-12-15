@@ -1,0 +1,52 @@
+{
+  "note": "The attributes of later G.988 editions this daemon adds to the classes of omcid751_me.json: the same members and the same naming rule as that document (its `about` says what each member means), with each attribute's value range (min, max) and bit-field mask (bf). `append`: attributes after the class's last one there, at every OMCC version the mask allows. `a4`: a whole second layout of a class, the one the daemon registers at OMCC 0xA4 / 0xB4 — consumers that know no OMCC version keep the first layout. A row with `g988` was laid out from the class's definition in G.988 (the member says which attribute). Read by the generators of the daemon's class model, its validation table and the ME table.",
+  "append": {
+    "268": [
+      {"n": 10, "name": "Encryption key ring", "size": 1, "prop": "RWS-O------", "fmt": "UINT", "omcc_mask": 1023,
+       "min": 0, "max": 3, "bf": 0}
+    ],
+    "310": [
+      {"n": 7, "name": "Allowed preview groups table", "size": 22, "prop": "RW--OUTP-E-", "fmt": "TBL", "omcc_mask": 768,
+       "min": 0, "max": 0, "bf": 0}
+    ],
+    "341": [
+      {"n": 7, "name": "Encryption key errors", "size": 4, "prop": "R----------", "fmt": "UINT", "omcc_mask": 1023,
+       "min": 0, "max": 4294967295, "bf": 0}
+    ],
+    "347": [
+      {"n": 15, "name": "Relay agent options", "own_name": true, "size": 2, "prop": "RW--O------", "fmt": "UINT", "omcc_mask": 1023,
+       "min": 0, "max": 65535, "bf": 0,
+       "g988": "G.988 9.4.5 IPv6 host config data, attribute 15 Relay agent options: a pointer to a large string ME holding DHCPv6 relay agent options (R, W) (optional) (2 bytes). Stored and read back; nothing is driven"}
+    ]
+  },
+  "a4": {
+    "336": {
+      "attrs": [
+        {"n": 1, "name": "Power reduction management capability", "size": 1, "prop": "R----------", "fmt": "BF", "omcc_mask": 1023,
+         "min": 0, "max": 0, "bf": 7},
+        {"n": 2, "name": "Power reduction management mode", "size": 1, "prop": "RW---------", "fmt": "BF", "omcc_mask": 1023,
+         "min": 0, "max": 0, "bf": 7},
+        {"n": 3, "name": "Itransinit", "size": 2, "prop": "R----------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 65535, "bf": 0},
+        {"n": 4, "name": "Itxinit", "size": 2, "prop": "R----------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 65535, "bf": 0},
+        {"n": 5, "name": "Maximum sleep interval", "size": 4, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 4294967295, "bf": 0},
+        {"n": 6, "name": "Maximum receiver-off interval", "size": 4, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 4294967295, "bf": 0},
+        {"n": 7, "name": "Minimum aware interval", "size": 4, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 4294967295, "bf": 0},
+        {"n": 8, "name": "Minimum active held interval", "size": 2, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 65535, "bf": 0},
+        {"n": 9, "name": "Maximum sleep interval extension", "size": 8, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 18446744073709551615, "bf": 0},
+        {"n": 10, "name": "EPON capability extension", "size": 1, "prop": "R---O----E-", "fmt": "BF", "omcc_mask": 1023,
+         "min": 0, "max": 0, "bf": 15},
+        {"n": 11, "name": "EPON setup extension", "size": 1, "prop": "RW--O------", "fmt": "BF", "omcc_mask": 1023,
+         "min": 0, "max": 0, "bf": 15},
+        {"n": 12, "name": "Missing consecutive bursts threshold", "size": 4, "prop": "RW---------", "fmt": "UINT", "omcc_mask": 1023,
+         "min": 0, "max": 4294967295, "bf": 0}
+      ]
+    }
+  }
+}

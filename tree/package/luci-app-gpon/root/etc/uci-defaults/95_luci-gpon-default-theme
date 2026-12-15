@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+[ -d /www/luci-static/footstrap ] || exit 0
+uci -q get luci.themes.Footstrap >/dev/null || uci set luci.themes.Footstrap=/luci-static/footstrap
+uci set luci.main.mediaurlbase=/luci-static/footstrap
+uci commit luci
+rm -f /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null
+exit 0

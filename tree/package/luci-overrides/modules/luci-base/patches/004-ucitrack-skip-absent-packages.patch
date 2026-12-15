@@ -1,0 +1,42 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: ucitrack: no trigger for a package that is not installed
+
+register_trigger() registered, and logged, every "affects" dependency and every
+non-init "exec" handler of every /usr/share/ucitrack/*.json, whatever is
+installed. On a minimal image most of them point at nothing: luci-app-firewall's
+json makes firewall changes emit config.change events for luci-splash, qos and
+miniupnpd, dnsmasq's for odhcpd, system's for luci_statistics, and fstab's
+handler is /sbin/block, which only block-mount installs. Each cost a logger exec
+and a trigger at boot, and a line in the log.
+
+Skip an "affects" entry whose /etc/config/<name> does not exist (no package
+listens for its event) and an "exec" handler whose program is not installed.
+A package installed later gets its dependency at the next ucitrack start
+(reboot, or /etc/init.d/ucitrack restart).
+
+--- a/root/etc/init.d/ucitrack
++++ b/root/etc/init.d/ucitrack
+@@ -46,13 +46,21 @@ register_trigger() {
+ 				register_init "$config" "$@"
+ 			;;
+ 			*)
+-				logger -t "ucitrack" "Setting up non-init /etc/config/$config reload handler: $exec"
+-				procd_add_config_trigger "config.change" "$config" $exec
++				# a handler whose program is not installed (e.g. fstab's /sbin/block without block-mount) could
++				# never run: register nothing
++				set -- $exec
++				if [ -x "$1" ] || command -v "$1" >/dev/null 2>&1; then
++					logger -t "ucitrack" "Setting up non-init /etc/config/$config reload handler: $exec"
++					procd_add_config_trigger "config.change" "$config" $exec
++				fi
+ 			;;
+ 		esac
+ 	fi
+ 
+ 	for affected in $affects; do
++		# a dependency on a package whose configuration does not exist (not installed: luci-splash, qos, miniupnpd,
++		# odhcpd ... on a minimal image) has no listener for its config.change event: register nothing
++		[ -e "/etc/config/$affected" ] || continue
+ 		logger -t "ucitrack" "Setting up /etc/config/$affected reload dependency on /etc/config/$config"
+ 		procd_add_config_trigger "config.change" "$config" \
+ 			ubus call service event \

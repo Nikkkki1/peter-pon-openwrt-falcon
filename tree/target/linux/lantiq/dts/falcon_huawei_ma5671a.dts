@@ -1,0 +1,135 @@
+#include "falcon.dtsi"
+#include "falcon_sflash-16m.dtsi"
+
+
+/ {
+	model = "SFP - Lantiq Falcon SFP Stick";
+	compatible = "huawei,ma5671a", "lantiq,falcon-sfp", "lantiq,falcon";
+
+	aliases {
+		spi0 = &ebu_cs0;
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x4000000>;  // 64M at 0x0
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@3800000 {
+			compatible = "ramoops";
+			reg = <0x3800000 0x10000>;
+			console-size = <0x8000>;
+			record-size = <0x4000>;
+			pmsg-size = <0x0>;
+			ecc-size = <0x0>;
+		};
+	};
+
+	clocks {
+		compatible = "simple-bus";
+
+		cpu_clk: cpu {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <400000000>;
+			clock-output-names = "cpu";
+		};
+
+		io_clk: io {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <200000000>;
+			clock-output-names = "io";
+		};
+
+		fpi_clk: fpi {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <100000000>;
+			clock-output-names = "fpi";
+		};
+	};
+
+
+	pinctrl {
+		compatible = "lantiq,pinctrl-falcon";
+
+		asc0_func1: func1 {
+			func1_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func1_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <0>;
+			};
+		};
+		asc0_func2: func2 {
+			func2_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <0>;
+			};
+			func2_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+		asc0_func3: func3 {
+			func3_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func3_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+	};
+
+	pinselect-asc0 {
+		compatible = "lantiq,pinselect-asc0";
+		pinctrl-names = "asc0", "func1", "func2", "func3";
+		pinctrl-0 = <&asc0_pins>;
+		pinctrl-1 = <&asc0_func1>;
+		pinctrl-2 = <&asc0_func2>;
+		pinctrl-3 = <&asc0_func3>;
+	};
+};
+
+/*
+ * Both ICUs. falcon.dtsi lists only ICU0 ("Number of ICUs isn't known"); the SoC has one per VPE,
+ * 0x1F880200 for VPE0 and 0x1F880300 for VPE1 (measured: the vendor sfp_i2c firmware routes GPIO1 to VPE1 through
+ * ICU1 IM1, 0x1F880330). An SMP kernel maps one per possible CPU (arch/mips/lantiq/irq.c icu_of_init panics without
+ * it); a UP kernel uses the first only.
+ */
+&icu0 {
+	reg = <0x80200 0xc8>, <0x80300 0xc8>;
+};
+
+&serial0 {
+	pinctrl-names = "default";
+	/* use "empty" pinctrl to leave setting from u-boot enabled */
+	pinctrl-0 = < >;
+};
+
+/* the SoC's I2C master would own GPIO 39/40 — the pins mod_sfp_i2c's census and its EEPROM engine drive; no driver may bind */
+&i2c {
+	status = "disabled";
+};
+
+&ebu_cs0 {
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <100000000>;
+		spi-rx-bus-width = <4>;
+	};
+};

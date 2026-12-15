@@ -1,0 +1,887 @@
+diff --git a/package/base-files/Makefile b/package/base-files/Makefile
+index 19451a6a7e5b9f44d9f6c8259e18afaf09a08a9e..cb488d02bcc9ff03cc27ce00b3ba919fa1729272 100644
+--- a/package/base-files/Makefile
++++ b/package/base-files/Makefile
+@@ -9,13 +9,16 @@
+ include $(TOPDIR)/rules.mk
+ include $(INCLUDE_DIR)/kernel.mk
+ include $(INCLUDE_DIR)/version.mk
++# Peter-Pon: the release label, from its one home (a tree without that file says "dev")
++-include $(TOPDIR)/package/gpon/omci-utils-ng/peterpon_release.mk
++PETERPON_LABEL ?= dev
+ include $(INCLUDE_DIR)/feeds.mk
+ 
+ PKG_NAME:=base-files
+ PKG_FLAGS:=nonshared
+ PKG_RELEASE:=$(COMMITCOUNT)
+ 
+-PKG_FILE_DEPENDS:=$(PLATFORM_DIR)/ $(GENERIC_PLATFORM_DIR)/base-files/
++PKG_FILE_DEPENDS:=$(PLATFORM_DIR)/ $(GENERIC_PLATFORM_DIR)/base-files/ $(wildcard $(TOPDIR)/package/gpon/omci-utils-ng/peterpon_release.mk)
+ PKG_BUILD_DEPENDS:=usign/host ucert/host
+ PKG_LICENSE:=GPL-2.0
+ 
+@@ -192,6 +195,11 @@ define Package/base-files/install
+ 		$(1)/etc/openwrt_release \
+ 		$(1)/etc/openwrt_version \
+ 		$(1)/usr/lib/os-release
++	# Peter-Pon: the release DESCRIPTION names the firmware — what the stock System card's
++	# Firmware Version, `ubus call system board` and the other-slot inspector show. ID, release, revision, feeds and image file
++	# names stay OpenWrt's. The label is package/gpon/omci-utils-ng/peterpon_release.mk's.
++	$(SED) "s#^DISTRIB_DESCRIPTION='\(.*\)'#DISTRIB_DESCRIPTION='Peter-Pon $(PETERPON_LABEL) (\1)'#" $(1)/etc/openwrt_release
++	$(SED) 's#^PRETTY_NAME="\(.*\)"#PRETTY_NAME="Peter-Pon $(PETERPON_LABEL) (\1)"#' $(1)/usr/lib/os-release
+ 
+ 
+ 	$(SED) "s#%PATH%#$(TARGET_INIT_PATH)#g" \
+@@ -258,8 +266,17 @@ endif
+ 
+ ifneq ($(CONFIG_USE_APK),)
+ 	mkdir -p $(1)/etc/apk/repositories.d
++ifeq ($(CONFIG_TARGET_lantiq_falcon),y)
++	# MA5671A port: packages here are arch mips_34kc_16k (16 KiB pages); no
++	# OpenWrt feed carries that arch and this build publishes none, so the image ships NO default feed (no URL to fail on)
++	( echo '# No default package feed: this image runs 16 KiB pages and its packages use the architecture mips_34kc_16k,'; \
++	  echo '# which the OpenWrt feeds do not carry (their mips_24kc packages would crash here).'; \
++	  echo '# Build a package with this image'"'"'s SDK and install it with: apk add --allow-untrusted <file>.apk'; \
++	  echo '# or list a feed of your own in /etc/apk/repositories.d/customfeeds.list' ) > $(1)/etc/apk/repositories.d/distfeeds.list
++else
+ 	$(call FeedSourcesAppendAPK,$(1)/etc/apk/repositories.d/distfeeds.list)
+ 	$(VERSION_SED_SCRIPT) $(1)/etc/apk/repositories.d/distfeeds.list
++endif
+ 
+ 	rm -f $(1)/etc/uci-defaults/13_fix-group-user
+ 	rm -f $(1)/sbin/pkg_check
+diff --git a/package/base-files/files/etc/init.d/boot b/package/base-files/files/etc/init.d/boot
+index b86ae1c1f12429bef004d569455b098ffb60eda9..dc879e637eee0329789133cfabf0fc2c3a632d97 100755
+--- a/package/base-files/files/etc/init.d/boot
++++ b/package/base-files/files/etc/init.d/boot
+@@ -45,10 +45,9 @@ boot() {
+ 	[ "$FAILSAFE" = "true" ] && touch /tmp/.failsafe
+ 
+ 	# update wifi config before additional ieee80211 hotplug events
+-	# get executed because of '/sbin/kmodloader' kmod loading.
+ 	[ -f /etc/board.json ] && /sbin/wifi config
+ 
+-	/sbin/kmodloader
++	# no kmodloader: the kernel has no loadable-module support (every driver is linked in)
+ 
+ 	uci_apply_defaults
+ 	sync
+diff --git a/package/base-files/files/etc/profile b/package/base-files/files/etc/profile
+index c4b13fc4287fb5c9cb2c8bb1e69496fbe3d052d2..f87046fb0d84ea0b2f5bf3fc77b10b1236409a0d 100644
+--- a/package/base-files/files/etc/profile
++++ b/package/base-files/files/etc/profile
+@@ -1,7 +1,9 @@
+ unset FAILSAFE
+ [ -e /tmp/.failsafe ] && export FAILSAFE=1
+ 
+-[ -f /etc/banner ] && cat /etc/banner
++# Peter-Pon: on a terminal the banner is drawn (animated) by /usr/libexec/peterpon-banner (luci-app-gpon), which prints nothing
++# when it fails; then, and without a terminal, the static /etc/banner (the same art).
++[ -f /etc/banner ] && { [ -t 1 ] && /usr/libexec/peterpon-banner 2>/dev/null || cat /etc/banner; }
+ [ -n "$FAILSAFE" ] && [ -f /etc/banner.failsafe ] && cat /etc/banner.failsafe
+ 
+ if grep -Fsq '/ overlay ro,' /proc/mounts ; then
+diff --git a/package/base-files/files/etc/rc.common b/package/base-files/files/etc/rc.common
+index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138ad976fe6 100755
+--- a/package/base-files/files/etc/rc.common
++++ b/package/base-files/files/etc/rc.common
+@@ -1,12 +1,49 @@
+ #!/bin/sh
+ # Copyright (C) 2006-2012 OpenWrt.org
+ 
++# Fast path for "<initscript> running" with no instance argument — the query procd itself runs after every
++# `service set` (procd service/service.c) and rpcd's `rc list` runs per procd script. It answers exactly what the
++# generic path below answers (procd_lock, then procd_running on the script's basename), without sourcing
++# functions.sh, jshn.sh, procd.sh and the script. Taken ONLY when the script's sole USE_PROCD line is the plain
++# declaration and the script never mentions service_running (a script that overrides it — the hook form used by
++# e.g. umdns, udebug — takes the generic path) nor runs `set -…` at top level (under set -e the generic path can exit
++# early), when the name needs no JSON escaping and does not start with '-', and without INIT_TRACE,
++# PROCD_DEBUG or IPKG_INSTROOT.
++if [ "$2" = running ] && [ $# -eq 2 ] && [ -z "$INIT_TRACE$PROCD_DEBUG$IPKG_INSTROOT" ] && [ -f "$1" ]; then
++	case "$1" in
++	*[!A-Za-z0-9._/-]*|*/) ;;
++	*/*)
++		if [ "$(grep -sF -e USE_PROCD -e service_running -e 'set -' "$1")" = "USE_PROCD=1" ]; then
++			__rc_n="${1##*/}"
++			__rc_b="$1"
++			[ -L "$1" ] && __rc_b="$(readlink "$1")"
++			__rc_b="${__rc_b##*/}"
++			case "$__rc_b" in
++			""|-*|*[!A-Za-z0-9._-]*) ;;
++			*)
++				flock -n 1000 &> /dev/null
++				if [ "$?" != "0" ]; then
++					exec 1000>"/var/lock/procd_${__rc_b}.lock"
++					flock 1000
++					if [ "$?" != "0" ]; then
++						logger "warning: procd flock for $__rc_b failed"
++					fi
++				fi
++				[ "$(ubus call service list "{ \"name\": \"$__rc_n\" }" | jsonfilter -l 1 -e "@['$__rc_n'].instances[*].running")" = "true" ]
++				exit
++			;;
++			esac
++		fi
++	;;
++	esac
++fi
++
+ . $IPKG_INSTROOT/lib/functions.sh
+ . $IPKG_INSTROOT/lib/functions/service.sh
+ 
+ initscript=$1
+ action=${2:-help}
+-shift 2
++shift 2; __rc_basename() { if [ "$#" = 1 ]; then case "$1" in ""|*/|-*|*$'\n'*) ;; *) __rc_bn="${1##*/}"; return 0 ;; esac; fi; __rc_bn="$(basename "$@")"; }
+ 
+ start() {
+ 	return 0
+@@ -36,14 +73,14 @@ shutdown() {
+ }
+ 
+ disable() {
+-	name="$(basename "${initscript}")"
++	__rc_basename "${initscript}"; name="$__rc_bn"
+ 	rm -f "$IPKG_INSTROOT"/etc/rc.d/S??$name
+ 	rm -f "$IPKG_INSTROOT"/etc/rc.d/K??$name
+ }
+ 
+ enable() {
+ 	err=1
+-	name="$(basename "${initscript}")"
++	__rc_basename "${initscript}"; name="$__rc_bn"
+ 	[ "$START" ] && \
+ 		ln -sf "../init.d/$name" "$IPKG_INSTROOT/etc/rc.d/S${START}${name##S[0-9][0-9]}" && \
+ 		err=0
+@@ -54,7 +91,7 @@ enable() {
+ }
+ 
+ enabled() {
+-	name="$(basename "${initscript}")"
++	__rc_basename "${initscript}"; name="$__rc_bn"
+ 	name="${name##[SK][0-9][0-9]}"
+ 	{
+ 		[ -z "${START:-}" ] || [ -L "$IPKG_INSTROOT/etc/rc.d/S${START}$name" ]
+@@ -73,7 +110,7 @@ extra_command() {
+ 	local cmd="$1"
+ 	local help="$2"
+ 
+-	local extra="$(printf "%-16s%s" "${cmd}" "${help}")"
++	local extra="${cmd}"; [ "${#cmd}" -ge 16 ] || { extra="${cmd}                "; extra="${extra:0:16}"; }; extra="${extra}${help}"; while :; do case "$extra" in *$'\n') extra="${extra%?}" ;; *) break ;; esac; done
+ 	ALL_HELP="${ALL_HELP}\t${extra}\n"
+ 	ALL_COMMANDS="${ALL_COMMANDS} ${cmd}"
+ }
+@@ -103,7 +140,7 @@ service_triggers() {
+ service_running() {
+ 	local instance="${1:-*}"
+ 
+-	procd_running "$(basename $initscript)" "$instance"
++	__rc_basename $initscript || true; procd_running "$__rc_bn" "$instance"
+ }
+ 
+ ${INIT_TRACE:+set -x}
+@@ -129,7 +166,7 @@ extra_command "enabled" "Check if service is started on boot"
+ 	rc_procd() {
+ 		local method="set"
+ 		[ -n "$2" ] && method="add"
+-		procd_open_service "$(basename ${basescript:-$initscript})" "$initscript"
++		__rc_basename ${basescript:-$initscript} || true; procd_open_service "$__rc_bn" "$initscript"
+ 		"$@"
+ 		procd_close_service "$method"
+ 	}
+@@ -148,7 +185,7 @@ extra_command "enabled" "Check if service is started on boot"
+ 
+ 	info() {
+ 		json_init
+-		json_add_string name "$(basename ${basescript:-$initscript})"
++		__rc_basename ${basescript:-$initscript} || true; json_add_string name "$__rc_bn"
+ 		json_add_boolean verbose "1"
+ 		_procd_ubus_call list
+ 	}
+@@ -156,7 +193,7 @@ extra_command "enabled" "Check if service is started on boot"
+ 	stop() {
+ 		procd_lock
+ 		stop_service "$@"
+-		procd_kill "$(basename ${basescript:-$initscript})" "$1"
++		__rc_basename ${basescript:-$initscript} || true; procd_kill "$__rc_bn" "$1"
+ 		if eval "type service_stopped" 2>/dev/null >/dev/null; then
+ 			service_stopped
+ 		fi
+@@ -179,7 +216,7 @@ extra_command "enabled" "Check if service is started on boot"
+ 		if eval "type status_service" 2>/dev/null >/dev/null; then
+ 			status_service "$@"
+ 		else
+-			_procd_status "$(basename ${basescript:-$initscript})" "$1"
++			__rc_basename ${basescript:-$initscript} || true; _procd_status "$__rc_bn" "$1"
+ 		fi
+ 	}
+ }
+diff --git a/package/base-files/files/lib/upgrade/keep.d/base-files-essential b/package/base-files/files/lib/upgrade/keep.d/base-files-essential
+index 76abf070c6011e633c636cf1693c6b44511e623e..769cadcdc4f8629ba285227d3b2a3836081a14f8 100644
+--- a/package/base-files/files/lib/upgrade/keep.d/base-files-essential
++++ b/package/base-files/files/lib/upgrade/keep.d/base-files-essential
+@@ -1,6 +1,8 @@
+ # Essential files that will be always kept
+ /etc/hosts
+-/etc/inittab
++# /etc/inittab is NOT always kept (MA5671A): it is a base-files conffile, so sysupgrade keeps it only when it
++# differs from the image's own (its checksum in /lib/apk/packages/base-files.conffiles_static) - an owner's inittab is kept, an
++# unchanged default is not carried over the next image's default (an always-kept lantiq default once outlived its retirement).
+ /etc/group
+ /etc/passwd
+ /etc/shadow
+diff --git a/package/boot/uboot-tools/Makefile b/package/boot/uboot-tools/Makefile
+index bd1e6a973a6ba651d35312794c5ffc0a9ba437ac..58464c4f72466ee4e422a9403fc217411523455a 100644
+--- a/package/boot/uboot-tools/Makefile
++++ b/package/boot/uboot-tools/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_DISTNAME:=u-boot
+ PKG_VERSION:=2026.10
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ 
+ PKG_SOURCE:=$(PKG_DISTNAME)-$(PKG_VERSION).tar.bz2
+ PKG_SOURCE_URL:= \
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/fw_defaults b/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
+index 42558aaa88395494e7a4fdd7b7c8b82df8814c77..e852fbf2377f62a4da64d53c7fafd5160fc9011b 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
++++ b/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
+@@ -14,4 +14,10 @@ board_config_update
+ 
+ board_config_flush
+ 
++# MA5671A: the copy of the whole U-Boot environment fw_loadenv made above is read by the lines above and by
++# nothing else, and on this 16 KiB-page tmpfs its one-value-per-file layout held 1,296 kB of RAM for the life of the boot
++# (/tmp/run/uboot-env) — beside a readable copy of the unit's calibration (goi_config) and PLOAM
++# password. Removed once read; a later board_detect run loads it again (fw_loadenv), and fw_printenv stays the reader.
++rm -rf /var/run/uboot-env
++
+ exit 0
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/lantiq b/package/boot/uboot-tools/uboot-envtools/files/lantiq
+index 5fe48d3112bfe57f0c60855025f4288bc00a270b..03cb5e3c70b32e7d964c22a49652fd853ccb551a 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/lantiq
++++ b/package/boot/uboot-tools/uboot-envtools/files/lantiq
+@@ -2,15 +2,93 @@
+ # Copyright (C) 2012 OpenWrt.org
+ #
+ 
+-[ -e /etc/config/ubootenv ] && exit 0
+-
+-touch /etc/config/ubootenv
+-
+ . /lib/uboot-envtools.sh
+ . /lib/functions.sh
+ 
+ board=$(board_name)
+ 
++# Falcon SFP sticks (huawei,ma5671a: our device profile; lantiq,falcon-sfp: upstream's generic
++# profile). ONE image runs on every Falcon stick we support, so WHICH environment the boot loader keeps is decided by the
++# SIZE of the partition named "uboot_env" (/proc/mtd), never by a board name:
++#   >= 0x50000 (the MA5671A's 512 KiB): the REDUNDANT pair, 64 KiB copies at +0x0 and +0x40000 — U-Boot's two-copy
++#     protocol, which fw_setenv follows (the real one); this partition holds the unit's only goi_config;
++#   >= 0x10000 (a T&W board's 64 KiB, the Zyxel PMG3000-D20B): ONE 64 KiB copy at +0x0 (a 4-byte CRC, no
++#     flag byte), read and written by fw_printenv / fw_setenv and our programs as uboot-envtools handles any non-redundant env
++#     (the board's own firmware writes it too);
++#   smaller, no such partition, or two named so: no environment (no fw_env.config line).
++# The same rule, for a program running in preinit: omci-utils-ng omng_envsafe.h omng_envsafe_copies + omng_env.c
++# omng_uenv_preinit_cfg. The two must agree: change them together.
++# ⚠ ubootenv_add_uci_config takes ONE (dev,offset,envsize,secsize[,numsectors]) tuple per call and uboot-envtools.sh emits
++#   one /etc/fw_env.config line per ubootenv section: the pair is two calls. On the MA5671A (its uboot_env is mtd1) they
++#   name the copies at /dev/mtd1 0x0 and 0x40000, 0x10000 bytes each in a 0x10000 sector.
++falcon_env_part() { # -> "IDX HEXSIZE" of the ONE /proc/mtd row named "uboot_env", nothing otherwise
++	awk '$4 == "\"uboot_env\"" { n++; r = $1 " " $2 } END { if (n == 1) print r }' /proc/mtd 2>/dev/null
++}
++
++falcon_hex_ok() { # HEX: 1-8 hex digits
++	case "$1" in ""|*[!0-9a-fA-F]*) return 1 ;; esac
++	[ "${#1}" -le 8 ]
++}
++
++falcon_add_env() {
++	local row idx size
++	row="$(falcon_env_part)"
++	idx="${row%%:*}"
++	idx="${idx#mtd}"
++	size="${row#* }"
++	case "$idx" in ""|*[!0-9]*) return 0 ;; esac
++	falcon_hex_ok "$size" || return 0
++	size=$((0x$size))
++	if [ "$size" -ge $((0x50000)) ]; then
++		ubootenv_add_uci_config "/dev/mtd$idx" "0x0" "0x10000" "0x10000" "1"
++		ubootenv_add_uci_config "/dev/mtd$idx" "0x40000" "0x10000" "0x10000" "1"
++	elif [ "$size" -ge $((0x10000)) ]; then
++		ubootenv_add_uci_config "/dev/mtd$idx" "0x0" "0x10000" "0x10000" "1"
++	fi
++}
++
++falcon_num_ok() { # an fw_env.config number: 0x + 1-8 hex digits, or 1-9 decimal digits
++	case "$1" in
++	0x*) falcon_hex_ok "${1#0x}" ;;
++	""|*[!0-9]*) return 1 ;;
++	*) [ "${#1}" -le 9 ] ;;
++	esac
++}
++
++# A KEPT configuration (sysupgrade keeps /etc/config/ubootenv and /etc/fw_env.config) that names a copy lying past the end of
++# its /dev/mtdN partition — the MA5671A pair kept on a board whose uboot_env is 64 KiB: fw_printenv
++# then fails (-5) and prints uboot-envtools' built-in defaults — is not this unit's layout. Returns 1 for such a file; a file
++# whose every copy fits (the MA5671A's own pair on its 512 KiB) is left exactly as it is.
++falcon_kept_fits() {
++	local dev off len rest idx size
++	[ -r /etc/fw_env.config ] || return 0
++	while read -r dev off len rest; do
++		case "$dev" in /dev/mtd[0-9]*) ;; *) continue ;; esac
++		idx="${dev#/dev/mtd}"
++		case "$idx" in *[!0-9]*) continue ;; esac
++		falcon_num_ok "$off" && falcon_num_ok "$len" || continue
++		size="$(awk -v m="mtd$idx:" '$1 == m { print $2 }' /proc/mtd 2>/dev/null)"
++		falcon_hex_ok "$size" || continue
++		[ $((off + len)) -le $((0x$size)) ] || return 1
++	done < /etc/fw_env.config
++	return 0
++}
++
++case "$board" in
++huawei,ma5671a|\
++lantiq,falcon-sfp)
++	if ! falcon_kept_fits; then
++		rm -f /etc/config/ubootenv /etc/fw_env.config
++		. /lib/functions/omng_say.sh
++		omng_say uboot-envtools "/etc/fw_env.config named a copy of the boot loader settings past the end of its partition: written again from the partition's size." warn
++	fi
++	;;
++esac
++
++[ -e /etc/config/ubootenv ] && exit 0
++
++touch /etc/config/ubootenv
++
+ case "$board" in
+ bt,homehub-v2b|\
+ siemens,gigaset-sx76x)
+@@ -19,6 +97,10 @@ siemens,gigaset-sx76x)
+ bt,homehub-v3a)
+ 	ubootenv_add_uci_config "/dev/mtd2" "0x0" "0x4000" "0x4000" "1"
+ 	;;
++huawei,ma5671a|\
++lantiq,falcon-sfp)
++	falcon_add_env
++	;;
+ zyxel,p-2812hnu-f1)
+ 	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x2000" "0x20000" "1"
+ 	;;
+diff --git a/package/kernel/lantiq/ltq-ifxos/Makefile b/package/kernel/lantiq/ltq-ifxos/Makefile
+index 3eb3a53b5480e0f0a119fb8d68871a7ef83a6494..db8671dabacde4f848d13d789e26f01a69c6c46e 100644
+--- a/package/kernel/lantiq/ltq-ifxos/Makefile
++++ b/package/kernel/lantiq/ltq-ifxos/Makefile
+@@ -26,6 +26,9 @@ PKG_FIXUP:=autoreconf
+ PKG_BUILD_FLAGS:=no-mold
+ 
+ include $(INCLUDE_DIR)/package.mk
++# development fragments beside these packages, read where the tree has them (one may name a kernel tree with module support
++# to build the .ko files against: GPON_KO_TREE)
++-include $(wildcard $(TOPDIR)/package/gpon/*.mk)
+ 
+ define KernelPackage/ltq-ifxos
+   SECTION:=sys
+@@ -37,9 +40,27 @@ define KernelPackage/ltq-ifxos
+   AUTOLOAD:=$(call AutoLoad,10,drv_ifxos)
+ endef
+ 
++# FALC ON: BUILT IN, NOT INSTALLED. drv_ifxos is linked into the falcon kernel
++# with the GPON drivers (a kernel patch of ours; target/linux/lantiq/gpon-builtin.sh unpacks this package's tarball and applies
++# patches/ there). Where GPON_KO_TREE names a kernel tree with module support, the package builds src/drv_ifxos.ko and
++# libifxos.a (InstallDev: the GPON drivers' and userland's headers); it installs no module on falcon. The other lantiq
++# subtargets keep the module.
++define KernelPackage/ltq-ifxos/lantiq/falcon
++  FILES:=
++  AUTOLOAD:=
++endef
++
+ MAKE_FLAGS += \
+ 	$(KERNEL_MAKE_FLAGS)
+ 
++# The GPON drivers (drv_ifxos with them) are built -O2 and without DSP ASE instructions, as one set. The kernel itself is
++#   built -Os (CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE, for its RAM footprint); kbuild appends CFLAGS_MODULE after the kernel's
++#   own -O level (scripts/Makefile.lib: `c_flags = … $(_c_flags) $(modkern_cflags)`), so this one variable sets theirs.
++#   -mdsp would need -ffixed-ac1hi -ffixed-ac1lo -ffixed-ac2hi -ffixed-ac2lo -ffixed-ac3hi -ffixed-ac3lo beside it: the
++#   accumulators $ac1-$ac3 belong to user programs. If the kernel is ever built -O2 again, KERNEL_CFLAGS needs
++#   -fno-tree-vectorize and this line -ftree-vectorize -fvect-cost-model=very-cheap as well.
++MAKE_FLAGS += CFLAGS_MODULE="-O2 -mno-dsp"
++
+ CONFIGURE_ARGS += \
+ 	ARCH=$(LINUX_KARCH) \
+ 	--enable-linux-26 \
+@@ -54,4 +75,12 @@ define Build/InstallDev
+ 	$(CP) $(PKG_BUILD_DIR)/src/.libs/libifxos.a $(1)/usr/lib/libifxos.a
+ endef
+ 
++# Built into the kernel, not installed: the falcon kernel has no loadable-module support, so nothing is compiled here unless a
++# kernel tree to build modules against is named (GPON_KO_TREE)
++ifeq ($(CONFIG_TARGET_lantiq_falcon)$(GPON_KO_TREE),y)
++  Build/Configure:=
++  Build/Compile:=
++  Build/InstallDev:=
++endif
++
+ $(eval $(call KernelPackage,ltq-ifxos))
+diff --git a/package/libs/libubox/Makefile b/package/libs/libubox/Makefile
+index 7dbd5769882d0b58a9778a1831a374cabc0f90e5..8636da6654ac53f38bfa1e4836d4e48b4fe56f84 100644
+--- a/package/libs/libubox/Makefile
++++ b/package/libs/libubox/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=libubox
+-PKG_RELEASE=1
++PKG_RELEASE=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/libubox.git
+diff --git a/package/libs/toolchain/Makefile b/package/libs/toolchain/Makefile
+index 37f23902d26b7d6ee9d25859f68afd9b05e03dbf..6fa0abaa3874e3b2863ccdfa15aa3db15e9f02fa 100644
+--- a/package/libs/toolchain/Makefile
++++ b/package/libs/toolchain/Makefile
+@@ -7,7 +7,7 @@
+ 
+ include $(TOPDIR)/rules.mk
+ PKG_NAME:=toolchain
+-PKG_RELEASE:=5
++PKG_RELEASE:=7
+ 
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ PKG_LICENSE:=GPL-3.0-with-GCC-exception
+diff --git a/package/libs/uclient/Makefile b/package/libs/uclient/Makefile
+index 45304e71bfb1200c4423800b4b9b897cf1e3e04c..d999d632b738e43fcd48a34ad34b65fbf93c33df 100644
+--- a/package/libs/uclient/Makefile
++++ b/package/libs/uclient/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uclient
+-PKG_RELEASE=1
++PKG_RELEASE=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uclient.git
+diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
+index 07c4b23e8141f4b131804acf903ccb9095405ffe..34e1c0f84b42a52d3da8ab41dd54970115561a19 100644
+--- a/package/libs/ustream-ssl/Makefile
++++ b/package/libs/ustream-ssl/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ustream-ssl
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustream-ssl.git
+diff --git a/package/libs/zlib/Makefile b/package/libs/zlib/Makefile
+index 16bda3951300e0d3c7bc76dbb486a2eb8860d427..c6f76a8ca9bef4d00539843130ca45c9cebef54a 100644
+--- a/package/libs/zlib/Makefile
++++ b/package/libs/zlib/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=zlib
+ PKG_VERSION:=2.3.3
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git
+diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
+index 0987281714b3f53743215436550decfffc5c2a2f..d3862aebe21aee66a0c87912ffdccbe1d4493ef2 100644
+--- a/package/network/config/firewall4/Makefile
++++ b/package/network/config/firewall4/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=firewall4
+-PKG_RELEASE:=1
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
+diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
+index 6848b5f64a1d9fa608b6cc21593d2b7854e0f128..b5c3ab775fbca9bbc9e45719d6f973cf02030300 100644
+--- a/package/network/config/netifd/Makefile
++++ b/package/network/config/netifd/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=netifd
+-PKG_RELEASE:=1
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
+diff --git a/package/network/config/netifd/files/etc/init.d/packet_steering b/package/network/config/netifd/files/etc/init.d/packet_steering
+index 5266a931aee6e3a42b31a5e94465e498bcbadd5d..eda4463d6e2085b8314d28d7c0762ff17ab9ee29 100755
+--- a/package/network/config/netifd/files/etc/init.d/packet_steering
++++ b/package/network/config/netifd/files/etc/init.d/packet_steering
+@@ -1,6 +1,9 @@
+ #!/bin/sh /etc/rc.common
+ 
+-START=25
++# MA5671A: START 25 -> 45, after omcid (33, which enables the LAN port): ~0.5 s of the boot's queue leaves
++# the LAN's path. On this board it finds nothing to steer (the GPON netdevs have no parent device link, which packet-steering.uc
++# requires); its interface and reload triggers act from S45 on, as they did from S25.
++START=45
+ USE_PROCD=1
+ 
+ start_service() {
+diff --git a/package/network/config/netifd/files/lib/netifd/main.uc b/package/network/config/netifd/files/lib/netifd/main.uc
+index 56911347a75d1b85211eecf3cc33d34d93924041..aff9e0587787fa2e42fe1bf4b867d5efa30d91b9 100644
+--- a/package/network/config/netifd/files/lib/netifd/main.uc
++++ b/package/network/config/netifd/files/lib/netifd/main.uc
+@@ -81,8 +81,10 @@ if (access(wireless_module, "r")) {
+ 	} catch (e) {
+ 		netifd.log(netifd.L_WARNING, `Error loading wireless module: ${e}\n${e.stacktrace[0].context}\n`);
+ 	}
+-} else {
+-	netifd.log(netifd.L_WARNING, `Wireless module not found\n`);
++} else if (access(wireless_module)) {
++	/* present but not readable: a broken install, worth a warning. A wireless.uc that is simply
++	   absent (no wifi-scripts: a device without Wi-Fi) is the normal case and says nothing. */
++	netifd.log(netifd.L_WARNING, `Wireless module ${wireless_module} is not readable\n`);
+ }
+ 
+ const proto_module = dirname(sourcepath()) + "/proto.uc";
+diff --git a/package/network/services/dnsmasq/files/dnsmasq.init b/package/network/services/dnsmasq/files/dnsmasq.init
+index fe1cb0431a6b0fa87b62bfd4c87b7786fb28d8bb..a9af5e518779b93da674dadc58db5d03bac2b805 100755
+--- a/package/network/services/dnsmasq/files/dnsmasq.init
++++ b/package/network/services/dnsmasq/files/dnsmasq.init
+@@ -1,7 +1,13 @@
+ #!/bin/sh /etc/rc.common
+ # Copyright (C) 2007-2012 OpenWrt.org
+ 
+-START=19
++# MA5671A: START 19 -> 60, after the GPON chain (START 21-34: recover_goi .. omcid, load_ocal) and after
++# uhttpd (START 50), so neither waits behind dnsmasq's 2.5-2.8 s start (measured with init_debug=2). Measured with START=35 first: the chain
++# and omcid's LAN enable came 1.2-1.4 s earlier but LuCI's :80 answered 2 s LATER (uhttpd behind dnsmasq) — hence 60. Nothing
++# before START 60 resolves a name (no init script from 20 to 50 uses nslookup/wget/uclient/ntpd/resolv); the first DNS user is sysntpd (98);
++# odhcpd is not installed. The configuration (pristine defaults) is unchanged; dnsmasq follows interfaces that came up
++# before it as on a restart.
++START=60
+ 
+ USE_PROCD=1
+ PROG=/usr/sbin/dnsmasq
+diff --git a/package/network/services/dropbear/files/dropbear.init b/package/network/services/dropbear/files/dropbear.init
+index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..dbdd1553d09543c12d5ca2b643f70a330b5b30e6 100755
+--- a/package/network/services/dropbear/files/dropbear.init
++++ b/package/network/services/dropbear/files/dropbear.init
+@@ -2,7 +2,10 @@
+ # Copyright (C) 2006-2010 OpenWrt.org
+ # Copyright (C) 2006 Carlos Sobrinho
+ 
+-START=19
++# MA5671A: START 19 -> 39, after omcid (33, which enables the LAN port) and after the firewall (38), so ssh
++# listens only under a loaded ruleset; its ~1 s start (longer on a first boot's host-key generation) leaves the LAN's path. ssh now
++# answers a second or two after the first ping instead of with it. STOP unchanged.
++START=39
+ STOP=50
+ 
+ USE_PROCD=1
+diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
+index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..19f17338395d5eacce4a16a0275fa83351234bac 100755
+--- a/package/network/services/uhttpd/files/uhttpd.init
++++ b/package/network/services/uhttpd/files/uhttpd.init
+@@ -49,12 +49,15 @@ generate_keys() {
+ 
+ 	# Prefer px5g for certificate generation (existence evaluated last)
+ 	local GENKEY_CMD=""
+-	local KEY_OPTS="rsa:${bits:-2048}"
+-	local UNIQUEID=$(dd if=/dev/urandom bs=1 count=4 | hexdump -v -e '1/1 "%02x"')
+-	[ "$key_type" = "ec" ] && KEY_OPTS="ec -pkeyopt ec_paramgen_curve:${ec_curve:-P-384}"
+ 	[ -x "$OPENSSL_BIN" ] && GENKEY_CMD="$OPENSSL_BIN req -x509 -sha256 -outform der -nodes"
+ 	[ -x "$PX5G_BIN" ] && GENKEY_CMD="$PX5G_BIN selfsigned -der"
+-	[ -n "$GENKEY_CMD" ] && {
++	# no generator installed (an image without px5g/openssl): nothing to do, and no random id to draw
++	[ -n "$GENKEY_CMD" ] || return 0
++
++	local KEY_OPTS="rsa:${bits:-2048}"
++	local UNIQUEID=$(dd if=/dev/urandom bs=1 count=4 2>/dev/null | hexdump -e '1/1 "%02x"')
++	[ "$key_type" = "ec" ] && KEY_OPTS="ec -pkeyopt ec_paramgen_curve:${ec_curve:-P-384}"
++	{
+ 		$GENKEY_CMD \
+ 			-days ${days:-397} -newkey ${KEY_OPTS} -keyout "${UHTTPD_KEY}.new" -out "${UHTTPD_CERT}.new" \
+ 			-subj /C="${country:-ZZ}"/ST="${state:-Somewhere}"/L="${location:-Unknown}"/O="${organization:-OpenWrt$UNIQUEID}"/CN="${commonname:-OpenWrt}" \
+@@ -170,7 +173,9 @@ start_instance()
+ 	append_arg "$cfg" tcp_keepalive "-A"
+ 	append_arg "$cfg" error_page "-E"
+ 	append_arg "$cfg" max_requests "-n" 3
+-	append_arg "$cfg" max_requests_per_source "-W"
++	# MA5671A: no per-source cap on the script slots unless the owner sets max_requests_per_source (uhttpd's own default,
++	# half of max_requests, would hold one browser - or every browser behind the router's NAT - to 2 of the 3 slots)
++	append_arg "$cfg" max_requests_per_source "-W" 0
+ 	append_arg "$cfg" max_connections "-N"
+ 
+ 	append_bool "$cfg" no_ubusauth "-a" 0
+diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
+index e06d115493f1a248ec5d681ffa214abe9b5b160c..327680808ac6e980be03b742f6298d14e664d7b2 100644
+--- a/package/system/fstools/Makefile
++++ b/package/system/fstools/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=fstools
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
+diff --git a/package/system/mtd/src/mtd.c b/package/system/mtd/src/mtd.c
+index e86582a4b40ccd5c03be7e579b30f35437eb996a..4ce5a34a1faf6593fac19d5e42da4aed339e715d 100644
+--- a/package/system/mtd/src/mtd.c
++++ b/package/system/mtd/src/mtd.c
+@@ -90,6 +90,10 @@ static char *tpl_uboot_args_part;
+ static int buflen = 0;
+ int quiet;
+ int no_erase;
++/* MA5671A: the write target was erased whole by -e just before, so the write loop does not erase each block
++ * again (a kept-settings sysupgrade erased every written block twice: ~92 ms each on an S25FL128S). The loop still walks the
++ * blocks — `e` is the offset the jffs2 append is placed at — it only skips the erase command. */
++int pre_erased;
+ int mtdsize = 0;
+ int erasesize = 0;
+ int jffs2_skip_bytes=0;
+@@ -330,7 +334,7 @@ mtd_unlock(const char *mtd)
+ static int
+ mtd_erase(const char *mtd)
+ {
+-	int fd;
++	int fd, failed = 0;
+ 	struct erase_info_user mtdEraseInfo;
+ 
+ 	if (quiet < 2)
+@@ -352,12 +356,16 @@ mtd_erase(const char *mtd)
+ 				fprintf(stderr, "\nSkipping bad block at 0x%x   ", mtdEraseInfo.start);
+ 		} else {
+ 			ioctl(fd, MEMUNLOCK, &mtdEraseInfo);
+-			if(ioctl(fd, MEMERASE, &mtdEraseInfo))
++			if(ioctl(fd, MEMERASE, &mtdEraseInfo)) {
+ 				fprintf(stderr, "Failed to erase block on %s at 0x%x\n", mtd, mtdEraseInfo.start);
++				failed = 1;
++			}
+ 		}
+ 	}
+ 
+ 	close(fd);
++	if (failed)
++		return -1;
+ 	return 0;
+ 
+ }
+@@ -679,7 +687,7 @@ resume:
+ 					continue;
+ 				}
+ 
+-				if (mtd_erase_block(fd, e + part_offset) < 0) {
++				if (!pre_erased && mtd_erase_block(fd, e + part_offset) < 0) {
+ 					if (next) {
+ 						if (w < e) {
+ 							write(fd, buf + offset, e - w);
+@@ -1066,7 +1074,9 @@ int main (int argc, char **argv)
+ 	unlocked = 0;
+ 	while (erase[i] != NULL) {
+ 		mtd_unlock(erase[i]);
+-		mtd_erase(erase[i]);
++		/* pre_erased only for a write to exactly that partition (no "a:b" list, no offset) whose every block erased */
++		if (mtd_erase(erase[i]) == 0 && strcmp(erase[i], device) == 0 && cmd == CMD_WRITE && part_offset == 0)
++			pre_erased = 1;
+ 		if (strcmp(erase[i], device) == 0)
+ 			unlocked = 1;
+ 		i++;
+diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
+index 52f1bfaab28046112ea0d3b035b868bfda7402ff..215c7ce1c7c5632d09f22e7c8ee3d9a2b146ccb7 100644
+--- a/package/system/procd/Makefile
++++ b/package/system/procd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=procd
+-PKG_RELEASE:=1
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
+diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
+index 59c841d5d6956480143f550ee0a8d970921640b0..d8fedd736e929953784a500e28d0775c07130c54 100644
+--- a/package/system/procd/files/procd.sh
++++ b/package/system/procd/files/procd.sh
+@@ -49,9 +49,9 @@ _PROCD_SERVICE=
+ 
+ procd_lock() {
+ 	local basescript=$(readlink "$initscript")
+-	local service_name="$(basename ${basescript:-$initscript})"
++	local service_name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${basescript:-$initscript} || true; service_name="$__rc_bn"; else service_name="$(basename ${basescript:-$initscript})"; fi
+ 
+-	flock -n 1000 &> /dev/null
++	if { true >&1000; } 2>/dev/null; then flock -n 1000 &> /dev/null; else false; fi
+ 	if [ "$?" != "0" ]; then
+ 		exec 1000>"$IPKG_INSTROOT/var/lock/procd_${service_name}.lock"
+ 		flock 1000
+@@ -304,7 +304,7 @@ _procd_add_interface_trigger() {
+ 
+ _procd_add_reload_interface_trigger() {
+ 	local script=$(readlink "$initscript")
+-	local name=$(basename ${script:-$initscript})
++	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+ 
+ 	_procd_open_trigger
+ 	_procd_add_interface_trigger "interface.*" $1 /etc/init.d/$name reload
+@@ -334,7 +334,7 @@ _procd_add_data_trigger() {
+ 
+ _procd_add_reload_data_trigger() {
+ 	local script=$(readlink "$initscript")
+-	local name=$(basename ${script:-$initscript})
++	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+ 
+ 	_procd_open_trigger
+ 	for t in "$@"; do
+@@ -405,7 +405,7 @@ _procd_add_action_mount_trigger() {
+ 	local mountpoints="$(procd_get_mountpoints "$@")"
+ 	[ "${mountpoints//[[:space:]]}" ] || return 0
+ 	local script=$(readlink "$initscript")
+-	local name=$(basename ${script:-$initscript})
++	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+ 
+ 	_procd_open_trigger
+ 	_procd_add_mount_trigger mount.add $action "$mountpoints"
+@@ -504,7 +504,7 @@ _procd_add_raw_trigger() {
+ 
+ _procd_add_reload_trigger() {
+ 	local script=$(readlink "$initscript")
+-	local name=$(basename ${script:-$initscript})
++	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+ 	local file
+ 
+ 	_procd_open_trigger
+diff --git a/package/system/rpcd/Makefile b/package/system/rpcd/Makefile
+index 165ba09e3c3c7b03950cc513849e1743c2b44c6e..3fcf32844612957fce76e14c01cb4af184f33b3e 100644
+--- a/package/system/rpcd/Makefile
++++ b/package/system/rpcd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=rpcd
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/rpcd.git
+diff --git a/package/system/rpcd/files/rpcd.init b/package/system/rpcd/files/rpcd.init
+index f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f..60c03b26eb81cdf7d15baa02373a47f7cd0a9684 100755
+--- a/package/system/rpcd/files/rpcd.init
++++ b/package/system/rpcd/files/rpcd.init
+@@ -1,6 +1,9 @@
+ #!/bin/sh /etc/rc.common
+ 
+-START=12
++# MA5671A: START 12 -> 35, after omcid (33, which enables the LAN port) and load_ocal (34): ~0.3 s of the
++# boot's one-at-a-time queue leaves the LAN's path. Nothing before 35 calls an rpcd object (session, uci, file, luci, luci.gpon,
++# omci.agent); the first caller is uhttpd (50). omci_agent (12) writes /etc/config/rpcd before rpcd reads it, as before.
++START=35
+ 
+ USE_PROCD=1
+ NAME=rpcd
+diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
+index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..75091d09312ac5953c8ad0c544996f1100bf5136 100644
+--- a/package/system/ubox/Makefile
++++ b/package/system/ubox/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ubox
+-PKG_RELEASE:=1
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
+@@ -23,16 +23,6 @@ define Package/ubox
+   CATEGORY:=Base system
+   DEPENDS:=+libubox +ubusd +ubus +libubus +libuci
+   TITLE:=OpenWrt system helper toolbox
+-  ALTERNATIVES:=\
+-    100:/sbin/rmmod:/sbin/kmodloader \
+-    100:/sbin/insmod:/sbin/kmodloader \
+-    100:/sbin/lsmod:/sbin/kmodloader \
+-    100:/sbin/modinfo:/sbin/kmodloader \
+-    100:/sbin/modprobe:/sbin/kmodloader
+-endef
+-
+-define Package/ubox/conffiles
+-/etc/modules.conf
+ endef
+ 
+ define Package/getrandom
+@@ -58,9 +48,12 @@ endef
+ define Package/ubox/install
+ 	$(INSTALL_DIR) $(1)/sbin $(1)/usr/sbin $(1)/lib $(1)/usr/bin $(1)/etc
+ 
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/{kmodloader,validate_data} $(1)/sbin/
++	# the kernel this tree
++	# builds has no module support (CONFIG_MODULES off, target/linux/lantiq/falcon/config-6.18): no /proc/modules, nothing to
++	# load. kmodloader (insmod / rmmod / lsmod / modinfo / modprobe) and its /etc/modules.conf are not installed; our procd patch
++	# no longer starts it at init, base-files' boot no longer runs it.
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/validate_data $(1)/sbin/
+ 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libvalidate.so $(1)/lib
+-	$(INSTALL_DATA) ./files/modules.conf $(1)/etc/modules.conf
+ endef
+ 
+ define Package/logd/install
+diff --git a/package/utils/ucode/Makefile b/package/utils/ucode/Makefile
+index 9fcc2a0c7bc59d4febae4568b25e1ef45f159454..d4d91cdcadf9f12aa33a9d949c95e61a9e494f92 100644
+--- a/package/utils/ucode/Makefile
++++ b/package/utils/ucode/Makefile
+@@ -29,6 +29,13 @@ include $(INCLUDE_DIR)/cmake.mk
+ CMAKE_OPTIONS += \
+ 	-DSOVERSION=$(PKG_ABI_VERSION)
+ 
++# MA5671A: the interpreter and its modules at -O2 (MIPS16 kept). ucode's own BUILD_OPTIMIZE_SIZE appends -Os
++# after the package flags, so it is switched off. Measured on the 400 MHz unit: interpreter operations 8-28 % faster (index -28 %,
++# int() -22 %, call -18 %), LuCI's dispatcher time -5 %; MIPS32 builds executed MORE instructions (+13..21 %) and were not kept.
++# libucode +34 KB stripped.
++TARGET_CFLAGS += -O2
++CMAKE_OPTIONS += -DBUILD_OPTIMIZE_SIZE=OFF
++
+ CMAKE_HOST_OPTIONS += \
+ 	-DCMAKE_SKIP_RPATH=FALSE \
+ 	-DCMAKE_INSTALL_RPATH="${STAGING_DIR_HOSTPKG}/lib"
+@@ -86,6 +93,10 @@ define Package/libucode
+   TITLE+= (library)
+   ABI_VERSION:=$(PKG_ABI_VERSION)
+   DEPENDS:=+libjson-c
++  # MA5671A port: the bytecode version this VM loads, and its loader revision (include/ucode-bytecode.mk).
++  # Packages that ship precompiled ucode depend on the revision, so apk cannot replace this libucode with one that would refuse
++  # or misrun their bytecode. ucode-bytecode-2 (revision 0) stays provided: r1 runs every r0 program unchanged.
++  PROVIDES:=@ucode-bytecode-$(UCODE_BYTECODE_VERSION) @$(UCODE_BYTECODE_GUARD)
+ endef
+ 
+ define Package/libucode/description
+@@ -118,6 +129,23 @@ define UcodeModule
+ endef
+ 
+ 
++# MA5671A port: the version the bytecode packages declare must be the one this source writes for a program that needs no newer
++# instruction (program.h UCODE_BYTECODE_VERSION_MIN; it loads MIN..UCODE_BYTECODE_VERSION), and the loader revision it provides must
++# be one this source implements: revision 1 = a run-time loaded module binds its own exports, not those of the modules compiled into it
++# (lib.c uc_require_imports; its comment is the marker).
++define UcodeBytecode/CheckVersion
++	grep -Eqx '#define UCODE_BYTECODE_VERSION_MIN 0x0*$(UCODE_BYTECODE_VERSION)' $(1)/include/ucode/program.h || { \
++		echo "ucode: include/ucode/program.h UCODE_BYTECODE_VERSION_MIN is not $(UCODE_BYTECODE_VERSION) (include/ucode-bytecode.mk):" \
++		     "update UCODE_BYTECODE_VERSION there, then rebuild every package in UCODE_BYTECODE_PACKAGES" >&2; exit 1; }
++	[ "$(UCODE_BYTECODE_LOADER)" = 1 ] && grep -q 'The module exports its own symbols last' $(1)/lib.c || { \
++		echo "ucode: UCODE_BYTECODE_LOADER=$(UCODE_BYTECODE_LOADER) (include/ucode-bytecode.mk) is not implemented by this source:" \
++		     "revision 1 needs uc_require_imports() to bind a module's own exports" >&2; exit 1; }
++endef
++Hooks/Prepare/Post += UcodeBytecode/CheckVersion/Target
++Hooks/HostPrepare/Post += UcodeBytecode/CheckVersion/Host
++UcodeBytecode/CheckVersion/Target = $(call UcodeBytecode/CheckVersion,$(PKG_BUILD_DIR))
++UcodeBytecode/CheckVersion/Host = $(call UcodeBytecode/CheckVersion,$(HOST_BUILD_DIR))
++
+ define Build/InstallDev
+ 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include/ucode
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/

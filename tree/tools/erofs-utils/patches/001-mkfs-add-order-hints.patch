@@ -1,0 +1,277 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] erofs-utils: mkfs: add --order-hints to choose the order of file data
+
+Why: with -Efragments, small files are stored whole in the packed
+inode, which is compressed in physical clusters (512 KiB on the falcon root),
+and the kernel decodes a whole cluster for a read of any page of it. mkfs fills
+the packed inode in the order files are compressed, which is the tree walk, so
+the files a boot needs first are spread over the image: in one falcon root,
+/sbin/init and its eight libraries (1.1 MB) sat in five clusters (8.4 MB decoded
+before init's first line). Nothing in 1.9.4 orders it: --sort reorders tar input only,
+and a tar in boot order gives the same image.
+
+What: --order-hints=FILE takes one path per line ('#' comment lines, a leading
+'/' optional). With it, the walk only collects the non-directories; after the
+walk they are compressed sorted by (rank in FILE, walk position): the listed
+files first, in list order, then every other file in walk order. Directory data
+needs the nids of its entries, so with the option its jobs wait on the pending
+list (as with grouped directory data) and are written after the files. A path
+listed twice keeps its first place; a listed path that is not in the source
+tree is ignored (the build checks the list first: erofs_order_resolve.py).
+WITHOUT the option nothing changes: a root image rebuilds byte for byte. With a
+boot-order list the falcon root's link came up at 18.7 s of kernel time instead
+of 20.2 s, in the same 104 erase blocks; the unmodified fsck.erofs accepts the
+image and extracts the same files.
+
+
+--- a/include/erofs/config.h
++++ b/include/erofs/config.h
+@@ -48,6 +48,7 @@
+ 	char *c_src_path;
+ 	char *c_blobdev_path;
+ 	char *c_compress_hints_file;
++	char *c_order_hints_file;
+ 	char c_force_chunkformat;
+ 	u8 c_mkfs_metabox_algid;
+ 	const char *mount_point;
+--- a/lib/inode.c
++++ b/lib/inode.c
+@@ -9,6 +9,7 @@
+ #include <string.h>
+ #include <stdlib.h>
+ #include <stdio.h>
++#include <limits.h>
+ #include <sys/stat.h>
+ #include <config.h>
+ #if defined(HAVE_SYS_SYSMACROS_H)
+@@ -2135,16 +2136,159 @@
+ 	inode->i_parent = (void *)((unsigned long)dir | 1);
+ }
+ 
++/*
++ * --order-hints=FILE: the order in which regular files are handed to the
++ * compressor. With -Efragments, small files are stored whole in the packed
++ * inode, which is compressed in physical clusters, and a reader decodes the
++ * whole cluster for any page of it. The packed inode is filled in the order
++ * files are compressed, which is the tree walk; so files a reader needs
++ * together end up in clusters spread over the image. FILE names one path per
++ * line ('#' starts a comment line, a leading '/' is optional); the listed
++ * files are compressed first, in list order, and every other file follows in
++ * walk order. A path listed twice keeps its first place. A listed path that is
++ * not a file of the source tree is ignored: checking the list against the tree
++ * is the caller's job.
++ */
++struct erofs_order_hint {
++	char *path;
++	unsigned int rank;
++};
++static struct erofs_order_hint *erofs_order_hints;
++static unsigned int erofs_nr_order_hints;
++
++static int erofs_order_hint_cmp(const void *a, const void *b)
++{
++	return strcmp(((const struct erofs_order_hint *)a)->path,
++		      ((const struct erofs_order_hint *)b)->path);
++}
++
++/* by path, then by rank: a run of equal paths starts with its lowest rank */
++static int erofs_order_hint_cmp_rank(const void *a, const void *b)
++{
++	const struct erofs_order_hint *x = a, *y = b;
++	int ret = strcmp(x->path, y->path);
++
++	if (ret)
++		return ret;
++	return x->rank < y->rank ? -1 : x->rank > y->rank;
++}
++
++static int erofs_load_order_hints(const char *file)
++{
++	struct erofs_order_hint *h;
++	unsigned int cap = 0, i, n_out;
++	size_t linesz = 0;
++	char *line = NULL;
++	ssize_t n;
++	int err = 0;
++	FILE *f;
++
++	f = fopen(file, "r");
++	if (!f)
++		return -errno;
++	while ((n = getline(&line, &linesz, f)) >= 0) {
++		char *p = line;
++
++		while (n && (p[n - 1] == '\n' || p[n - 1] == '\r' ||
++			     p[n - 1] == ' ' || p[n - 1] == '\t'))
++			p[--n] = '\0';
++		if (*p == '#')
++			continue;
++		while (*p == '/')
++			++p;
++		if (!*p)
++			continue;
++		if (erofs_nr_order_hints == cap) {
++			cap = cap ? cap << 1 : 256;
++			h = realloc(erofs_order_hints, cap * sizeof(*h));
++			if (!h) {
++				err = -ENOMEM;
++				break;
++			}
++			erofs_order_hints = h;
++		}
++		h = &erofs_order_hints[erofs_nr_order_hints];
++		h->path = strdup(p);
++		if (!h->path) {
++			err = -ENOMEM;
++			break;
++		}
++		h->rank = erofs_nr_order_hints++;
++	}
++	if (!err && ferror(f))
++		err = -EIO;
++	free(line);
++	fclose(f);
++	if (err)
++		return err;
++	qsort(erofs_order_hints, erofs_nr_order_hints,
++	      sizeof(*erofs_order_hints), erofs_order_hint_cmp_rank);
++	/* one entry per path, its first place: the one bsearch() must find */
++	for (i = n_out = 0; i < erofs_nr_order_hints; ++i) {
++		h = &erofs_order_hints[i];
++		if (n_out && !strcmp(erofs_order_hints[n_out - 1].path, h->path)) {
++			free(h->path);
++			continue;
++		}
++		erofs_order_hints[n_out++] = *h;
++	}
++	erofs_nr_order_hints = n_out;
++	return 0;
++}
++
++static unsigned int erofs_order_hint_rank(struct erofs_inode *inode)
++{
++	struct erofs_order_hint key, *h;
++
++	key.path = (char *)erofs_fspath(inode->i_srcpath);
++	h = bsearch(&key, erofs_order_hints, erofs_nr_order_hints,
++		    sizeof(key), erofs_order_hint_cmp);
++	return h ? h->rank : UINT_MAX;
++}
++
++/* a non-directory held back during the walk: its list rank, then its walk position */
++struct erofs_deferred_inode {
++	struct erofs_inode *inode;
++	unsigned int rank, seq;
++};
++
++static int erofs_deferred_inode_cmp(const void *a, const void *b)
++{
++	const struct erofs_deferred_inode *x = a, *y = b;
++
++	if (x->rank != y->rank)
++		return x->rank < y->rank ? -1 : 1;
++	return x->seq < y->seq ? -1 : x->seq > y->seq;
++}
++
+ static int erofs_mkfs_dump_tree(const struct erofs_mkfs_btctx *ctx)
+ {
+ 	struct erofs_importer *im = ctx->im;
+ 	struct erofs_inode *root = im->root;
+ 	struct erofs_sb_info *sbi = root->sbi;
+ 	struct erofs_inode *dumpdir = erofs_igrab(root);
+-	bool grouped_dirdata = im->params->grouped_dirdata;
++	/*
++	 * With --order-hints the walk only collects the non-directories; they
++	 * are handled after it, sorted. A directory's data needs the nids of its
++	 * entries, so its job waits on the pending list until they exist (as
++	 * with grouped directory data).
++	 */
++	bool ordered = cfg.c_order_hints_file != NULL;
++	bool grouped_dirdata = im->params->grouped_dirdata || ordered;
++	struct erofs_deferred_inode *deferred = NULL;
++	unsigned int nr_deferred = 0, cap_deferred = 0, i;
+ 	LIST_HEAD(pending_dirs);
+ 	int err, err2;
+ 
++	if (ordered) {
++		err = erofs_load_order_hints(cfg.c_order_hints_file);
++		if (err) {
++			erofs_err("failed to load order hints %s: %s",
++				  cfg.c_order_hints_file, erofs_strerror(err));
++			return err;
++		}
++	}
++
+ 	erofs_mark_parent_inode(root, root);	/* rootdir mark */
+ 	root->next_dirwrite = NULL;
+ 	/* update dev/i_ino[1] to keep track of the base image */
+@@ -2194,6 +2338,26 @@
+ 					  erofs_parent_inode(inode) != dir);
+ 				erofs_mark_parent_inode(inode, dir);
+ 
++				if (ordered && !S_ISDIR(inode->i_mode)) {
++					struct erofs_deferred_inode *di;
++
++					if (nr_deferred == cap_deferred) {
++						cap_deferred = cap_deferred ?
++							cap_deferred << 1 : 1024;
++						di = realloc(deferred, cap_deferred *
++							     sizeof(*di));
++						if (!di) {
++							err = -ENOMEM;
++							break;
++						}
++						deferred = di;
++					}
++					di = &deferred[nr_deferred];
++					di->inode = inode;
++					di->rank = erofs_order_hint_rank(inode);
++					di->seq = nr_deferred++;
++					continue;
++				}
+ 				err = erofs_mkfs_handle_inode(ctx, inode);
+ 				if (err)
+ 					break;
+@@ -2219,6 +2383,13 @@
+ 			break;
+ 		}
+ 	} while (dumpdir);
++	if (!err && nr_deferred) {
++		qsort(deferred, nr_deferred, sizeof(*deferred),
++		      erofs_deferred_inode_cmp);
++		for (i = 0; i < nr_deferred && !err; ++i)
++			err = erofs_mkfs_handle_inode(ctx, deferred[i].inode);
++	}
++	free(deferred);
+ 	err2 = erofs_mkfs_flush_pending_jobs(ctx, &pending_dirs);
+ 	return err ? err : err2;
+ }
+--- a/mkfs/main.c
++++ b/mkfs/main.c
+@@ -53,6 +53,7 @@
+ #endif
+ 	{"max-extent-bytes", required_argument, NULL, 9},
+ 	{"compress-hints", required_argument, NULL, 10},
++	{"order-hints", required_argument, NULL, 540},
+ 	{"chunksize", required_argument, NULL, 11},
+ 	{"quiet", no_argument, 0, 12},
+ 	{"blobdev", required_argument, NULL, 13},
+@@ -198,6 +199,8 @@
+ 		"                        X = data|rvsp|0 (data: full data, rvsp: space fallocated\n"
+ 		"                                         0: inodes zeroed)\n"
+ 		" --compress-hints=X     specify a file to configure per-file compression strategy\n"
++		" --order-hints=X        store the data of the files listed in X (one path per line)\n"
++		"                        first, in that order; unlisted files follow in tree order\n"
+ 		" --dsunit=#             align all data block addresses to multiples of #\n"
+ 		" --exclude-path=X       avoid including file X (X = exact literal path)\n"
+ 		" --exclude-regex=X      avoid including files that match X (X = regular expression)\n"
+@@ -1211,6 +1214,9 @@
+ 		case 10:
+ 			cfg.c_compress_hints_file = optarg;
+ 			break;
++		case 540:
++			cfg.c_order_hints_file = optarg;
++			break;
+ 		case 512:
+ 			cfg.mount_point = optarg;
+ 			/* all trailing '/' should be deleted */

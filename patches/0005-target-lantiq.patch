@@ -1,0 +1,1519 @@
+diff --git a/target/linux/lantiq/Makefile b/target/linux/lantiq/Makefile
+index c567d260b608852e2fd31155fc46b9c4c37a2651..5670960275bf432d5021c57288270052c9f3ecfa 100644
+--- a/target/linux/lantiq/Makefile
++++ b/target/linux/lantiq/Makefile
+@@ -17,4 +17,37 @@ endef
+ 
+ include $(INCLUDE_DIR)/target.mk
+ 
++# The GPON drivers built into the falcon kernel (a kernel patch of ours,
++# CONFIG_FALCON_GPON_BUILTIN): gpon-builtin.sh links their package sources into drivers/gpon/ before EVERY kernel make
++# (its header says how and why), and the package source directories join the inputs Kernel/Make looks at, so an edit
++# there re-makes the kernel.
++ifeq ($(SUBTARGET),falcon)
++  GPON_BUILTIN_SRC := $(TOPDIR)/package/gpon/gpon-onu-drv $(TOPDIR)/package/gpon/gpon-optic-drv \
++	$(TOPDIR)/package/gpon/gpon-sfp-i2c-drv $(TOPDIR)/package/kernel/lantiq/ltq-ifxos $(CURDIR)/gpon-builtin.sh
++  # development fragments beside this Makefile, read where the tree has them (one may add a step after the kernel's own
++  # module compile: GponModules/Compile)
++  -include $(wildcard $(CURDIR)/gpon-*.mk)
++  KERNEL_MAKE_DEPENDS_modules += $(GPON_BUILTIN_SRC)
++  KERNEL_MAKE_DEPENDS_image += $(GPON_BUILTIN_SRC)
++  # $(1): compile | image, $(2): the kernel tree (default: the shipped one)
++  define GponBuiltin/Sync
++	TARGET_CC_NOCACHE="$(TARGET_CC_NOCACHE)" TARGET_CROSS="$(TARGET_CROSS)" \
++		$(CURDIR)/gpon-builtin.sh $(1) $(TOPDIR) $(if $(2),$(2),$(LINUX_DIR)) $(KERNEL_BUILD_DIR) $(DL_DIR)
++  endef
++  define Kernel/CompileModules
++	$(call GponBuiltin/Sync,compile)
++	$(call Kernel/CompileModules/Default)
++	$(GponModules/Compile)
++  endef
++  # the link map of each link (CONFIG_VMLINUX_MAP, falcon/config-6.18) beside the vmlinux it describes: the initramfs link
++  # rewrites LINUX_DIR/vmlinux.map, so the map of the kernel each image carries is kept beside it
++  define Kernel/CompileImage
++	$(call GponBuiltin/Sync,image)
++	$(call Kernel/CompileImage/Default)
++	cp -f $(LINUX_DIR)/vmlinux.map $(KERNEL_BUILD_DIR)/vmlinux.map
++	$(call Kernel/CompileImage/Initramfs)
++	$(if $(CONFIG_TARGET_ROOTFS_INITRAMFS),cp -f $(LINUX_DIR)/vmlinux.map $(KERNEL_BUILD_DIR)/vmlinux-initramfs.map)
++  endef
++endif
++
+ $(eval $(call BuildTarget))
+diff --git a/target/linux/lantiq/base-files/etc/inittab b/target/linux/lantiq/base-files/etc/inittab
+deleted file mode 100644
+index 37d52c588c6970ecbacb1a4b3b7e6079d2a6e949..0000000000000000000000000000000000000000
+--- a/target/linux/lantiq/base-files/etc/inittab
++++ /dev/null
+@@ -1,3 +0,0 @@
+-::sysinit:/etc/init.d/rcS S boot
+-::shutdown:/etc/init.d/rcS K shutdown
+-ttyLTQ0::askfirst:/usr/libexec/login.sh
+diff --git a/target/linux/lantiq/dts/falcon.dtsi b/target/linux/lantiq/dts/falcon.dtsi
+index 324e55f6d2809de2be7f421326f1d7b0e631dec0..c277e806d68294b3df8f328bfa25c732cd043391 100644
+--- a/target/linux/lantiq/dts/falcon.dtsi
++++ b/target/linux/lantiq/dts/falcon.dtsi
+@@ -74,6 +74,7 @@
+ 
+ 		gpio0: gpio@810000 {
+ 			compatible = "lantiq,falcon-gpio";
++			lantiq,bank = <0>;
+ 			gpio-controller;
+ 			#gpio-cells = <2>;
+ 			interrupt-controller;
+@@ -86,6 +87,7 @@
+ 
+ 		gpio2: gpio@810100 {
+ 			compatible = "lantiq,falcon-gpio";
++			lantiq,bank = <2>;
+ 			gpio-controller;
+ 			#gpio-cells = <2>;
+ 			interrupt-controller;
+@@ -183,6 +185,7 @@
+ 
+ 		gpio1: gpio@800100 {
+ 			compatible = "lantiq,falcon-gpio";
++			lantiq,bank = <1>;
+ 			gpio-controller;
+ 			#gpio-cells = <2>;
+ 			interrupt-controller;
+@@ -195,6 +198,7 @@
+ 
+ 		gpio3: gpio@800200 {
+ 			compatible = "lantiq,falcon-gpio";
++			lantiq,bank = <3>;
+ 			gpio-controller;
+ 			#gpio-cells = <2>;
+ 			interrupt-controller;
+@@ -207,6 +211,7 @@
+ 
+ 		gpio4: gpio@800300 {
+ 			compatible = "lantiq,falcon-gpio";
++			lantiq,bank = <4>;
+ 			gpio-controller;
+ 			#gpio-cells = <2>;
+ 			interrupt-controller;
+diff --git a/target/linux/lantiq/dts/falcon_sflash-16m.dtsi b/target/linux/lantiq/dts/falcon_sflash-16m.dtsi
+index 2ed15a8dd2ff631549417c7cc3eefd245b89bf1a..db00ced35afd0035bf69680bebad0ce1dbceda21 100644
+--- a/target/linux/lantiq/dts/falcon_sflash-16m.dtsi
++++ b/target/linux/lantiq/dts/falcon_sflash-16m.dtsi
+@@ -1,15 +1,190 @@
+ 
+ &ebu_cs0 {
++	/*
++	 * This node must be a PURE SPI CONTROLLER
++	 * node. Three things are required, and ALL THREE matter — adding
++	 * "jedec,spi-nor" to the flash child (see below) is necessary but NOT
++	 * sufficient on its own.
++	 *
++	 * (1) "simple-bus" MUST NOT be in this compatible list.
++	 *     "simple-bus" is in of_default_bus_match_table, so
++	 *     of_platform_default_populate_init() (an arch_initcall_sync) RECURSES into
++	 *     this node and creates a *platform* device for the flash child, which sets
++	 *     OF_POPULATED on that node. Later — always later, since spi-falcon is a
++	 *     module_platform_driver i.e. device_initcall — spi_register_controller()
++	 *     calls of_register_spi_devices(), which does:
++	 *         for_each_available_child_of_node(ctlr->dev.of_node, nc)
++	 *             if (of_node_test_and_set_flag(nc, OF_POPULATED))
++	 *                     continue;        <-- silently skips flash@0
++	 *     (drivers/spi/spi.c:2525-2527, linux-6.18.67). So no SPI device is ever
++	 *     created, spi-nor never probes, and NOTHING is logged.
++	 *     The symptom: /sys/class/spi_master/spi0 exists and sflash-falcon IS
++	 *     bound to 10000000.localbus, yet /sys/bus/spi/devices is EMPTY and there
++	 *     is a platform device literally named "10000000.flash".
++	 *
++	 * (2) #size-cells must be 0, and the child's reg must be a SINGLE cell.
++	 *     On an SPI bus, reg IS the chip select. of_spi_parse_dt() does
++	 *         rc = of_property_read_variable_u32_array(nc, "reg", &cs[0], 1,
++	 *                                                 SPI_DEVICE_CS_CNT_MAX);
++	 *         ...
++	 *         spi->num_chipselect = rc;   (one chip select per cell)
++	 *     (spi.c:2430-2445). rc is the NUMBER OF CELLS READ. With #size-cells = <1>
++	 *     the old `reg = <0 0>` is TWO cells: a device with two chip selects, both
++	 *     0, which __spi_add_device() refuses ("chipselect 0 already in use",
++	 *     -EBUSY, spi.c:690-700); spi-falcon never sets num_chipselect, so it keeps
++	 *     the default 1 (spi.c:3097).
++	 *     So fixing only (1) would have failed the very next boot, just with a
++	 *     different silent-ish error.
++	 *
++	 * (3) `ranges` is deleted: it only means anything for a bus, and with
++	 *     #size-cells = <0> an inherited ranges triple is self-inconsistent.
++	 *     spi-falcon does not need it — it reaches the hardware through the global
++	 *     ltq_ebu_w32()/SFCMD accessors, not through this node's address space, and
++	 *     its probe() never calls platform_get_resource(). The node's own `reg`
++	 *     (from falcon.dtsi) is kept: it is sized by the ROOT's cells, not by these,
++	 *     and it is what names the platform device.
++	 *
++	 * NB this .dtsi is shared with falcon_lantiq_easy98000-sflash; the change is a
++	 * correctness fix for the same driver there too.
++	 */
+ 	#address-cells = <1>;
+-	#size-cells = <1>;
+-	compatible = "lantiq,sflash-falcon", "simple-bus";
++	#size-cells = <0>;
++	/delete-property/ ranges;
++	compatible = "lantiq,sflash-falcon";
+ 
+ 	flash@0 {
+-		compatible = "spansion,s25fl129p0", "spansion,s25fl129p1";
+-		reg = <0 0>;
++		/*
++		 * The "jedec,spi-nor" fallback is MANDATORY on 6.x.
++		 *
++		 * Without it spi-nor NEVER PROBES on this board, and the failure is
++		 * completely silent. Mechanism, checked against linux-6.18.67:
++		 *   - drivers/mtd/spi-nor/core.c spi_nor_of_table[] (line 3903) matches
++		 *     ONLY "jedec,spi-nor". A per-part compatible like
++		 *     "spansion,s25fl129p0" does NOT match via OF.
++		 *   - the modalias fallback spi_nor_dev_ids[] (line 3858, used as
++		 *     .id_table) is a SHORT legacy list kept for old DTs, and
++		 *     s25fl129p0/p1 are NOT in it (nearest are s25fl256s1, s25fl512s,
++		 *     s25sl12801).
++		 * => no OF match, no modalias match, no probe, and therefore NO
++		 *    /dev/mtd* AT ALL.
++		 *
++		 * That single omission causes four separate symptoms
++		 * at once: the "Cannot open /dev/mtd1" at preinit; the boot's recover_goi step
++		 * failing every boot (so per-unit laser calibration is never restored and
++		 * /etc/config/goi_config stays an empty skeleton); every
++		 * fw_printenv-derived value silently taking its DEFAULT; and a flashed
++		 * image being unable to find its own rootfs.
++		 *
++		 * The part is real and supported: U-Boot on a unit reports
++		 * "SF: Detected S25FL129P_64K with page size 64 KiB, total 16 MiB", and
++		 * drivers/mtd/spi-nor/spansion.c:893 carries an s25fl129p0 entry. The
++		 * chip is detected by JEDEC READ ID (0x9F), which is exactly what
++		 * "jedec,spi-nor" asks the driver to do. The per-part compatibles are
++		 * kept ahead of it for documentation and for any future per-part fixups.
++		 */
++		compatible = "spansion,s25fl129p0", "spansion,s25fl129p1",
++			     "jedec,spi-nor";
++		/* SPI chip select 0 — ONE cell (see (2) in the parent's comment). */
++		reg = <0>;
+ 		spi-max-frequency = <80000000>;
+ 		m25p,fast-read;
+ 
++		/*
++		 * NAME THE MTD MASTER "sflash" — this
++		 * is what lets U-Boot's mtdparts= win over the table below, exactly as it
++		 * does on stock's 3.10 kernel.
++		 *
++		 * Read by our kernel patch that names the spi-nor master from the device tree
++		 * (spi_nor_set_mtd_info); without that patch this property is INERT.
++		 *
++		 * WHY IT MATTERS. parse_mtd_partitions() tries "cmdlinepart" BEFORE "ofpart"
++		 * (default_mtd_part_types[] in drivers/mtd/mtdpart.c) and returns on the
++		 * first parser that finds anything. parse_cmdline_partitions() matches the
++		 * <mtd_id> before the ':' against master->name. Unpatched, spi_nor_probe()
++		 * sets that name from spi_mem_get_name() = dev_name(&spi->dev) = "spi0.0",
++		 * so "sflash:" never matched and U-Boot's table was silently discarded.
++		 * U-Boot names the slots per boot from ${committed_image}:
++		 *   addmtdparts0 = ...,7424k(linux),8192k(image1)   <- booting 0xC0000
++		 *   addmtdparts1 = ...,7424k(image0),8192k(linux)   <- booting 0x800000
++		 * i.e. the partition called "linux" is ALWAYS the slot being booted, which
++		 * is what CONFIG_MTD_SPLIT_FIRMWARE_NAME="linux" needs. With the DTS table
++		 * winning, a unit whose ${committed_image} is 1 splits and mounts the OTHER
++		 * slot (the kernel loaded from 0x800000, the rootfs mounted from the
++		 * 0xC0000 slot's firmware).
++		 *
++		 * ⚠ The fixed-partitions table below STAYS and is still load-bearing: it is
++		 * the whole partition map whenever the boot loader passes no mtdparts= —
++		 * which is every RAM boot whose bootargs carry none.
++		 */
++		linux,mtd-name = "sflash";
++
++		/*
++		 * THE SLOT WE BOOT MUST BE LABELLED "linux".
++		 * Only the label changed below; the geometry is U-Boot's and is fixed.
++		 *
++		 * WHY THE LABEL IS THE WHOLE MECHANISM. OpenWrt's mtdsplit hook
++		 * (target/linux/generic's mtdsplit support patch,
++		 * mtd_partition_split() added to drivers/mtd/mtdpart.c) selects the firmware
++		 * partition BY NAME:
++		 *     if (IS_ENABLED(CONFIG_MTD_SPLIT_FIRMWARE) &&
++		 *         !strcmp(part->name, SPLIT_FIRMWARE_NAME) &&
++		 *         !of_property_present(mtd_get_of_node(part), "compatible"))
++		 *             split_firmware(master, part);
++		 * SPLIT_FIRMWARE_NAME is CONFIG_MTD_SPLIT_FIRMWARE_NAME, which
++		 * falcon/config-6.18 sets to "linux" (CONFIG_MTD_SPLIT_FIRMWARE=y comes from
++		 * lantiq/config-6.18). With the old labels image0/image1 NO partition was
++		 * called "linux", so the hook never fired, mtdsplit never ran, and there was
++		 * no "kernel"/"rootfs"/"rootfs_data" -- i.e. no kernel-visible rootfs and no
++		 * writable overlay. Labelling the slot "linux" is the entire fix.
++		 * Upstream falcon already uses this label: falcon_lantiq_easy98000-nor.dts
++		 * calls its firmware partition "linux" too.
++		 *
++		 * WHAT THE SPLIT THEN PRODUCES (all names from
++		 * target/linux/generic/files/drivers/mtd/mtdsplit/mtdsplit.h):
++		 *   "linux"  ->  "kernel" + "rootfs"          (mtdsplit_uimage.c, uimage-fw,
++		 *                                              MTD_PARSER_TYPE_FIRMWARE;
++		 *                                              CONFIG_MTD_SPLIT_UIMAGE_FW=y)
++		 *   "rootfs" ->  + "rootfs_data"              (mtdsplit_squashfs.c,
++		 *                                              MTD_PARSER_TYPE_ROOTFS;
++		 *                                              CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y)
++		 * and hack-6.18/420-mtd-support-OpenWrt-s-MTD_ROOTFS_ROOT_DEV.patch then sets
++		 * ROOT_DEV from the partition literally named "rootfs"
++		 * (CONFIG_MTD_ROOTFS_ROOT_DEV=y in generic/config-6.18), which is why no
++		 * "root=" bootarg is needed -- U-Boot's flashargs only sets
++		 * "rootfstype=squashfs,jffs2".
++		 *
++		 * Do not add a "compatible" property to the "linux" partition node: the third
++		 * clause of the hook above is !of_property_present(..., "compatible"), so any
++		 * compatible string on that node silently disables the name-keyed split.
++		 * (compatible = "denx,uimage" would re-enable it through the ofpart
++		 * subpartition route instead -- an equivalent design, but do not have both.)
++		 *
++		 * Which slot this table describes is a fallback, not a fixed choice.
++		 * U-Boot's mtdparts= cannot match master->name = "spi0.0"; `linux,mtd-name =
++		 * "sflash"` above plus the kernel patch that reads it make cmdlinepart
++		 * match, and cmdlinepart is tried before ofpart.
++		 *
++		 * When U-Boot passes mtdparts= (every flash boot), these labels are not used.
++		 * The names come from the cmdline, so "linux" is whichever slot is booting and
++		 * mtdsplit follows the boot loader instead of the build. cmdlinepart still walks
++		 * this node (search_fixed_partition() in drivers/mtd/parsers/cmdlinepart.c) and
++		 * adopts a DT child whose label AND offset AND size all match, purely so nvmem
++		 * cells keep working; a name-only match with a different offset is rejected.
++		 *
++		 * When it does not (a RAM boot whose bootargs carry no
++		 * mtdparts=), cmdlinepart finds no definition, returns 0, and this table is the
++		 * entire partition map. So it must stay, and it must stay correct: deleting it
++		 * would leave one unpartitioned 16 MB mtd0 (mtdcore.c mtd_device_parse_register:
++		 * "else if (!device_is_registered(...)) ret = add_mtd_device(mtd)"), with no
++		 * rootfs and no /dev/mtd1 for fw_printenv.
++		 *
++		 * In that fallback the labels below describe the committed_image=0 layout
++		 * (ours at 0xC0000 called "linux"). To make the fallback describe the other
++		 * slot instead, swap the two labels (put "linux" on partition@800000 and
++		 * "image0" on partition@c0000) and change PART_NAME in
++		 * falcon/base-files/lib/upgrade/platform.sh to match. PART_NAME=linux is right
++		 * either way on a flash boot, because there U-Boot names the booting slot.
++		 */
+ 		partitions {
+ 			compatible = "fixed-partitions";
+ 			#address-cells = <1>;
+@@ -21,16 +196,49 @@
+ 				read-only;
+ 			};
+ 
++			/*
++			 * THE NAME "uboot_env" IS LOAD-BEARING: package/boot/uboot-tools/
++			 * uboot-envtools/files/lantiq (case huawei,ma5671a|lantiq,falcon-sfp) finds
++			 * this board's environment as the ONE /proc/mtd partition named
++			 * "uboot_env" and takes the layout from its size (512 KiB here: the
++			 * redundant pair, 64 KiB copies at +0x0 and +0x40000) into
++			 * /etc/fw_env.config; and this partition holds the ONLY copy of this
++			 * unit's goi_config laser calibration. It is NOT "u-boot-env": "uboot_env"
++			 * is U-Boot's own name for it (the vendor firmware's too), so the two
++			 * parsing paths agree. Never insert a partition before it: it is mtd1
++			 * under BOTH parsers, because the cmdline table has the same first two
++			 * entries. (The only ubootenv_add_mtd "u-boot-env" call in that file is
++			 * the Buffalo WBMR-300HPD case.)
++			 */
+ 			partition@40000 {
+ 				reg = <0x40000 0x80000>;
+-				label = "u-boot-env";
++				label = "uboot_env";
+ 			};
+ 
++			/*
++			 * ALTERNATE LAYOUT -- OURS IN image0 (0xC0000, 7424k = U-Boot
++			 * kernel0_offs). "linux" is what arms mtdsplit; see the block above.
++			 * Chosen when the FIRST flash should not disturb the running system:
++			 * on a unit whose committed_image=1, image0 is the slot U-Boot does
++			 * NOT boot -- writing it leaves stock running and makes activation an
++			 * explicit, separately reversible "setenv committed_image 0".
++			 * ⚠ 7424k, matching IMAGE_SIZE, so Build/check-size already bounds the
++			 *   artefact to this slot -- but the fwtool metadata trailer is appended
++			 *   AFTER check-size, so platform_check_image re-checks at runtime.
++			 */
+ 			partition@c0000 {
+ 				reg = <0xc0000 0x740000>;
+-				label = "image0";
++				label = "linux";
+ 			};
+ 
++			/*
++			 * image1 at 0x800000, 8192k -- U-Boot kernel1_offs. Where a unit keeps its
++			 * stock firmware (committed_image=1), it stays bootable: the fallback.
++			 * Kept as a plain named partition so it can be read/backed up from
++			 * Linux, and because the 7.5.1 omcid resolves the active slot by
++			 * looking for an "image0"/"image1" name in /proc/mtd. Deliberately NOT
++			 * "linux", so mtdsplit does not try to parse stock's uImage.
++			 */
+ 			partition@800000 {
+ 				reg = <0x800000 0x800000>;
+ 				label = "image1";
+diff --git a/target/linux/lantiq/falcon/base-files/etc/board.d/02_network b/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
+old mode 100644
+new mode 100755
+index be214df52912307742e32064fd8a7d69576551bc..04cc37e90fe5da308a514848851741e8841f71bc
+--- a/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
++++ b/target/linux/lantiq/falcon/base-files/etc/board.d/02_network
+@@ -11,6 +11,44 @@ lantiq_setup_interfaces()
+ 	local board="$1"
+ 
+ 	case "$board" in
++	# huawei,ma5671a is Device/huawei_ma5671a's board_name (its DTS's first compatible); lantiq,falcon-sfp is
++	# upstream's generic profile, which an image built for that profile reports. Both take this arm.
++	huawei,ma5671a|\
++	lantiq,falcon-sfp)
++		# The board has no `eth0` (the generic arm below declares lan on eth0). Its two netdevs are
++		#    `lct0` (the CPU's port on UNI 0, the SGMII lane to the host router: management frames
++		#    only) and `host` (the CPU's port on the PON side, ANI type in mod_onu's
++		#    net_port_desc_tbl: the OMCI IP host, ME 134, which omcid configures; its carrier
++		#    follows O5).
++		# The logical network is named `lct`, not `lan`, because the GPON programs address it by
++		#    that name and stop working if it is renamed:
++		#      `config_onu boot lan`       `ifup lct`, network.lct.device -> LAN_PORT index; the lct0 device
++		#                                  section's macaddr -> the punt-path unicast filter
++		#      omcid                       network.lct.device -> its LCT port; the host device section's macaddr
++		#      config_onu, unit_env and the LuCI pages (network.lct / network.host)
++		#    Named `lan`, it would also make config_generate build a br-lan bridge over lct0
++		#    (generate_network forces ports for the network called "lan"), a second device this
++		#    datapath has no use for.
++		# 192.168.1.1/24 is OpenWrt's default address; only the section name differs, and
++		#    /etc/uci-defaults/90-gpon-network lists lct in the stock firewall's zone lan (host,
++		#    host6 in zone wan): the zone's network list, no firewall overlay. The address must be
++		#    stated here: config_generate gives 192.168.1.1 only to the network called "lan"; any
++		#    other name gets 192.168.$((addr_offset++)).1 = 192.168.2.1 (config_generate:93/167).
++		ucidef_set_interface 'lct' device 'lct0' protocol 'static' \
++			ipaddr '192.168.1.1' netmask '255.255.255.0'
++		# `host` is the wire side. It carries no IP of its own; omcid/the GPE datapath owns it.
++		# the key is `protocol`, not `proto`: ucidef_set_interface's own default-fill tests
++		#   `json_is_a protocol string` (uci-defaults.sh), and generate_network reads
++		#   `protocol`.
++		ucidef_set_interface 'host' device 'host' protocol 'none'
++		# `host6` is an IPv6 ALIAS of host and it is NOT decoration: OUR omcid's IPv6 host ME
++		# (omcid_me_uni.c, network.host6.*) looks the interface up in UCI by that exact name,
++		# as the vendor's omcid does, so OMCI IPv6 Host Config Data has nothing to answer with if the
++		# section is absent.
++		# Kept for those answers: deleting it leaves the ME without an interface, and nothing
++		#   reports that.
++		ucidef_set_interface 'host6' device '@host' protocol 'none'
++		;;
+ 	*)
+ 		ucidef_set_interface_lan 'eth0'
+ 		;;
+@@ -23,6 +61,14 @@ lantiq_setup_dsl()
+ 	local annex="a"
+ 
+ 	case "$board" in
++	huawei,ma5671a|\
++	lantiq,falcon-sfp)
++		# ⛔ NO DSL ON AN SFP STICK. The generic helper declared a `wan` on `dsl0` (PPPoE, with the
++		#    placeholder username/password) and an ADSL modem in /etc/board.json; config_generate turned that into
++		#    network.wan / wan6 / dsl for a device that does not exist, and LuCI's Status → Overview (29_ports.js
++		#    formatStats) threw on the missing dsl0 statistics, so the whole Overview page failed to render.
++		return 0
++		;;
+ 	esac
+ 
+ 	lantiq_setup_dsl_helper "$annex"
+@@ -35,6 +81,24 @@ lantiq_setup_macs()
+ 	local wan_mac=""
+ 
+ 	case "$board" in
++	huawei,ma5671a|\
++	lantiq,falcon-sfp)
++		# ⭐ DERIVE, DO NOT HARDCODE: octet 5 of the U-Boot `ethaddr` (on the kernel cmdline via U-Boot's `addmisc`,
++		#    so it is there at board_detect time, before fw_printenv works) — host +0, lct/lan +2, flipped to -2 when
++		#    octet 5 is fe/ff (the firmware author's 2022.07.12 fix: the +2 made the stick unreachable there). One
++		#    implementation: src/common/omng_mac.h (`config_onu mac`), the rule the vendor firmware's
++		#    /lib/falcon.sh falcon_mac_get has (this image has no falcon.sh). An invalid/absent ethaddr gives the
++		#    vendor's ac:9a:96:00:00:00 base — units in the field read that: normal, not a fault.
++		# ⚠ these land as separate `config device` sections keyed on the PORT name (generate_network), NOT as
++		#   network.<iface>.macaddr. Each section IS that interface's MAC's one home (netifd honours it; the migration
++		#   table names them network.lct0_dev and network.host_dev; every reader asks omci-utils-ng's one resolver,
++		#   src/common/omng_mac_home.h).
++		local lct_mac host_mac
++		lct_mac=$(/usr/sbin/omng config_onu mac lct0 2>/dev/null)
++		host_mac=$(/usr/sbin/omng config_onu mac host 2>/dev/null)
++		[ -n "$lct_mac" ] && ucidef_set_interface_macaddr "lct" "$lct_mac"
++		[ -n "$host_mac" ] && ucidef_set_interface_macaddr "host" "$host_mac"
++		;;
+ 	esac
+ 
+ 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" "$lan_mac"
+diff --git a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
+index d088601bb010df09bed46844e39fc37e3a58063a..0a581186ed65866c9d9ce111f4ce17efa8f8b812 100755
+--- a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
++++ b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
+@@ -1,10 +1,638 @@
+-PART_NAME=firmware
++#
++# lantiq/falcon sysupgrade support.
++#
++# WHAT THE UPSTREAM BOILERPLATE GETS WRONG HERE, in two lines:
++#
++#   PART_NAME=firmware            <- no partition of that name exists on this
++#                                    board, in either slot, under any parser
++#   platform_check_image() { return 0; }
++#
++# CONSEQUENCE OF THE FIRST: default_do_upgrade() (package/base-files/files/lib/
++# upgrade/common.sh) does
++#       get_image "$1" "$2" | mtd $MTD_ARGS write - "${PART_NAME:-image}"
++# and mtd_open() (package/system/mtd/src/mtd.c) looks the name up in /proc/mtd,
++# then FALLS BACK to open(mtd, flags) -- i.e. open("firmware") in the CWD. That
++# fails, mtd_check_open() prints "Could not open mtd device: firmware", mtd
++# exit(1)s, and default_do_upgrade's `[ $? -ne 0 ] && exit 1` aborts the upgrade
++# AFTER sysupgrade has already torn userspace down. Nothing is written -- the
++# unit just needs a reboot -- but no flash was ever possible.
++#
++# CONSEQUENCE OF THE SECOND: this board's mtd1 holds the ONLY copy of the unit's
++# goi_config laser calibration, and `return 0` accepted ANY file as firmware.
++#
++# ⛔ PART_NAME MUST EQUAL THE NAME THE RUNNING KERNEL GIVES THE SLOT WE BOOTED.
++# It is "linux", and that is right on BOTH slots.
++#
++# U-Boot names the slots per boot from ${committed_image} and passes the table on
++# the kernel command line:
++#   committed_image=0  ...,7424k(linux),8192k(image1)     <- booting 0xC0000
++#   committed_image=1  ...,7424k(image0),8192k(linux)     <- booting 0x800000
++# i.e. the partition called "linux" is ALWAYS the one being booted. A kernel that
++# discards that cmdline (cmdlinepart matches <mtd_id> against master->name, which
++# spi-nor sets to "spi0.0") takes the names from the DTS instead and pins "linux"
++# to 0xC0000 -- correct only when committed_image=0. Our kernel patch naming the
++# spi-nor master from the device tree, plus
++# `linux,mtd-name = "sflash"` in falcon_sflash-16m.dtsi, restores stock's behaviour:
++# cmdlinepart wins, and CONFIG_MTD_SPLIT_FIRMWARE_NAME="linux"
++# (falcon/config-6.18) then splits whichever slot is actually running.
++#
++# ⚠ CONSEQUENCE: sysupgrade writes THE SLOT YOU BOOTED FROM (the ordinary OpenWrt
++# behaviour and the safe one). For writing the OTHER slot (the "flash from stock,
++# activate later" flow), use `mtd` directly, naming the slot.
++#
++# ⚠ The DTS fixed-partitions table is the map only when the boot loader passes no mtdparts=; a RAM boot can pass one
++# too (an addmtdparts1 that names image1 "linux"). That is why check 0 (falcon_booted_slot) proves the running root
++# lives inside $PART_NAME and refuses a RAM boot, instead of trusting the name. Change the DTS labels and this value together.
++#
++# ⚠ WHAT THIS FILE DELIBERATELY DOES NOT DO: it does not touch the U-Boot
++# environment. Two env facts govern a flashed boot on this board and both are
++# operator decisions, not sysupgrade's:
++#   * ACTIVATION/REVERT. U-Boot's select_image picks the slot from
++#     ${committed_image} and only fails over when ${imageN_is_valid} is 0. On a
++#     stick whose env holds
++#     committed_image=1, image0_is_valid=1, image1_is_valid=1, writing the
++#     0xC0000 slot changes NOTHING until an explicit `setenv committed_image 0`,
++#     and the revert is `setenv committed_image 1`. Flash and activate are two
++#     separate, individually reversible steps in this layout.
++#   * ${max_kernel_size}. U-Boot reads only that many bytes of the slot into RAM
++#     (kernel0_from_sf = "sf probe 0;sf read ${ram_addr} ${kernel0_offs}
++#     ${max_kernel_size}") before bootm, read as U-Boot's simple_strtoul reads it (hex, an optional
++#     lowercase 0x: both forms are in the field). Units' envs hold 180000 (1572864, below our
++#     uImage), 200000 or 300000, and a
++#     kernel longer than the value fails bootm's data CRC; every byte above the
++#     kernel is read for nothing at every boot (~0.5 s per MiB). ONE value serves BOTH slots, so "the kernel" is the largest U-Boot may
++#     boot: this image's, or the other slot's when ${imageN_is_valid} is 1.
++#     THE UPGRADE KEEPS IT AT THAT KERNEL + 10 %: the
++#     target is (kernel + kernel/10) rounded up to 64 KiB, written when the value
++#     is below the kernel (it would not boot) or above (kernel + kernel/4) rounded
++#     up to 64 KiB (the slack is one upgrade's growth, so an upgrade whose kernel
++#     barely changed writes nothing). Check 6 leaves the target in
++#     $FALCON_KSIZE_MARK and platform_do_upgrade writes that ONE variable with the
++#     real fw_setenv (RAMFS_COPY_BIN carries it into stage2) BEFORE it
++#     writes the slot, reads it back, and refuses to write the slot if that
++#     failed. `sysupgrade -T` only reports it. Nothing else in the env is touched.
++#     The LuCI U-Boot page (gpon_uboot.js, config_onu co_uboot.c) flags a value
++#     above the same (kernel + kernel/4) bound as "mks_slow".
++#
++# ONE FIRMWARE SLOT (falcon_one_slot: /proc/mtd names a "linux" and no image0 / image1 — a Zyxel PMG3000-D20B on our
++# image): the upgrade writes that one partition like any one-partition OpenWrt device, settings kept. Nothing here
++# assumes a second slot: there is no fallback slot, committed_image and imageN_is_valid are not read, and check 6 runs only
++# when the boot command the unit's env holds (bootcmd and every `run` it reaches) reads ${max_kernel_size}; where it does
++# not, check 6 says so in one line and writes nothing. The MA5671A (two slots) takes none of these branches.
++#
++
++PART_NAME=linux
+ REQUIRE_IMAGE_METADATA=1
++# stage2 runs from a ramfs: platform_do_upgrade's max_kernel_size write needs these (the ipq40xx/ipq806x/bcm4908 idiom)
++RAMFS_COPY_BIN='fw_printenv fw_setenv'
++RAMFS_COPY_DATA='/etc/fw_env.config /var/lock/fw_printenv.lock'
++# Where check 0 leaves the proven booted slot for platform_do_upgrade (stage2 cannot re-derive it; see there).
++FALCON_SLOT_MARK=/tmp/.falcon_booted_slot
++# Where check 6 leaves the max_kernel_size platform_do_upgrade must write first (hex, in the env's own form: 0x when its value
++# has it), when the env's is outside the bounds.
++FALCON_KSIZE_MARK=/tmp/.falcon_max_kernel_size
++
++# Read one U-Boot env var, or print nothing. Never fails the caller.
++falcon_uboot_env_get() {
++	[ -x /usr/sbin/fw_printenv ] || return 0
++	[ -r /etc/fw_env.config ] || return 0
++	/usr/sbin/fw_printenv -n "$1" 2>/dev/null
++}
++
++# True when image $1 is a plain file whose bytes ARE what default_do_upgrade writes: get_image() (lib/upgrade/common.sh)
++# inflates only a gzip wrapper (magic 1f8b) and passes anything else through `cat`.
++#
++# ⏱ WHY THE PLAIN PATH EXISTS. Every probe below used to stream the image through get_image and a
++# pipe: the size (`get_image | wc -c`, the whole 7.3 MB) and two words ~1.9 MB in (`head -c | tail -c`). Measured on a
++# unit (SMP, idle): 1.57 s + 2 x 0.61 s of a 4.2 s platform_check_image, inside a 6.1 s validate_firmware_image —
++# and LuCI runs the check twice before flashing under a 20 s browser RPC timeout (rpc.js: L.env.rpctimeout ?? 20), then
++# `sysupgrade` runs it again under rpcd's exec timeout. A unit with one CPU and 11 MB available took 10-20 s per
++# check: its second LuCI attempt hung on "Verifying the uploaded image file.", and its first was SIGKILLed by rpcd mid-
++# backup — nothing written, no message (see etc/uci-defaults/97-rpcd-exec-timeout). A plain file is read in place:
++# `hexdump -s` seeks (busybox dump.c do_skip fseeks a regular file) and `ls -ln` stats it; busybox has no stat applet and
++# its `wc -c <file` still reads every byte (1.35 s, measured).
++falcon_image_plain() {
++	[ -f "$1" ] && [ "$(dd if="$1" bs=2 count=1 2>/dev/null | hexdump -v -n 2 -e '1/1 "%02x"')" != 1f8b ]
++}
++
++# Byte length of image $1 as default_do_upgrade will pipe it (the inflated length for a gzip wrapper).
++falcon_image_size() {
++	local img="$1"
++
++	if falcon_image_plain "$img"; then
++		set -f
++		set -- $(ls -ln "$img" 2>/dev/null)	# mode links uid gid SIZE ...
++		set +f
++		case "$5" in ""|*[!0-9]*) ;; *) echo "$5"; return ;; esac
++	fi
++	get_image "$img" | wc -c
++}
++
++# Big-endian 32-bit word at byte offset $2 of image $1, as lowercase hex.
++#
++# 🔴 OVER A PIPE: head -c | tail -c, NOT dd. `dd bs=$off skip=1 count=1` over a
++# PIPE skips only as much as one read() returned -- dd counts a partial read as
++# a whole block -- so it silently reads the WRONG OFFSET. Measured while writing
++# this file: the squashfs probe at offset 2617724 came back 334fec9c instead of
++# 68737173 and the check refused a known-good image. head -c/tail -c are
++# byte-exact over a stream; both applets are present in this build
++# (BUSYBOX_CONFIG_FEATURE_FANCY_HEAD=y, ..._FANCY_TAIL=y), and tail buffers only
++# 4 bytes. That path stays for a gzip-wrapped image; a plain file is read at the
++# offset with `hexdump -s`, which seeks (falcon_image_plain). Past EOF both
++# print nothing, and every caller treats nothing as a refusal.
++falcon_image_be32() {
++	local img="$1" off="$2"
++
++	if falcon_image_plain "$img"; then
++		hexdump -v -s "$off" -n 4 -e '1/1 "%02x"' "$img" 2>/dev/null
++		return
++	fi
++	(get_image "$img" | head -c $((off + 4)) | tail -c 4) 2>/dev/null | \
++		hexdump -v -n 4 -e '1/1 "%02x"'
++}
++
++# ⛔ THE SLOT SYSUPGRADE WRITES IS THE SLOT THE RUNNING SYSTEM BOOTED FROM — PROVEN, NOT ASSUMED BY NAME.
++# "linux" is the booted slot only when U-Boot booted the kernel FROM FLASH: U-Boot names the slot it boots "linux" in the
++# mtdparts= it passes. A RAM boot has no booted slot at all, yet its bootargs still carry an mtdparts= table (a RAM boot
++# through an addmtdparts1 that names IMAGE1 "linux" — the vendor firmware's slot), so the name alone would send a RAM
++# boot's sysupgrade into whatever the bootargs happened to call "linux". For example: RAM boot ->
++# mtd3 "linux" = 0x800000 (image1); flash boot of image0 -> mtd2 "linux" = 0xC0000, rootfs at 0x26798b inside it.
++# Rule: the root filesystem must be the flash read-only root (/rom mounted from /dev/root: squashfs, or EROFS), and the mtd partition "rootfs" that holds it must lie INSIDE $PART_NAME (absolute offsets from
++# /sys/class/mtd/*/offset). Anything else refuses.
++# Prints "<offset> <size>" of the booted slot, or nothing (RAM boot / inconsistent map); never fails the caller.
++falcon_booted_slot() {
++	local d name ro rs po ps
++	grep -qsE '^/dev/root /rom (squashfs|erofs) ' /proc/mounts || return 0
++	for d in /sys/class/mtd/mtd*; do
++		[ -r "$d/name" ] || continue
++		name="$(cat "$d/name")"
++		[ "$name" = rootfs ] && { ro="$(cat "$d/offset" 2>/dev/null)"; rs="$(cat "$d/size" 2>/dev/null)"; }
++		[ "$name" = "$PART_NAME" ] && { po="$(cat "$d/offset" 2>/dev/null)"; ps="$(cat "$d/size" 2>/dev/null)"; }
++	done
++	case "$ro$rs$po$ps" in ""|*[!0-9]*) return 0 ;; esac
++	[ "$ro" -ge "$po" ] && [ $((ro + rs)) -le $((po + ps)) ] || return 0
++	echo "$po $ps"
++}
++
++# The uImage span (64 + ih_size) of the slot this upgrade does NOT write, when U-Boot may boot it (${imageN_is_valid} = 1)
++# and it starts with a uImage; else nothing. Never fails the caller. U-Boot keeps the other slot's name (image0/image1);
++# the booted one is "linux". /sys/class/mtd also lists mtdNro twins: skipped.
++falcon_other_kernel_span() {
++	local d name hdr
++	for d in /sys/class/mtd/mtd*; do
++		case "${d##*/}" in *ro) continue ;; esac
++		name="$(cat "$d/name" 2>/dev/null)"
++		case "$name" in image0|image1) ;; *) continue ;; esac
++		[ "$(falcon_uboot_env_get "${name}_is_valid")" = 1 ] || continue
++		hdr="$(hexdump -v -n 16 -e '1/1 "%02x"' "/dev/${d##*/}" 2>/dev/null)"
++		case "$hdr" in 27051956????????????????????????) echo $((64 + 0x${hdr#????????????????????????})) ;; esac
++		return 0
++	done
++}
++
++# True when the unit has ONE firmware partition: a "linux" in /proc/mtd and no image0 / image1. Decided by the partitions the
++# unit has, never by a board name (the MA5671A keeps its other slot's name on every flash boot: falcon_other_kernel_span).
++falcon_one_slot() {
++	grep -qs ' "linux"$' /proc/mtd && ! grep -qsE ' "image[01]"$' /proc/mtd
++}
++
++# Does the boot command in the U-Boot env read ${$1}? Followed from bootcmd through every `run NAME …` it reaches (a ${…} or
++# $… inside a name, as in `run boot_image${c_img}`, matches any variable). 0 = yes · 1 = no (a built-in command such as T&W's
++# tw_boot, or a size typed as a number) · 2 = the env cannot be read (no fw_printenv / config, or no valid copy).
++falcon_uboot_chain_reads() {
++	[ -x /usr/sbin/fw_printenv ] && [ -r /etc/fw_env.config ] || return 2
++	case "$(/usr/sbin/fw_printenv 2>&1 >/dev/null)" in *"Bad CRC"*) return 2 ;; esac
++	/usr/sbin/fw_printenv 2>/dev/null | awk -v want="$1" '
++	{ i = index($0, "="); if (i > 1) { val[substr($0, 1, i - 1)] = substr($0, i + 1); any = 1 } }
++	END {
++		if (!any) exit 2
++		if (!("bootcmd" in val)) exit 1
++		q[1] = "bootcmd"; seen["bootcmd"] = 1; h = 1; t = 1
++		while (h <= t) {
++			s = val[q[h++]]
++			if (s ~ ("[$][{]?" want "([^A-Za-z0-9_]|$)")) exit 0
++			gsub(/;|&&|[|][|]/, " ; ", s)
++			k = split(s, w, /[ \t]+/); r = 0
++			for (j = 1; j <= k; j++) {
++				if (w[j] == "run") { r = 1; continue }
++				if (w[j] == ";" || w[j] == "then" || w[j] == "else" || w[j] == "fi" || w[j] == "do" || w[j] == "done") { r = 0; continue }
++				if (!r || w[j] == "") continue
++				p = w[j]
++				gsub(/[$][{][^}]*[}]|[$][A-Za-z0-9_]+/, "@", p)
++				if (p ~ /[^A-Za-z0-9_@]/) continue
++				gsub(/@/, ".*", p)
++				for (n in val)
++					if (!(n in seen) && n ~ ("^" p "$")) { seen[n] = 1; q[++t] = n }
++			}
++		}
++		exit 1
++	}'
++}
++
++# The name of the booted slot (image0 or image1), from the partition names the kernel was started with, the same names
++# falcon_one_slot reads: "linux" is the booted slot and the other slot keeps its own name, so "image1" beside it means image0
++# runs and "image0" beside it means image1 runs — wherever the boundary between them lies. Prints nothing for any other map.
++falcon_slot_label() {
++	local i0=0 i1=0
++	grep -qs ' "image0"$' /proc/mtd && i0=1
++	grep -qs ' "image1"$' /proc/mtd && i1=1
++	case "$i0$i1" in 01) echo image0 ;; 10) echo image1 ;; esac
++	return 0
++}
++
++# ---- check 6 of platform_check_image: U-Boot must be willing to copy the whole kernel, and no more than it needs ----
++# $1 = this image's uImage span (64 + ih_size). ADVISORY IF UNREADABLE; outside [kernel, (kernel + kernel/4) up to 64 KiB] = the
++# upgrade sets (kernel + kernel/10) up to 64 KiB (see the header): the value goes to $FALCON_KSIZE_MARK for platform_do_upgrade.
++# Refused (1, forceable) only when the value is too SMALL and fw_setenv cannot write it; too large without fw_setenv is only
++# reported. The value is read as U-Boot 2011.12 reads `sf read`'s size — simple_strtoul(arg, &end, 16) over the whole word:
++# an optional "0x" (lowercase x, before a hex digit), then hex digits; anything else makes `sf read` refuse (0X…, 0x, a space),
++# and more than 8 significant digits wrap to another number (co_uboot.h cu_uboot_hex). Such a value covers nothing (the slot
++# would not boot), so it is replaced like a too-small one. The value written keeps the env's form: 0x when its value has it.
++falcon_kernel_read_check() {
++	local kernel_span="$1" need other want slow max_kernel_size mks_text mks_pfx="" mks_bad=""
++	rm -f "$FALCON_KSIZE_MARK"
++	# one firmware slot: the size step only when this unit's own boot command reads the variable (never written otherwise)
++	if falcon_one_slot; then
++		falcon_uboot_chain_reads max_kernel_size
++		if [ $? = 1 ]; then
++			v "This module's boot command does not read \${max_kernel_size}: check 6 skipped, the U-Boot environment is not written (the kernel is $kernel_span bytes)."
++			return 0
++		fi
++	fi
++	need=$kernel_span
++	other="$(falcon_other_kernel_span)"
++	[ -n "$other" ] && [ "$other" -gt "$need" ] && need=$other
++	want=$(( (need + need / 10 + 0xffff) / 0x10000 * 0x10000 ))
++	slow=$(( (need + need / 4 + 0xffff) / 0x10000 * 0x10000 ))
++	mks_text="$(falcon_uboot_env_get max_kernel_size)"
++	if [ -z "$mks_text" ]; then
++		v "WARNING: could not read U-Boot \${max_kernel_size} -- CHECK 6 DID NOT RUN."
++		v "U-Boot copies only that many bytes of the slot before bootm; if it is smaller"
++		v "than $kernel_span, the flashed image will fail bootm's data CRC and will not boot."
++		return 0
++	fi
++	max_kernel_size="$mks_text"
++	case "$max_kernel_size" in 0x[0-9a-fA-F]*) max_kernel_size="${max_kernel_size#0x}"; mks_pfx=0x ;; esac
++	while [ "${#max_kernel_size}" -gt 1 ] && [ "${max_kernel_size#0}" != "$max_kernel_size" ]; do max_kernel_size="${max_kernel_size#0}"; done
++	case "$max_kernel_size" in
++	*[!0-9a-fA-F]*|"") mks_bad=1 ;;
++	*) if [ "${#max_kernel_size}" -gt 8 ]; then mks_bad=1; else max_kernel_size=$((0x$max_kernel_size)); fi ;;
++	esac
++	if [ -n "$mks_bad" ]; then
++		max_kernel_size=0
++		mks_pfx=""
++		v "U-Boot cannot read \${max_kernel_size} = \"$mks_text\" as a size (hex digits, optionally after a lowercase 0x): it covers no kernel."
++	fi
++	# ram_addr 0x80F00000 + want stays far below VPE1's 0x83F00000 for any kernel that fits a slot (7424k)
++	if [ "$need" -gt "$max_kernel_size" ]; then
++		if [ ! -x /usr/sbin/fw_setenv ] || [ ! -r /etc/fw_env.config ]; then
++			v "U-Boot would not load this kernel: \${max_kernel_size} = $max_kernel_size but the largest uImage is $need bytes,"
++			v "and this system cannot write the U-Boot environment (no fw_setenv / fw_env.config) to raise it."
++			v "Fix it first, e.g. from U-Boot:  setenv max_kernel_size $(printf %x "$want") ; saveenv  -- then re-run."
++			notify_firmware_test_result uboot_max_kernel_size 0
++			return 1
++		fi
++		printf '%s%x\n' "$mks_pfx" "$want" > "$FALCON_KSIZE_MARK"
++		v "U-Boot's \${max_kernel_size} = $max_kernel_size is smaller than the largest kernel ($need bytes): the upgrade sets it to"
++		v "$mks_pfx$(printf %x "$want") (hex, = $want, kernel + 10 %) in the U-Boot environment before writing the slot, so the new firmware can boot."
++	elif [ "$max_kernel_size" -gt "$slow" ]; then
++		if [ ! -x /usr/sbin/fw_setenv ] || [ ! -r /etc/fw_env.config ]; then
++			v "U-Boot's \${max_kernel_size} = $max_kernel_size reads $((max_kernel_size - need)) bytes past the largest kernel at every boot;"
++			v "this system cannot write the U-Boot environment to lower it to $(printf %x "$want") (hex)."
++		else
++			printf '%s%x\n' "$mks_pfx" "$want" > "$FALCON_KSIZE_MARK"
++			v "U-Boot's \${max_kernel_size} = $max_kernel_size reads $((max_kernel_size - need)) bytes past the largest kernel ($need) at every"
++			v "boot: the upgrade sets it to $mks_pfx$(printf %x "$want") (hex, = $want, kernel + 10 %) before writing the slot."
++		fi
++	fi
++	notify_firmware_test_result uboot_max_kernel_size 1
++	return 0
++}
+ 
+ platform_check_image() {
++	local part_size file_size magic ih_size rootfs_off rootfs_magic erofs_magic
++	local kernel_span
++
++	[ "$#" -gt 1 ] && return 1
++
++	# ---- 0. we must have BOOTED FROM FLASH, and $PART_NAME must be that slot ----
++	# 74 (not forceable-by-design intent): a RAM boot has no slot of its own; write a slot from one with `mtd` directly,
++	# naming the slot explicitly.
++	local booted committed slot
++	rm -f "$FALCON_SLOT_MARK"
++	booted="$(falcon_booted_slot)"
++	if [ -z "$booted" ]; then
++		v "Refusing: this system did not boot from a flash slot (no /rom squashfs or erofs from /dev/root inside \"$PART_NAME\")."
++		v "sysupgrade writes the slot the running system booted from; a RAM boot has none, and its \"$PART_NAME\""
++		v "is only a name in the boot arguments. Flash a slot explicitly with mtd instead."
++		[ -r /proc/mtd ] && sed 's/^/  /' /proc/mtd >&2
++		notify_firmware_test_result booted_from_flash 0
++		return 74
++	fi
++	notify_firmware_test_result booted_from_flash 1
++	echo "$booted" > "$FALCON_SLOT_MARK"
++	if falcon_one_slot; then
++		v "Writing the module's only firmware slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *}): there is no other slot to fall back to while it is written."
++	else
++		slot="$(falcon_slot_label)"
++		committed="$(falcon_uboot_env_get committed_image)"
++		v "Writing the booted slot: ${slot:+$slot }(\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
++		case "$slot:$committed" in
++		image0:1|image1:0)
++			v "NOTE: U-Boot's committed_image=$committed selects the other slot, image$committed: the next restart starts the"
++			v "firmware in image$committed, not the one written now to $slot. To start the new firmware, select $slot"
++			v "(GPON > Flash, or: fw_setenv committed_image ${slot#image}) and restart." ;;
++		esac
++	fi
++
++	# ---- 1. the partition we are told to write must actually exist ----------
++	# Property test, not a board-name test: this platform.sh is shared by every
++	# falcon device, and the precondition is simply that PART_NAME resolves.
++	# Without this, mtd falls through to open("linux") in the CWD and the failure
++	# arrives only after sysupgrade has killed userspace.
++	part_size="$(mtd_get_part_size "$PART_NAME")"
++	case "$part_size" in
++	""|*[!0-9]*|0)
++		v "No usable mtd partition named \"$PART_NAME\" (mtd_get_part_size gave \"$part_size\")."
++		v "This kernel's partition map does not match platform.sh -- see /proc/mtd."
++		[ -r /proc/mtd ] && sed 's/^/  /' /proc/mtd >&2
++		notify_firmware_test_result target_partition_present 0
++		return 74
++		;;
++	esac
++	notify_firmware_test_result target_partition_present 1
++
++	# ---- 2. it must start with a legacy U-Boot uImage header ---------------
++	# U-Boot bootm and mtdsplit_uimage both key on 0x27051956 at offset 0
++	# (mtdsplit_uimage.c uimage_verify_default(); IH_MAGIC).
++	magic="$(get_magic_long "$1")"
++	if [ "$magic" != "27051956" ]; then
++		v "Invalid image: expected a uImage magic 27051956 at offset 0, got \"$magic\"."
++		notify_firmware_test_result uimage_magic 0
++		return 74
++	fi
++	notify_firmware_test_result uimage_magic 1
++
++	# ---- 3. the declared kernel length must be sane ------------------------
++	# ih_size is the big-endian u32 at offset 12; the payload starts at 64.
++	ih_size="$(falcon_image_be32 "$1" 12)"
++	case "$ih_size" in
++	""|*[!0-9a-fA-F]*)
++		v "Invalid image: could not read the uImage ih_size field."
++		notify_firmware_test_result uimage_size_sane 0
++		return 74
++		;;
++	esac
++	ih_size=$((0x$ih_size))
++	# Size as default_do_upgrade will actually pipe it: get_image inflates a gzip
++	# wrapper, so for one the on-flash length is get_image's output length, not
++	# the file's length on disk (falcon_image_size: a plain file is stat'ed).
++	file_size="$(falcon_image_size "$1")"
++	kernel_span=$((64 + ih_size))
++	if [ "$ih_size" -le 0 ] || [ "$kernel_span" -ge "$file_size" ]; then
++		v "Invalid image: uImage ih_size=$ih_size does not fit the $file_size-byte file."
++		notify_firmware_test_result uimage_size_sane 0
++		return 74
++	fi
++	notify_firmware_test_result uimage_size_sane 1
++
++	# ---- 4. a squashfs or EROFS rootfs must sit exactly where mtdsplit will look
++	# __mtdsplit_parse_uimage() calls mtd_find_rootfs_from(master, uimage_offset
++	# + uimage_size, ...) and mtd_find_rootfs_from probes that EXACT offset
++	# first. mtd_check_rootfs_magic() tests le32(magic) == SQUASHFS_MAGIC
++	# (0x73717368), i.e. the on-flash bytes "hsqs" = 68 73 71 73, and -- in
++	# the generic mtdsplit (target/linux/generic/files/drivers/mtd/mtdsplit) --
++	# le32 EROFS_MAGIC (0xE0F5E1E2) 1024 bytes further on (EROFS_SUPER_OFFSET),
++	# i.e. the bytes e2 e1 f5 e0.
++	# Without this the kernel boots and then has no rootfs -- and
++	# CONFIG_MTD_ROOTFS_ROOT_DEV has nothing named "rootfs" to point ROOT_DEV at.
++	# ⚠ A kernel without that EROFS check cannot mount an EROFS rootfs; this check
++	# trusts that the image's own kernel matches its own rootfs (same build).
++	rootfs_off="$kernel_span"
++	rootfs_magic="$(falcon_image_be32 "$1" "$rootfs_off")"
++	erofs_magic="$(falcon_image_be32 "$1" $((rootfs_off + 1024)))"
++	if [ "$rootfs_magic" != "68737173" ] && [ "$erofs_magic" != "e2e1f5e0" ]; then
++		v "Invalid image: no squashfs at offset $rootfs_off (found \"$rootfs_magic\", want 68737173 = \"hsqs\")"
++		v "and no EROFS superblock at offset $((rootfs_off + 1024)) (found \"$erofs_magic\", want e2e1f5e0)."
++		v "mtdsplit would find no rootfs, so the flashed kernel would boot with no root filesystem."
++		notify_firmware_test_result rootfs_at_split_offset 0
++		return 74
++	fi
++	notify_firmware_test_result rootfs_at_split_offset 1
++
++	# ---- 5. the whole file must fit the partition ---------------------------
++	# default_do_upgrade pipes the file through unchanged, INCLUDING the fwtool
++	# metadata (and signature) trailer, which the build appends AFTER
++	# Build/check-size -- so IMAGE_SIZE at build time does not bound what gets
++	# written here. mtd write prints "Insufficient space." and exit(1)s on a
++	# short write, but only after having already erased and written up to the
++	# partition end, which destroys the slot. Refuse instead.
++	if [ "$file_size" -gt "$part_size" ]; then
++		v "Image too big for \"$PART_NAME\": $file_size > $part_size bytes."
++		v "mtd write would erase and partially fill the slot before failing."
++		notify_firmware_test_result fits_partition 0
++		return 74
++	fi
++	notify_firmware_test_result fits_partition 1
++
++	# ---- 5b. what is left after the rootfs must be a MOUNTABLE overlay: >= 5 erase blocks ----------------------------
++	# rootfs_data is the rest of the slot from the first erase block past the rootfs (mtdsplit; our mtdsplit patch for EROFS).
++	# fs/jffs2/fs.c jffs2_do_fill_super refuses a partition under 5 erase blocks ("Too few erase blocks"), mount_root then has
++	# no overlay, and the system comes up read-only with no configuration and NO NETWORK (measured: an image that left 4
++	# blocks was reachable only on serial). The rootfs length comes from its own
++	# superblock (EROFS: le32 blocks << blkszbits; squashfs: le64 bytes_used).
++	local fs_w fs_b fs_len erase data_off overlay
++	if [ "$erofs_magic" = "e2e1f5e0" ]; then
++		fs_w="$(falcon_image_be32 "$1" $((rootfs_off + 1024 + 36)) | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')"
++		fs_b="$(falcon_image_be32 "$1" $((rootfs_off + 1024 + 12)) | cut -c1-2)"
++		[ -n "$fs_w" ] && [ -n "$fs_b" ] && fs_len=$(( 0x$fs_w << 0x$fs_b ))
++	else
++		fs_w="$(falcon_image_be32 "$1" $((rootfs_off + 40)) | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')"
++		[ -n "$fs_w" ] && fs_len=$(( 0x$fs_w ))
++	fi
++	erase="$(awk -v n="\"$PART_NAME\"" '$4 == n { print $3 }' /proc/mtd 2>/dev/null)"
++	erase=$(( 0x${erase:-10000} ))
++	if [ -z "$fs_len" ] || [ "$fs_len" -le 0 ]; then
++		v "Invalid image: no rootfs length in its superblock at offset $rootfs_off."
++		notify_firmware_test_result overlay_blocks 0
++		return 74
++	fi
++	data_off=$(( (rootfs_off + fs_len + erase - 1) / erase * erase ))
++	overlay=$(( part_size - data_off ))
++	if [ "$overlay" -lt $((5 * erase)) ]; then
++		v "Image too big for a settings partition in \"$PART_NAME\": it leaves $((overlay / erase)) erase block(s) after the rootfs,"
++		v "and JFFS2 needs at least 5. The flashed system would boot read-only, with no configuration and no network."
++		notify_firmware_test_result overlay_blocks 0
++		return 74
++	fi
++	notify_firmware_test_result overlay_blocks 1
++
++	# ---- 6. U-Boot must be willing to copy the whole kernel, and no more than it needs (falcon_kernel_read_check) ----
++	falcon_kernel_read_check "$kernel_span" || return $?
++
+ 	return 0
+ }
+ 
+ platform_do_upgrade() {
++	# Plain NOR firmware-partition write. default_do_upgrade appends the config
++	# tarball as a jffs2 file (mtd -j "$UPGRADE_BACKUP") when SAVE_CONFIG=1,
++	# which lands in the "rootfs_data" sub-partition mtdsplit_squashfs (or, for
++	# an EROFS image, mtdsplit_erofs -- our mtdsplit patch) creates
++	# inside "$PART_NAME" -- so PART_NAME must span kernel + rootfs +
++	# rootfs_data, i.e. the whole slot. It does.
++	# The whole slot is erased before the write (mtd -e). default_do_upgrade runs
++	#    `mtd $MTD_ARGS ... write - "$PART_NAME"`, and plain `mtd write` erases only as much as it
++	#    writes, so the previous overlay's JFFS2 data beyond the new image would survive: the unit
++	#    then boots but cannot keep its settings.
++	# MTD_ARGS is a plain (non-local) variable read by default_do_upgrade at
++	#   package/base-files/files/lib/upgrade/common.sh:313/315, so injecting it here is the
++	#   supported seam — no need to duplicate the mtd invocation.
++	# `-e` composes with the `-j "$UPGRADE_BACKUP"` that default_do_upgrade adds when
++	#   SAVE_CONFIG=1: mtd's own usage lists them as independent options ("-e <device> erase
++	#   <device> before executing the command" / "-j <name> integrate <file> into jffs2 data").
++	#   Erase-then-write-then-append is the order we want.
++	# Safety net for `sysupgrade -F`, which ignores platform_check_image's verdict. ⛔ It CANNOT re-run falcon_booted_slot:
++	# this runs in stage2, after sysupgrade has pivoted to a ramfs and unmounted /rom, so /proc/mounts no longer shows the
++	# flash root and every upgrade would be refused. Instead check 0 — which ran in the full system minutes ago —
++	# leaves the proven slot in $FALCON_SLOT_MARK (/tmp survives into stage2; the image itself is read from there), and only
++	# on SUCCESS; a RAM boot never writes it. Here: the mark must exist and still match $PART_NAME's offset and size.
++	local mark cur d
++	mark="$(cat "$FALCON_SLOT_MARK" 2>/dev/null)"
++	[ -n "$mark" ] || { v "Refusing to write: no booted-slot proof from platform_check_image (a RAM boot, or the check did not pass)."; exit 1; }
++	for d in /sys/class/mtd/mtd*; do
++		[ "$(cat "$d/name" 2>/dev/null)" = "$PART_NAME" ] && cur="$(cat "$d/offset" 2>/dev/null) $(cat "$d/size" 2>/dev/null)"
++	done
++	[ -z "$cur" ] || [ "$cur" = "$mark" ] || { v "Refusing to write: \"$PART_NAME\" is now \"$cur\", not the booted slot \"$mark\"."; exit 1; }
++	# check 6's verdict: the env's max_kernel_size is too small for this kernel — raise it FIRST (one variable, read back);
++	# a slot written without it would not boot, so a failed write refuses the upgrade (the running slot stays as it is)
++	local ks got
++	ks="$(cat "$FALCON_KSIZE_MARK" 2>/dev/null)"
++	if [ -n "$ks" ]; then
++		fw_setenv max_kernel_size "$ks" && got="$(fw_printenv -n max_kernel_size 2>/dev/null)"
++		[ "$got" = "$ks" ] || { v "Refusing to write: could not set U-Boot's max_kernel_size to $ks (read back \"$got\")."; exit 1; }
++		v "U-Boot's max_kernel_size is now $ks."
++	fi
++	MTD_ARGS="-e $PART_NAME"
+ 	default_do_upgrade "$1"
+ }
++
++# ⭐ A BACKUP RESTORE NEVER CHANGES THIS UNIT'S OPTICAL CALIBRATION. LuCI's "Restore backup" and `sysupgrade -r FILE` call this hook instead of their plain
++# `tar -C / -xzf FILE` (sysupgrade: `type -t platform_restore_backup`).
++#   WHY: /etc/config/goi_config is the laser calibration the boot's recover_goi step (config_onu boot, from /etc/init.d/gpon at
++#   START=21) extracted from THIS unit's U-Boot env, once: the
++#   stamp /etc/optic/.goi_recovered stops a second extraction. OpenWrt's backup carries /etc/config/ whole (base-files keep.d),
++#   not the stamp, and a restore untars over the running system — so an archive made on ANOTHER unit replaced this unit's file,
++#   this unit's stamp kept it, and optic.sh's `config_apply` drove the laser on the other unit's calibration (measured: all
++#   nine calibration SETs byte-identical to the other unit's). A
++#   calibration import staged in the archive's /etc/config/gpon (gpon.goi.overwrite + goivalue) went further: config_onu's
++#   stop at the restore's reboot runs `config_onu update`, which wrote the other unit's calibration INTO this unit's env.
++#   The calibration a unit runs on is its own: its env's (re-extracted by a reset to defaults), or one the user imports on
++#   the Optical Calibration page of THIS unit (written to the env).
++#   WHAT: (1) no archive member that lands on /etc/config/goi_config or under /etc/optic/ (the tables, goi_age, the stamp,
++#   config_onu's env backups: per-unit, all of it) is extracted — the names come from the archive's own listing, normalised
++#   (./ / // /./), and go to `tar -X` escaped, so they never touch the files. (2) A net: the calibration paths are packed
++#   before and after; if anything still changed them, the saved copy is put back and the restore says so (rc 1 if even
++#   that fails). (3) The archive's staged import (only when the archive carries /etc/config/gpon) is removed from it.
++#   Same unit: the calibration is unchanged (its file and env already agree). A unit without an env calibration keeps what
++#   it runs on. NOT here: a keep-settings sysupgrade's archive (preinit untars it; the stamp is not in it, so the env's
++#   calibration is re-extracted — except on a unit whose env holds none), the env, the MACs; the complete backup/restore
++#   (env snapshot, unit identity, recovery of a lost calibration from the owner's own archive) is below.
++FALCON_CAL_PATHS='etc/config/goi_config etc/optic'
++
++falcon_restore_say() {
++	echo "$*"
++	logger -t sysupgrade "$*" 2>/dev/null
++}
++
++# $1 = a file name prefix: $1.list = every non-directory under the calibration paths now (sorted, relative to /), $1.tar =
++# them packed (files only: a directory's own mtime moves when a file in it is rewritten, and is not calibration)
++falcon_cal_pack() {
++	( cd / && find $FALCON_CAL_PATHS ! -type d 2>/dev/null ) | sort > "$1.list"
++	rm -f "$1.tar"
++	[ -s "$1.list" ] || return 0
++	tar -C / -cf "$1.tar" -T "$1.list"
++}
++
++# true when the two packs ($1, $2: falcon_cal_pack prefixes) hold the same paths with the same bytes
++falcon_cal_same() {
++	cmp -s "$1.list" "$2.list" || return 1
++	[ -s "$1.list" ] || return 0
++	cmp -s "$1.tar" "$2.tar"
++}
++
++# $1 = the work dir. gpon.goi.overwrite / goivalue out of the restored /etc/config/gpon. uci runs on a COPY under another
++# package name: uci always reads the deltas in /tmp/.uci (omcid stages gpon writes there), and a commit of "gpon" would
++# commit those too.
++falcon_restore_drop_import() {
++	local c="$1/uci" k=restore_gpon
++	mkdir -p "$c/conf" "$c/save" && cp /etc/config/gpon "$c/conf/$k" 2>/dev/null || return 0
++	[ -n "$(uci -q -c "$c/conf" -t "$c/save" get $k.goi.overwrite)$(uci -q -c "$c/conf" -t "$c/save" get $k.goi.goivalue)" ] ||
++		return 0
++	uci -q -c "$c/conf" -t "$c/save" delete $k.goi.overwrite
++	uci -q -c "$c/conf" -t "$c/save" delete $k.goi.goivalue
++	uci -q -c "$c/conf" -t "$c/save" commit $k && cat "$c/conf/$k" > /etc/config/gpon &&
++		falcon_restore_say "The backup held an optical calibration import; it was not applied. A calibration is imported on the unit it belongs to."
++}
++
++# The COMPLETE restore is `omng unit_env restore` (omci-utils-ng src/unit_env/unit_env.c) — the archive unpacked in a private directory, THIS unit's
++# own files never taken from it (the calibration paths above, its credential record, its EEPROM originals, its fw_env.config),
++# the staged import dropped, on ANOTHER unit's archive its MAC options set to this unit's own and its GPON identity restored
++# (always), the rest installed file by file, then the boot loader settings the archive's
++# /etc/omci-ng/unit_env.snapshot carries applied in ONE env transaction, and /etc/omci-ng/restore_report.json. It supersedes the
++# tar path below, which stays for an omng without the applet (`omng unit_env version` answers 127 there).
++platform_restore_backup() {
++	if [ -x /usr/sbin/omng ] && /usr/sbin/omng unit_env version >/dev/null 2>&1; then
++		/usr/sbin/omng unit_env restore --archive "$CONF_RESTORE"
++		return
++	fi
++	falcon_restore_backup_tar "$@"
++}
++
++falcon_restore_backup_tar() {
++	local TAR_V=$1 d a rc=0 gpon=0
++	d=$(mktemp -d /tmp/restore.XXXXXX) || return 1
++	a="$CONF_RESTORE"
++	if [ "$a" = "-" ]; then
++		a="$d/backup.tar.gz"
++		cat > "$a" || { rm -rf "$d"; return 1; }
++	fi
++	if ! tar -tzf "$a" > "$d/members"; then
++		echo "Cannot read the backup archive." >&2
++		rm -rf "$d"
++		return 1
++	fi
++	: > "$d/exclude"
++	awk -v X="$d/exclude" '{
++		n = $0; gsub(/\/+/, "/", n); while (sub(/^\.\//, "", n)) {} while (sub(/\/\.\//, "/", n)) {}
++		sub(/^\//, "", n); sub(/\/$/, "", n)
++		if (n == "etc/config/goi_config" || n == "etc/optic" || index(n, "etc/optic/") == 1) {
++			o = $0; gsub(/[][*?\\]/, "\\\\&", o); print o > X
++		}
++		if (n == "etc/config/gpon") g = 1
++	} END { exit !g }' "$d/members" && gpon=1
++	if ! falcon_cal_pack "$d/before"; then
++		echo "Cannot save this unit's optical calibration files before the restore; nothing was restored." >&2
++		rm -rf "$d"
++		return 1
++	fi
++	tar -C / -x${TAR_V}zf "$a" -X "$d/exclude" || rc=$?
++	falcon_cal_pack "$d/after"
++	if ! falcon_cal_same "$d/before" "$d/after"; then
++		# the two FIXED paths, never a name read from the archive or the file system (a member name may hold a newline)
++		rm -rf /etc/config/goi_config /etc/optic
++		mkdir -p /etc/optic
++		[ -s "$d/before.list" ] && tar -C / -xf "$d/before.tar"
++		falcon_cal_pack "$d/after"
++		if falcon_cal_same "$d/before" "$d/after"; then
++			falcon_restore_say "The backup tried to replace this unit's optical calibration; this unit's own was put back."
++		else
++			echo "The backup changed this unit's optical calibration files and they could not be put back." >&2
++			rc=1
++		fi
++	elif [ -s "$d/exclude" ]; then
++		falcon_restore_say "This unit kept its own optical calibration; the copy in the backup was not restored."
++	fi
++	[ "$gpon" = 1 ] && falcon_restore_drop_import "$d"
++	rm -rf "$d"
++	return $rc
++}
+diff --git a/target/linux/lantiq/falcon/config-6.18 b/target/linux/lantiq/falcon/config-6.18
+index b176d6e7678196404af2b726291a1157ee57e6c2..2d5d28988f1d57aeb7a75e2912c542c1b93e75a6 100644
+--- a/target/linux/lantiq/falcon/config-6.18
++++ b/target/linux/lantiq/falcon/config-6.18
+@@ -1,10 +1,299 @@
+-CONFIG_MTD_NAND_CORE=y
+-CONFIG_MTD_NAND_ECC=y
+-CONFIG_MTD_NAND_ECC_SW_HAMMING=y
+-CONFIG_MTD_RAW_NAND=y
++# ── VPE1's RAM back to Linux but one page ──
++# U-Boot's addmisc (every unit captured: 109/109) passes `vpe1_load_addr=0x83f00000 vpe1_mem=1M mem=63M`, hiding the top
++# 1 MiB for stock's VPE1 firmware. Ours, the SFP EEPROM engine sfp_i2c_tc.bin (mod_sfp_i2c, thread context 2), is linked at
++# that address and uses mem_size bytes of it (its header; at most 8 KiB; its EEPROM data is on-chip at
++# 0x9F200200). MIPS `mem=` ADDS a region (arch/mips/kernel/setup.c early_parse_mem: only the FIRST occurrence clears the
++# map), so appending `mem=1008K@0x3f04000` returns [0x03f04000, 0x04000000) and keeps [0x03f00000, 0x03f04000) hidden —
++# 16 KiB, one 16 KiB page (8 KiB `mem=1016K@0x3f02000` with 4 KiB pages). `mem=63M` is repeated so an env without
++# any `mem=` still yields 64 MiB - 16 KiB instead of a 1 MiB kernel. ⚠ Assumes the window at 0x83f00000 — a unit whose env
++# moves it must not run this kernel (mod_sfp_i2c refuses another load address). The LuCI U-Boot page mirrors this string
++# (luci.gpon UBOOT_KERNEL_APPEND). The two bootargs are read by our kernel patch for the EEPROM engine, not by an APRP loader.
++# ⚠ NO `maxvpes=1 maxtcs=1`: they reserved VPE1 / TC1 for the APRP loader, which this kernel does not build (block
++#   below). A U-Boot env that still passes them (stock's do) sets two ints in mips-mt.c that nothing reads.
++CONFIG_CMDLINE="rootfstype=erofs mem=63M mem=1008K@0x3f04000"
++CONFIG_CMDLINE_BOOL=y
++# CONFIG_CMDLINE_OVERRIDE is not set
++CONFIG_LOG_BUF_SHIFT=16
++# CONFIG_MIPS_CMDLINE_BUILTIN_EXTEND is not set
++# ── footprint (performance and space reduction, within OpenWrt's own options) ──────────
++# Built-in features OpenWrt's generic/lantiq configs enable that this board has no use for. Every one was
++# checked for a user first (the vendor userland's 829 dynamic imports, the rootfs's init scripts and packages):
++#   · NAND: the only device this tree builds, lantiq_falcon-sfp, is 16 MB SPI-NOR (the same reason target.mk
++#     dropped FEATURES:=nand). ⚠ Re-enable these four for lantiq_easy98000-nand.
++#   · BPF_SYSCALL / BPF_JIT (generic config-6.18): no package here loads an eBPF program (no qosify, no ujail —
++#     procd-ujail went with KERNEL_NAMESPACES). Classic socket filters still work through the interpreter.
++#   · BRIDGE (generic config-6.18): board.d/02_network declares lct0 and host with no bridge, and no kmod
++#     here depends on it.
++#   · LEDS_GPIO (lantiq config-6.18, built in): the stick's DT has no gpio-leds node, so the
++#     driver bound nothing (~2.7 KB of code). LEDS_CLASS + LEDS_TRIGGERS stay: mod_onu_led_trigger imports
++#     led_trigger_register/unregister + led_set_brightness. falcon.mk drops the (empty) kmod-leds-gpio with it.
++# ⚠ None of these is in any GPON driver's import set (the vendor's five 7.5.1 modules and ours).
++# CONFIG_MTD_NAND_CORE is not set
++# CONFIG_MTD_RAW_NAND is not set
++# CONFIG_BPF_SYSCALL is not set
++# CONFIG_BPF_JIT is not set
++# CONFIG_BRIDGE is not set
++# CONFIG_LEDS_GPIO is not set
+ CONFIG_MTD_SPLIT_FIRMWARE_NAME="linux"
++# ── EROFS rootfs ─────────────────────────────────
++#   · MTD_SPLIT_EROFS_ROOT (the generic kernel's own): mtdsplit_uimage finds an EROFS rootfs (magic at +1024) and
++#     "erofs-split" puts rootfs_data at the first erase block after it, as squashfs-split does for squashfs.
++#   · CMDLINE rootfstype=: U-Boot's flashargs on this board pass "rootfstype=squashfs,jffs2" (the board's U-Boot env,
++#     and a flash-boot log); CONFIG_CMDLINE is APPENDED after it (bootcmdline_init) and
++#     fs_names_setup() keeps the LAST rootfstype=, so this value is the one mount_root uses. Without it
++#     the kernel never tries erofs and a flashed EROFS image cannot mount its root.
++#   · EROFS_FS itself comes from menuconfig (TARGET_ROOTFS_EROFS selects KERNEL_EROFS_FS).
++#   · SQUASHFS off: nothing mounts a squashfs once the rootfs is EROFS (the stock slot is never mounted);
++#     EROFS needs only lib/xz (XZ_DEC, shared) from the squashfs xz path.
++CONFIG_MTD_SPLIT_EROFS_ROOT=y
++# CONFIG_MTD_SPLIT_SQUASHFS_ROOT is not set
++# CONFIG_SQUASHFS is not set
+ # CONFIG_NET_SWITCHDEV is not set
++# ── The GPON drivers built in (a kernel patch of ours, target/linux/lantiq/gpon-builtin.sh;
++#    the EEPROM engine as built-in firmware) ──
++# drv_ifxos, mod_sfp_i2c, mod_optic, mod_onu, mod_onu_led_trigger, mod_onu_netdev are linked into vmlinux. mod_sfp_i2c's init
++# requests its EEPROM engine before the root is mounted, so the engine is built in too (request_firmware looks there first;
++# without it the request would wait for the user-helper fallback's 60 s and start no engine). EXTRA_FIRMWARE_DIR is
++# relative to the kernel tree: gpon-builtin.sh builds the engine there from the package's engine/build_engine.sh.
++CONFIG_FALCON_GPON_BUILTIN=y
++CONFIG_EXTRA_FIRMWARE="sfp_i2c_tc.bin"
++CONFIG_EXTRA_FIRMWARE_DIR="drivers/gpon/sfp_i2c/firmware"
++# The link map: a check proves from it that every driver function absent from vmlinux was
++# discarded by --gc-sections (no kept section names it), and that the kept ones sit where vmlinux says. It changes no byte of
++# vmlinux. target/linux/lantiq/Makefile keeps one map per link (vmlinux.map, vmlinux-initramfs.map in the kernel build dir).
++CONFIG_VMLINUX_MAP=y
++# (VMLINUX_MAP makes this prompt visible; the ranges file is not used)
++# CONFIG_BUILTIN_MODULE_RANGES is not set
++CONFIG_GPIO_FALCON=y
+ CONFIG_PINCTRL_FALCON=y
+ CONFIG_SOC_FALCON=y
+ # CONFIG_SOC_XWAY is not set
+ CONFIG_SPI_FALCON=y
++# ── NO VPE loader (APRP) ─────────────────────────────────────────────────────
++# The loader (arch/mips/kernel/vpe.c + vpe-mt.c, about 10 KB of kernel text and data) serves only a program started on VPE1
++# through vpe1_sw_start / vpe1_sw_stop (the IFX extension, CONFIG_IFX_VPE_EXT), as the vendor's 7.5.1 driver started its
++# sfp_i2c_vpe.bin. This firmware has no such program: the EEPROM engine is ours (sfp_i2c_tc.bin on thread context 2, started
++# by mod_sfp_i2c's own TC sequence, no loader call). On this SMP kernel the loader would also be unsafe: a U-Boot environment
++# with `maxvpes=1 maxtcs=1` makes it halt TC1 and deactivate VPE1 under the running CPU1.
++# mod_sfp_i2c still imports the vendor kernel's two bootarg readers, vpe1_get_load_addr / vpe1_get_max_mem: patches-6.18/919
++# provides them in arch/mips/lantiq/falcon/vpe1_window.c (same parsing, same defaults).
++# Never CONFIG_MIPS_VPE_LOADER=y: on SMP that is the TC1/CPU1 hazard above.
++# MIPS_MT, CPU_MIPSR2_IRQ_VI/EI stay — MIPS_MT_SMP selects them (the SMP block below lists them for a stable .config diff).
++# Generic config-6.18 already says `# CONFIG_MIPS_VPE_LOADER is not set`; it is repeated here because lantiq's config sets
++# SYS_SUPPORTS_VPE_LOADER and this is the board's decision. With it off, IFX_VPE_EXT / MIPS_VPE_LOADER_MT / _TOM /
++# MIPS_VPE_APSP_API are invisible (each depends on it), so no prompt appears.
++# CONFIG_MIPS_VPE_LOADER is not set
++
++# ── SMP: VPE1 is Linux's CPU1 ──
++# The 34Kc has 2 VPEs and 4 TCs: MIPS_MT_SMP runs one TC per VPE (TC0 = CPU0, TC1 = CPU1); TC2 runs our SFP EEPROM
++# engine (mod_sfp_i2c, bound to the VPE whose ICU carries GPIO1: VPE1, beside CPU1) and TC3 stays halted. What makes it safe, each in its own place:
++#   · the GPON drivers run ONLY on CPU0 (patches-6.18/909 gpon_island; their exclusion is 7.5.1's, exact on one CPU) —
++#     a check asserts PREEMPT_NONE plus that island, not "no SMP";
++#   · CPU1's DSP ASE enable at smp_bootstrap (903), or a -mdsp kernel hangs in start_secondary();
++#   · both ICUs in the board DTS (icu_of_init maps one per possible CPU);
++#   · no VPE loader (block above), the engine's interrupt left to its owner (107).
++# SCHED_SMT: the two CPUs share one pipeline (SMT siblings). FPAFF: no FPU on a 34Kc. PCRYPT (generic =y, invisible
++# until SMP): nothing here uses parallel crypto. NR_CPUS 2 = the VPEs. HOTPLUG_CPU stays off (generic).
++CONFIG_SMP=y
++CONFIG_MIPS_MT_SMP=y
++CONFIG_MIPS_MT=y
++CONFIG_CPU_MIPSR2_IRQ_EI=y
++CONFIG_CPU_MIPSR2_IRQ_VI=y
++CONFIG_NR_CPUS=2
++CONFIG_SCHED_SMT=y
++# CONFIG_MIPS_MT_FPAFF is not set
++# CONFIG_CRYPTO_PCRYPT is not set
++# Prompted symbols SMP makes visible (syncconfig aborts on a NEW one — listnewconfig): SCHED_CORE (core
++# scheduling is a side-channel defence for untrusted co-tenants, none here); RPS kept (upstream's default: lets the
++# stack's receive work be steered to CPU1 from sysfs, off until rps_cpus is set); RFS_ACCEL (needs NIC flow steering:
++# none); NET_FLOW_LIMIT (per-flow backlog limits for busy servers: not this).
++# CONFIG_SCHED_CORE is not set
++CONFIG_RPS=y
++# CONFIG_RFS_ACCEL is not set
++# CONFIG_NET_FLOW_LIMIT is not set
++
++# ── HZ = 250, the tick rate of the vendor's 7.5.1 kernel ─────────────────────
++# The vendor's GPON drivers ran on a 250 Hz tick: its driver library (drv_ifxos) counts 4 ms per jiffy and converts a
++# sleep's milliseconds to jiffies at HZ 250. Our drivers keep the vendor's timeouts, so the kernel ticks at the same rate.
++# At Kconfig's default HZ_100 (lantiq/config-6.18 sets only HZ_PERIODIC) every jiffy-quantised timeout in the GPON stack
++# would be 2.5 times coarser and every jiffy-derived elapsed time 2.5 times more coarsely quantised. That changes the
++# resolution of the timeouts, not their logic; the paths with the least margin would notice first: the optic measurement
++# thread's timer, the PLOAM and ranging waits, and the optic_ll_mpd_* busy-waits of about 4.5 minutes.
++# HZ is a Kconfig `choice`, so HZ_100 is unset explicitly. CONFIG_HZ_PERIODIC=y stays (lantiq/config-6.18): this sets the
++# tick rate, not the periodic or tickless mode.
++# CONFIG_HZ_100 is not set
++CONFIG_HZ_250=y
++CONFIG_HZ=250
++
++# ── built-ins this SPI-NOR, radio-less SFP never uses (-39 KB lzma, -127 KB raw).
++#    No CFI/parallel NOR (MTD_LANTIQ is the xway EBU NOR map; our flash is spi-nor), no block partition tables (MTD +
++#    mtdblock only; MTD_OF_PARTS stays), no TP-Link/Broadcom/EVA firmware layouts, no radio, no in-kernel AEAD user (none of
++#    the 43 shipped modules imports crypto_*/ieee80211; no IPsec/WireGuard).
++#    ⚠ Re-enable MTD_LANTIQ/MTD_CFI* if this file ever serves the xway NOR boards.
++# CONFIG_MTD_CFI is not set
++# CONFIG_MTD_COMPLEX_MAPPINGS is not set
++# CONFIG_MTD_JEDECPROBE is not set
++# CONFIG_MTD_LANTIQ is not set
++# CONFIG_MTD_SPLIT_BRNIMAGE_FW is not set
++# CONFIG_MTD_SPLIT_EVA_FW is not set
++# CONFIG_MTD_SPLIT_TPLINK_FW is not set
++# CONFIG_MSDOS_PARTITION is not set
++# CONFIG_EFI_PARTITION is not set
++# CONFIG_OF_PARTITION is not set
++# CONFIG_WIRELESS is not set
++# CONFIG_WLAN is not set
++# CONFIG_CRYPTO_AES is not set
++# CONFIG_CRYPTO_CCM is not set
++# CONFIG_CRYPTO_CTR is not set
++# CONFIG_CRYPTO_GCM is not set
++# CONFIG_CRYPTO_GHASH is not set
++# CONFIG_CRYPTO_NULL is not set
++# ── the SSC SPI controller driver (lantiq config-6.18 builds it in): falcon.dtsi's spi@100d00 is
++#    `status = "disabled"` and falcon_huawei_ma5671a.dts never enables it (our flash is the EBU's, spi-falcon), so the driver bound
++#    nothing; it exports no symbol and no shipped module (nor the vendor's 7.5.1 modules) imports an spi_* / ssc symbol. 5,871 B text + 112 B data
++#    (spi-lantiq-ssc.o), ~2.3 KB as LZMA (stand-in: its code and data sections through xz --format=lzma -9e).
++#    ⚠ Re-enable it for lantiq_easy98000* (falcon_lantiq_easy98000.dtsi enables &spi for its EEPROM).
++# CONFIG_SPI_LANTIQ_SSC is not set
++
++# ── Kernel hardening OFF (the likelihood of someone launching such a sophisticated attack against a GPON module
++#    is nil and any performance is welcome; fork/pipe/exec -1..-3 % INFERENCE, -22 KB lzma measured).
++#    The vendor firmware's 3.10 kernel had none of these and the vendor's five 7.5.1 modules import none of their hooks
++#    (__stack_chk_*, __check_object_size, __fortify_panic), so our drivers' codegen moves TOWARD the vendor's.
++#    ⚠ The stack protector is not a line here: it is OpenWrt's CONFIG_KERNEL_CC_STACKPROTECTOR_NONE in the top-level .config
++#    (kernel-defaults.mk maps CONFIG_KERNEL_* onto the kernel config and would override a line in this file).
++# CONFIG_HARDENED_USERCOPY is not set
++# CONFIG_FORTIFY_SOURCE is not set
++# CONFIG_LIST_HARDENED is not set
++# CONFIG_SCHED_STACK_END_CHECK is not set
++# CONFIG_SLAB_BUCKETS is not set
++# CONFIG_SLAB_FREELIST_HARDENED is not set
++# CONFIG_SLAB_FREELIST_RANDOM is not set
++# CONFIG_PAGE_SIZE_4KB is not set
++CONFIG_PAGE_SIZE_16KB=y
++
++# netfilter built-in (=y) instead of loadable (=m). Under 16 KiB pages each
++# loadable module pays 3 separately-page-aligned regions (text/rodata/data), so the
++# ~20 small nft_* modules each round 12 KiB (4 KiB pages) -> 48 KiB (16 KiB pages):
++# ~0.7 MB of pure page-rounding padding. Built-in packs them into vmlinux with no
++# per-module rounding, recovering most of it; flash is ~neutral (code moves from the
++# compressed .ko in squashfs to compressed text in vmlinux). OpenWrt ships the matching
++# kmod-* packages EMPTY once the symbol is in modules.builtin (include/kernel.mk:241),
++# so firewall4's package deps stay satisfied. The whole nftables dependency closure is
++# flipped together — a built-in may not depend on a module.
++CONFIG_NETFILTER_NETLINK=y
++CONFIG_NF_CONNTRACK=y
++CONFIG_NF_DEFRAG_IPV4=y
++CONFIG_NF_DEFRAG_IPV6=y
++CONFIG_NF_FLOW_TABLE=y
++CONFIG_NF_FLOW_TABLE_INET=y
++CONFIG_NF_LOG_IPV4=y
++CONFIG_NF_LOG_IPV6=y
++CONFIG_NF_LOG_SYSLOG=y
++CONFIG_NF_NAT=y
++CONFIG_NF_REJECT_IPV4=y
++CONFIG_NF_REJECT_IPV6=y
++CONFIG_NF_TABLES=y
++CONFIG_NFT_CT=y
++CONFIG_NFT_FIB=y
++CONFIG_NFT_FIB_INET=y
++CONFIG_NFT_FIB_IPV4=y
++CONFIG_NFT_FIB_IPV6=y
++CONFIG_NFT_FLOW_OFFLOAD=y
++CONFIG_NFT_HASH=y
++CONFIG_NFT_LIMIT=y
++CONFIG_NFT_LOG=y
++CONFIG_NFT_MASQ=y
++CONFIG_NFT_NAT=y
++CONFIG_NFT_NUMGEN=y
++CONFIG_NFT_QUOTA=y
++CONFIG_NFT_REDIR=y
++CONFIG_NFT_REJECT=y
++CONFIG_NFT_REJECT_INET=y
++CONFIG_NFT_REJECT_IPV4=y
++CONFIG_NFT_REJECT_IPV6=y
++
++# CRYPTO_LIB_ARC4 is dead weight here: its only Kconfig selectors are wifi /
++# PPP-MPPE / CIFS / CRYPTO_ARC4, all off on this device. (SHA1/BLAKE2S/CRC32C stay — SHA1
++# is pulled by IPv6, BLAKE2S feeds random.c's RNG, CRC32C by erofs.)
++# CONFIG_CRYPTO_LIB_ARC4 is not set
++
++# No I2C stack: nothing on this module uses one. mod_sfp_i2c looks for another EEPROM on the router's bus itself (an EEPROM
++# chip such as the G-010S-P's sits on the router's wires), driving the two pins as GPIOs before its engine starts.
++
++# kallsyms kept UNCOMPRESSED (compression considered and rejected). A "# ... is not set"
++# here is INERT: include/kernel-defaults.mk:119 force-appends CONFIG_KALLSYMS_UNCOMPRESSED=y after
++# every fragment. And we WANT uncompressed: compressing saves ~300 KiB resident RAM but GROWS the
++# flashed kernel (raw ASCII LZMA-compresses better than the token table — the reason OpenWrt forces
++# it in a patch of its own). On this device flash (448 KiB free in image0) is scarcer than RAM (6 MiB floor,
++# 0 OOM after netfilter=y), so trading flash for RAM here is backwards. Do not re-try it.
++# RAMOOPS — the previous boot's last kernel messages survive a watchdog reset (DRAM survives it:
++# measured, 10 of 16 tagged pages read back by U-Boot after a 31-s watchdog reset). The region is the DT reserved-memory node
++# ramoops@3800000 (64 KiB) in falcon_huawei_ma5671a.dts; base-files' boot mounts /sys/fs/pstore. No compression (flash: the
++# kernel is what grows), no pmsg/ftrace; REED_SOLOMON is selected by PSTORE_RAM (ECC stays off in the DT: ecc-size 0).
++CONFIG_PSTORE=y
++CONFIG_PSTORE_RAM=y
++CONFIG_PSTORE_CONSOLE=y
++CONFIG_REED_SOLOMON=y
++CONFIG_REED_SOLOMON_DEC8=y
++CONFIG_REED_SOLOMON_ENC8=y
++
++# ── four kernel features nothing on this module uses, for flash and RAM ("saving
++#    flash wherever we can, as long as it does not impact performance in a negative way"). Users checked — every
++#    module of the image and the vendor's five 7.5.1 modules (`nm -u` against the removed objects' globals), every ELF of the rootfs,
++#    the built-in callers (each guarded by the option: inline stubs / cond_syscall) and a kconfig solve of this merge (what else
++#    goes: DIMLIB, NET_SELFTESTS, OF_MDIO, FWNODE_MDIO, SWPHY, PHYLIB_LEDS, the NET_SCH_* defaults, SYSVIPC_SYSCTL — nothing more).
++#    PHYLIB: see below.
++#  - ETHTOOL_NETLINK: the generic-netlink ethtool family. Its one asker, netifd, resolves it only for PoE (PSE) control and runs
++#    without it; link settings go through the SIOCETHTOOL ioctl, which stays (net/ethtool ioctl.o / common.o are obj-y), and so
++#    does mod_onu_netdev's ethtool_op_get_link.
++#  - PHYLIB (+ FIXED_PHY, which OF_MDIO selects): no MDIO bus and no PHY on this board — our modules import no phy_* / mdio*
++#    symbol, the DTS has no ethernet / mdio / phy / fixed-link node. ⚠ 7.5.1's mod_onu / mod_onu_netdev DO import them (its
++#    "Falcon MDIO" bus and the phydev arms): a board with a PHY needs PHYLIB back with that bus.
++#  - NET_SCHED: no tc, no qdisc setting anywhere (fw4 is nftables). Every netdev then gets pfifo_fast (sch_generic.c's built-in
++#    default) instead of fq_codel; they carry the module's management traffic only.
++#  - SYSVIPC: no shmget / semget / msgget / ftok importer among the rootfs's dynamic ELFs, none in the two static programs'
++#    unstripped twins (busybox: ipcs / ipcrm / syslogd's IPC buffer are off), none in our sources or any module.
++# CONFIG_ETHTOOL_NETLINK is not set
++# CONFIG_PHYLIB is not set
++# CONFIG_FIXED_PHY is not set
++# CONFIG_NET_SCHED is not set
++# CONFIG_SYSVIPC is not set
++# ── three built-ins with no user on this module, for the kernel's erase block (an image's kernel part: 34
++#    blocks, its LZMA stream 3,933 B over the 33-block line: flash saved without losing speed). Each measured when
++#    it was turned off, the build's own lzma on vmlinux + DTB:
++#  - CRYPTO (generic config-6.18) + ECB (lantiq) + MANAGER: the crypto API core (algapi, the hash / skcipher / aead / akcipher /
++#    kpp / rng / acomp types, cryptomgr, /proc/crypto) — no in-kernel caller: no object of vmlinux.a or lib.a outside crypto/
++#    references a crypto_* / aead_* / skcipher_* / shash_* / ahash_* symbol (nm -u over all 1,091), no AF_ALG (CRYPTO_USER_API
++#    off), no module left to load one (WIRELESS / IPsec / WireGuard were already off). The library routines the kernel does
++#    use stay: CRYPTO_LIB_SHA1 (IPv6), CRYPTO_LIB_SHA256 — lib/crypto, independent of the API. −19,770 B LZMA.
++#  - NVMEM (lantiq config-6.18, + NVMEM_LAYOUTS / NVMEM_LAYOUT_U_BOOT_ENV): this DTS has no nvmem-cells / nvmem-layout node (the
++#    MAC and the env come from U-Boot's env through mtd1 and fw_env.config, never nvmem), so the core only registered every MTD
++#    partition as an unused /sys/bus/nvmem device. −3,670 B LZMA (over CRYPTO off).
++#  - the generic LED triggers (timer, heartbeat, default-on, netdev) + LEDS_CLASS_MULTICOLOR + BRIGHTNESS_HW_CHANGED (generic):
++#    this board has no LED device at all (no gpio-leds node, LEDS_GPIO off), so no trigger can be attached.
++#    LEDS_CLASS + LEDS_TRIGGERS stay: mod_onu_led_trigger registers the "onu" trigger. −2,676 B LZMA (over CRYPTO off).
++#    ⚠ Re-enable all three for lantiq_easy98000* (gpio-leds; it may use nvmem cells).
++#  Together −27,186 B LZMA: the kernel part is 33 blocks with 23,253 B to spare. Not taken (measured or found): DEVPORT (+596 B,
++#  LZMA layout noise of ±2 KB), GPIO_CDEV (GPIO_SYSFS selects it; omng uses the sysfs interface).
++# CONFIG_CRYPTO is not set
++# CONFIG_CRYPTO_ECB is not set
++# CONFIG_CRYPTO_MANAGER is not set
++# CONFIG_NVMEM is not set
++# CONFIG_LEDS_TRIGGER_TIMER is not set
++# CONFIG_LEDS_TRIGGER_HEARTBEAT is not set
++# CONFIG_LEDS_TRIGGER_DEFAULT_ON is not set
++# CONFIG_LEDS_TRIGGER_NETDEV is not set
++# CONFIG_LEDS_CLASS_MULTICOLOR is not set
++# CONFIG_LEDS_BRIGHTNESS_HW_CHANGED is not set
++# ── NO loadable-module support: it is dead weight here.
++#    Every driver this module runs is linked in (the six GPON drivers and netfilter): lsmod was empty.
++#    Gone with it: the module loader (kernel/module/), the export tables (__ksymtab, __ksymtab_gpl, __ksymtab_strings: 177 KB raw)
++#    and — the bulk — every function and datum only an EXPORT_SYMBOL kept alive, which --gc-sections (LD_DEAD_CODE_DATA_ELIMINATION)
++#    now drops: ~2,800 symbols, ~400 KB of .text + .rodata. Measured over the block above: the LZMA stream
++#    2,139,371 → 1,949,329 B (−190,042 B), the kernel part 33 → 30 erase blocks.
++#    What stays: /sys/module/<name>/parameters of the built-in drivers (kernel/params.c param_sysfs_builtin is CONFIG_SYSFS code;
++#    omng's /sys/module/mod_onu/parameters/* and mod_optic's rx_los_host_disable keep their paths), modules.builtin(.modinfo) in
++#    the root (the kernel package; the drivers' peterpon tags are read there). What goes: /proc/
++#    modules, /sys/module/<name>/uevent, request_module() (returns -ENOSYS; nothing here needs a module loaded on demand), kmodloader
++#    (ubox, procd's module-export patch, base-files' boot).
++# CONFIG_MODULES is not set
+diff --git a/target/linux/lantiq/falcon/target.mk b/target/linux/lantiq/falcon/target.mk
+index 4051b5ada47667bd2a24b59303ba6a278651d97b..bb2ae7d307501ff076321991ca059bb78eec3440 100644
+--- a/target/linux/lantiq/falcon/target.mk
++++ b/target/linux/lantiq/falcon/target.mk
+@@ -1,8 +1,18 @@
+ ARCH:=mips
+ SUBTARGET:=falcon
+ BOARDNAME:=Falcon
+-FEATURES+=nand source-only
++# no `nand`: the device this tree builds (huawei_ma5671a, like upstream's generic lantiq_falcon-sfp)
++# has SPI-NOR flash; the feature
++# makes base-files/fstools select ubi-utils and enable a ubihealthd service for a flash that has no UBI.
++# Re-add it before building lantiq_easy98000-nand.
++FEATURES+=source-only
+ CPU_TYPE:=24kc
++# OUR package architecture: the image's
++# userland is NOT a mips_24kc build — CONFIG_TARGET_OPTIMIZATION adds -mtune=34kc -mdsp, and include/package.mk links every
++# package max-page-size=16384 for this target's 16 KiB-page kernel. Upstream's mips_24kc packages are linked 4096 and
++# crash here (SIGFPE), so apk must never mix them in: a distinct arch name makes it refuse them. CPU_TYPE
++# stays 24kc, so the toolchain, build_dir and staging_dir paths do not move. include/target.mk reads ARCH_PACKAGES as-is.
++ARCH_PACKAGES:=mips_34kc_16k
+ 
+ DEFAULT_PACKAGES+= kmod-leds-gpio \
+ 	kmod-gpio-button-hotplug
+diff --git a/target/linux/lantiq/image/falcon.mk b/target/linux/lantiq/image/falcon.mk
+index 6269cf6858563555e1413d954d4e74f822827e81..e253c4e8d69bfbefe02392047799b358c4c185a5 100644
+--- a/target/linux/lantiq/image/falcon.mk
++++ b/target/linux/lantiq/image/falcon.mk
+@@ -1,3 +1,36 @@
++# Peter-Pon: the release label of the uImage name (Device/huawei_ma5671a), from its one home; a tree without it says "dev"
++-include $(TOPDIR)/package/gpon/omci-utils-ng/peterpon_release.mk
++
++# The LZMA dictionary of the EROFS rootfs. The kernel vmalloc()s one decoder dictionary of that size PER LZMA STREAM for as long
++# as the rootfs is mounted (fs/erofs/decompressor_lzma.c: lzma_streams defaults to num_possible_cpus(), 2 on the SMP kernel,
++# so that two faults on two CPUs decode in parallel): the dictionary size is RAM held for the whole uptime.
++ifeq ($(CONFIG_EROFS_FS_ZIP_LZMA),y)
++# Kernel 6.18, the kernel this tree builds: a 512 KiB dictionary and 512 KiB physical clusters. The image must fit image0
++# (7,424 KiB) and still leave at least five 64 KiB erase blocks for the overlay (JFFS2 mounts no fewer, and sysupgrade
++# refuses such an image); the denser rootfs is what keeps that margin, for about 1 s more boot and 2 x 256 KiB more decoder
++# RAM than the 256 KiB dictionary that any other kernel keeps (the else branch).
++ifeq ($(CONFIG_LINUX_6_18),y)
++EROFSCOMP := lzma,level=109,dictsize=524288
++EROFS_PCLUSTERSIZE := 524288
++# The root's files are packed in the order the boot opens them, so the boot decodes far fewer of the 512 KiB clusters before
++# the LAN answers. image.mk's recipe plus two steps: erofs_order_resolve.py resolves erofs-boot-order.txt against the staged
++# root, FAILING THE BUILD on a listed path that is no longer a file of the image (the list is then stale: refresh it), and
++# writes the read-ahead list /usr/share/boot_readahead.list into it (the list's @readahead..@lan part, read on CPU 1 by
++# lib/preinit/01_boot_readahead); mkfs.erofs then takes the resolved list (--order-hints, from our erofs-utils patch; without
++# that option mkfs.erofs writes the same image as upstream's).
++define Image/mkfs/erofs
++	$(STAGING_DIR_HOST)/bin/python3 -I $(CURDIR)/erofs_order_resolve.py \
++		--readahead /usr/share/boot_readahead.list \
++		$(CURDIR)/erofs-boot-order.txt $(call mkfs_target_dir,$(1)) $@.order
++	env -u SOURCE_DATE_EPOCH $(STAGING_DIR_HOST)/bin/mkfs.erofs -z$(EROFSCOMP) \
++		-C$(EROFS_PCLUSTERSIZE) $(EROFSOPT) --order-hints=$@.order \
++		$@ $(call mkfs_target_dir,$(1))
++endef
++else
++EROFSCOMP := lzma,level=109,dictsize=262144
++endif
++endif
++
+ define Device/lantiq_easy88388
+   DEVICE_VENDOR := Lantiq
+   DEVICE_MODEL := EASY88388 Falcon FTTDP8 Reference Board
+@@ -93,3 +126,64 @@ define Device/lantiq_falcon-sfp
+   IMAGE_SIZE := 7424k
+ endef
+ TARGET_DEVICES += lantiq_falcon-sfp
++
++# ONE DEVICE PROFILE PER STICK. Each FALC ON stick this tree supports gets its own Device and
++# its own DTS (target/linux/lantiq/dts/falcon_<vendor>_<model>.dts) whose `model` names it; LuCI reads that model through
++# `ubus call system board`. lantiq_falcon-sfp above is upstream's generic definition, untouched and NOT selected: .config is
++# single-profile (CONFIG_TARGET_PROFILE="DEVICE_huawei_ma5671a"), so only the selected device's kernel and images are built.
++define Device/huawei_ma5671a
++  DEVICE_VENDOR := Huawei
++  DEVICE_MODEL := MA5671A
++  # board_name is the DTS's first compatible, "huawei,ma5671a" (SUPPORTED_DEVICES' default). "lantiq,falcon-sfp" is the
++  # board_name of upstream's generic lantiq_falcon-sfp profile: listed too, so that sysupgrade (fwtool_check_image) accepts
++  # this image on a unit running a firmware built for that profile.
++  SUPPORTED_DEVICES += lantiq,falcon-sfp
++  # the uImage name carries Peter-Pon and the release label (PETERPON_LABEL, read above from
++  # package/gpon/omci-utils-ng/peterpon_release.mk; "dev" in a tree without it). U-Boot prints it at every boot; LuCI's Flash
++  # section and config_onu's slot checker read it (co_uboot.c also recognises OpenWrt's "MIPS OpenWrt Linux-6.x"). mkimage
++  # keeps the first 32 bytes.
++  UIMAGE_NAME := Peter-Pon $$(if $$(PETERPON_LABEL),$$(PETERPON_LABEL),dev) OpenWrt $$(LINUX_VERSION)
++  # the uImage is padded to a whole number of 64 KiB erase blocks: the LZMA data gets zero bytes so that data + the 64-byte
++  # header end on a block boundary (`pad-offset 64k 64`, the padding INSIDE the uImage: ih_size and the data CRC cover it;
++  # U-Boot's LZMA decoder stops at the stream's own size). The rootfs that follows then starts on a block, so mtdsplit's
++  # "kernel" ends and "rootfs" starts on one. Unaligned, the kernel would force "kernel" read-only (`partition "kernel"
++  # doesn't end on an erase/write block -- force read-only`); aligned, kernel/rootfs carry 0xc00 like their parent "linux".
++  # Inside, not after, the uImage: platform.sh and fwtool find the rootfs at the uImage's own span, so a running image's
++  # sysupgrade accepts it. Cost: less than 64 KiB of flash, and the overlay loses a block only when the padding crosses one.
++  KERNEL := kernel-bin | append-dtb | lzma | pad-offset 64k 64 | uImage lzma
++  IMAGE_SIZE := 7424k
++  # an SFP stick has no buttons: the DT (ours and the vendor's) carries no gpio-keys node,
++  # so gpio-button-hotplug (a falcon DEFAULT_PACKAGE, and in the vendor firmware too) loads, binds nothing, and only
++  # taints the kernel first. No kmod-leds-gpio either: the DT has no gpio-leds node; the
++  # package was empty (LEDS_GPIO built in by lantiq config-6.18), and falcon/config-6.18 turns LEDS_GPIO off.
++  # (std-services) no urngd: the kernel's crng is ready in preinit, and once it is, /dev/random never polls writable
++  # (drivers/char/random.c random_poll), so urngd's whole life would be one jitterentropy init and one 64-byte injection into
++  # an initialised pool: seconds of CPU on a single core while the first init scripts run. The vendor firmware ships it
++  # installed but not enabled (no S00urngd).
++  # (std-services) no odhcpd: 90-gpon-network deletes dhcp.lan/wan ("No DHCP / RA service belongs on this
++  # board"), so odhcpd configures no interface (config.c set_interface only for `config dhcp`; netifd data carries
++  # no ra/dhcpv6 modes) and idles; dnsmasq's generated config and procd JSON are identical without it (DNSMASQ_DHCP_VER=4).
++  # no ca-bundle (182 KB installed, ~108 KB compressed): the problem-report sender (omci-utils-ng's gh_issue) carries its
++  # own CA file and does not need it; apk / LuCI's Software page (https feeds), `sysupgrade <https URL>` and uclient-fetch
++  # would, and without it they fail the certificate check. No urandom-seed: it only mixed a 512-byte seed, written once at
++  # first boot, uncredited.
++  DEVICE_PACKAGES := -kmod-gpio-button-hotplug -kmod-leds-gpio -urngd -odhcpd-ipv6only -ca-bundle -urandom-seed
++  # the rootfs is EROFS (microLZMA): Device/Default's FILESYSTEMS := squashfs is overridden; the flash
++  # artefact is *-erofs-sysupgrade.bin. The kernel mounts it through the generic mtdsplit's EROFS support
++  # (CONFIG_MTD_SPLIT_EROFS_ROOT) and the rootfstype= in CONFIG_CMDLINE (falcon/config-6.18).
++  FILESYSTEMS := erofs
++  # the settings-layout version sysupgrade checks (/lib/upgrade/fwtool.sh). 1.0 on purpose: units of this
++  # firmware hold NO system.compat_version, which fwtool reads as
++  # 1.0; fwtool refuses a keep-settings upgrade on ANY difference (its minor test strips nothing from the string, so it compares
++  # the whole string) and a MAJOR difference even with -n, and an image != 1.0 publishes its real device list only as
++  # new_supported_devices, which a compat-unaware sysupgrade cannot see. (Vendor firmware is no upgrade source either way:
++  # the vendor firmware's board_name is "SFP" (lantiq_board_detect), which no image of ours lists, and
++  # its sysupgrade cannot write this board at all.) The message is dormant until a unit's value
++  # differs from ours. Bump it only together with etc/board.d/05_compat-version.
++  DEVICE_COMPAT_VERSION := 1.0
++  DEVICE_COMPAT_MESSAGE := The settings on this unit were written by a firmware with a different settings layout \
++    (vendor firmware, another build, or a newer release of this one) and cannot be kept. \
++    Upgrade without keeping settings: untick Keep settings in LuCI, or run sysupgrade -n. \
++    If it is still refused, the layouts differ by a major version: run sysupgrade -F -n.
++endef
++TARGET_DEVICES += huawei_ma5671a

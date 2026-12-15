@@ -1,0 +1,82 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] pinctrl: falcon: pinconf pull / drive-current / slew-rate change one pin, and pull 0 is off
+
+falcon_pinconf_set() wrote the per-pin pad bitmaps PUEN, PDEN, SRC and DCC as a whole word -- BIT(pin) -- so setting
+one pin's pull, drive current or slew rate cleared the same setting on the other 31 pins of the port; a value of 0
+could not clear anything (it set the bit, and "lantiq,pull = <0>" turned the pull-UP on); and switching a pull
+between up and down left the other enable set. Each is now a read-modify-write of the pin's own bit: drive-current
+and slew-rate 0 / 1 clear / set it; pull 0 clears both enables, 1 sets PDEN and clears PUEN, 2 sets PUEN and clears
+PDEN (falcon_pinconf_get()'s encoding, and pinctrl-xway's); any other pull value is refused. The read-back check now
+compares the bit with the value asked for. Latent on the MA5671A: its device tree uses only lantiq,mux.
+
+
+diff -urN a/drivers/pinctrl/pinctrl-falcon.c b/drivers/pinctrl/pinctrl-falcon.c
+--- a/drivers/pinctrl/pinctrl-falcon.c
++++ b/drivers/pinctrl/pinctrl-falcon.c
+@@ -281,6 +281,8 @@
+ 	int arg;
+ 	struct ltq_pinmux_info *info = pinctrl_dev_get_drvdata(pctrldev);
+ 	void __iomem *mem = info->membase[PORT(pin)];
++	u32 bit = BIT(PORT_PIN(pin));
++	bool set;
+ 	u32 reg;
+ 	int i;
+ 
+@@ -309,19 +311,39 @@
+ 				return -ENOTSUPP;
+ 			continue;
+ 
++		/* PUEN / PDEN / SRC / DCC hold one bit per pin of the port:
++		 * change this pin's bit only (read-modify-write), never the
++		 * word -- a plain write of BIT(pin) cleared the other 31 pins'
++		 * setting and could never clear this one's.
++		 */
+ 		case LTQ_PINCONF_PARAM_DRIVE_CURRENT:
+ 			reg = LTQ_PADC_DCC;
++			set = arg != 0;
+ 			break;
+ 
+ 		case LTQ_PINCONF_PARAM_SLEW_RATE:
+ 			reg = LTQ_PADC_SRC;
++			set = arg != 0;
+ 			break;
+ 
+ 		case LTQ_PINCONF_PARAM_PULL:
+-			if (arg == 1)
+-				reg = LTQ_PADC_PDEN;
+-			else
+-				reg = LTQ_PADC_PUEN;
++			/* 0 = none, 1 = down, 2 = up: falcon_pinconf_get()'s
++			 * encoding (and pinctrl-xway's). The other enable is
++			 * cleared first, so a pin never has both.
++			 */
++			if (arg < 0 || arg > 2) {
++				pr_err("%s: pull %d out of range for pin %d\n",
++					pinctrl_dev_get_name(pctrldev), arg, pin);
++				return -EINVAL;
++			}
++			if (arg != 1)
++				pad_w32_mask(mem, bit, 0, LTQ_PADC_PDEN);
++			if (arg != 2)
++				pad_w32_mask(mem, bit, 0, LTQ_PADC_PUEN);
++			if (arg == 0)
++				continue;
++			reg = arg == 1 ? LTQ_PADC_PDEN : LTQ_PADC_PUEN;
++			set = true;
+ 			break;
+ 
+ 		default:
+@@ -330,8 +352,11 @@
+ 			return -ENOTSUPP;
+ 		}
+ 
+-		pad_w32(mem, BIT(PORT_PIN(pin)), reg);
+-		if (!(pad_r32(mem, reg) & BIT(PORT_PIN(pin))))
++		if (set)
++			pad_w32_mask(mem, 0, bit, reg);
++		else
++			pad_w32_mask(mem, bit, 0, reg);
++		if (!!(pad_r32(mem, reg) & bit) != set)
+ 			return -ENOTSUPP;
+ 	} /* for each config */
+ 

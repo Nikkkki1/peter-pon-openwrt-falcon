@@ -1,0 +1,424 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: never wait for the log daemon
+
+Once running, procd sends its own messages and the stdout / stderr of the
+services it relays to syslog, through ulog's syslog channel and syslog(3).
+syslog(3) sends on a blocking socket: while the log daemon is alive but does
+not read /dev/log, its queue (net.unix.max_dgram_qlen, 10 datagrams by
+default) fills and the next line stops PID 1 in send().  PID 1 then no longer
+feeds the hardware watchdog, and the system resets.
+
+Send these lines through procd's own socket, which never blocks:
+- a line that cannot be sent at once waits in a queue of at most 64 KiB and
+  goes out, in order, as soon as the socket is writable again (uloop);
+- while the queue is full, lines are dropped and counted;
+- dropped lines are reported per episode, not per gap.  The first line
+  dropped writes "dropping log lines" to the kernel log.  The episode ends
+  once no line was dropped for 10 s, nothing waits and a line went out
+  since then -- the log daemon takes lines again -- with one kernel log
+  notice and one syslog line giving the count.  So a service that writes
+  faster than the log daemon reads gives one pair of notices for the whole
+  overload, not a pair each time the queue has room for a moment, and the
+  notices come at most once per 10 s.  A one-shot timer, set only when a
+  line is dropped, ends an episode after which no line comes; nothing
+  wakes procd while no line is dropped;
+- the count is every line procd took and did not hand over, lines that
+  waited when the log daemon went away included; outside an episode a line
+  that finds no log daemon is dropped silently, as syslog(3) drops it;
+- the kernel log does not depend on the log daemon (and pstore keeps it
+  across a reset);
+- when the log daemon is restarted, the socket reconnects.
+
+The line format is syslog(3)'s, so the log daemon sees no difference.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -18,7 +18,7 @@
+ )
+ 
+ 
+-SET(SOURCES procd.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
++SET(SOURCES procd.c log.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
+ 	system.c sysupgrade.c service/service.c service/instance.c
+ 	service/validate.c service/trigger.c service/watch.c service/vrf.c
+ 	utils/utils.c utils/cgroup.c)
+--- a/procd.c
++++ b/procd.c
+@@ -125,6 +125,7 @@
+ 		}
+ 	}
+ 
++	procd_log_init();
+ 	ulog_open(ulog_channels, LOG_DAEMON, "procd");
+ 	ulog_threshold(LOG_DEBUG + 1);
+ 
+--- a/procd.h
++++ b/procd.h
+@@ -73,5 +73,6 @@
+ 
+ void procd_udebug_printf(const char *format, ...);
+ void procd_udebug_set_enabled(bool val);
++void procd_log_init(void);
+ 
+ #endif
+--- /dev/null
++++ b/log.c
+@@ -0,0 +1,358 @@
++/*
++ * Copyright (C) 2026 OpenWrt.org
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU Lesser General Public License version 2.1
++ * as published by the Free Software Foundation
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++/*
++ * procd's lines to the log daemon.
++ *
++ * Once running, procd sends its own messages and the output of the services
++ * whose stdout / stderr it relays to syslog.  syslog(3) waits while the log
++ * socket's queue is full, so a log daemon that is alive but does not read
++ * would stop PID 1 -- and the hardware watchdog PID 1 feeds resets the system.
++ *
++ * Here the socket never blocks.  A line that cannot be sent at once waits in a
++ * bounded queue and goes out, in order, as soon as the socket is writable.
++ * While the queue is full, lines are dropped and counted.
++ *
++ * Dropped lines are reported per episode, not per gap, so that a log daemon
++ * slower than a flood of lines does not make a report every few lines:
++ * - an episode starts with the first line dropped: one kernel log notice;
++ * - it ends once no line was dropped for LOG_QUIET_MS, nothing waits in the
++ *   queue and a line went out after the last one dropped -- the log daemon
++ *   takes lines again: one kernel log notice and one syslog line, with the
++ *   episode's count.  A one-shot timer, set only when a line is dropped,
++ *   ends an episode after which no further line comes.
++ * The kernel log does not depend on the log daemon (and pstore keeps it
++ * across a reset).
++ *
++ * The count is every line procd took and did not hand over: lines dropped
++ * while the queue was full, lines that waited when the log daemon went away,
++ * and, during an episode, lines that found no log daemon.  Outside an episode
++ * a line that finds no log daemon, with nothing waiting, is dropped silently,
++ * as syslog(3) drops it (before the log daemon starts, or while it restarts).
++ */
++
++#include <sys/socket.h>
++#include <sys/un.h>
++
++#include <errno.h>
++#include <fcntl.h>
++#include <stdarg.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <syslog.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <libubox/uloop.h>
++#include <libubox/ulog.h>
++
++#include "procd.h"
++
++#define LOG_LINE_MAX	1024
++#define LOG_QUEUE_MAX	(64 * 1024)
++
++/*
++ * An episode of dropped lines ends after this long without a line dropped:
++ * longer than the pauses of a service that writes in bursts (a second is
++ * common), so one overload is one episode.  It bounds the notices to one
++ * pair, and the syslog report to one line, per ten seconds.
++ */
++#define LOG_QUIET_MS	10000
++
++struct log_line {
++	struct log_line *next;
++	size_t len;
++	char data[];
++};
++
++static void log_writable(struct uloop_fd *fd, unsigned int events);
++static void log_quiet(struct uloop_timeout *t);
++static void log_put(int priority, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
++
++static struct uloop_fd log_fd = { .fd = -1, .cb = log_writable };
++static struct log_line *queue, **queue_tail = &queue;
++static size_t queued;
++
++/* the open episode: lines dropped (0: none open), its first and last drop */
++static unsigned int dropped;
++static struct timespec drop_first, drop_last;
++/* a line went out after the last one dropped */
++static bool taken;
++static struct uloop_timeout quiet = { .cb = log_quiet };
++
++static void __attribute__((format(printf, 1, 2)))
++log_kmsg(const char *fmt, ...)
++{
++	char buf[256];
++	va_list ap;
++	int fd, len;
++
++	va_start(ap, fmt);
++	len = vsnprintf(buf, sizeof(buf), fmt, ap);
++	va_end(ap);
++	if (len < 0)
++		return;
++	if ((size_t) len >= sizeof(buf))
++		len = sizeof(buf) - 1;
++
++	fd = open("/dev/kmsg", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
++	if (fd < 0)
++		return;
++
++	/* one write, one kernel log record */
++	if (write(fd, buf, len) < 0) {
++		/* nowhere left to say it */
++	}
++	close(fd);
++}
++
++static bool
++log_connect(void)
++{
++	static const struct sockaddr_un addr = {
++		.sun_family = AF_UNIX,
++		.sun_path = "/dev/log",
++	};
++
++	if (log_fd.registered)
++		uloop_fd_delete(&log_fd);
++	if (log_fd.fd >= 0)
++		close(log_fd.fd);
++
++	log_fd.fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
++	if (log_fd.fd < 0)
++		return false;
++
++	return !connect(log_fd.fd, (const struct sockaddr *) &addr, sizeof(addr));
++}
++
++/* 1: sent; 0: the log daemon's queue is full; -1: no log daemon to send to */
++static int
++log_send(const char *line, size_t len)
++{
++	int i;
++
++	for (i = 0; i < 2; i++) {
++		if (log_fd.fd >= 0 && send(log_fd.fd, line, len, MSG_DONTWAIT | MSG_NOSIGNAL) >= 0) {
++			taken = true;
++			return 1;
++		}
++		if (log_fd.fd >= 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
++			return 0;
++
++		/* not connected yet, or the log daemon was restarted */
++		if (i || !log_connect())
++			break;
++	}
++
++	return -1;
++}
++
++static int
++log_format(char *buf, size_t size, int priority, int facility, const char *ident,
++	   const char *fmt, va_list ap)
++{
++	char timebuf[16];
++	struct tm tm;
++	time_t now;
++	int len, n;
++
++	if (!(priority & LOG_FACMASK))
++		priority |= facility;
++
++	/* the header syslog(3) writes, which the log daemon strips */
++	now = time(NULL);
++	gmtime_r(&now, &tm);
++	strftime(timebuf, sizeof(timebuf), "%b %e %T", &tm);
++	len = snprintf(buf, size, "<%d>%s %s: ", priority, timebuf, ident ? ident : "");
++	if (len < 0 || (size_t) len >= size)
++		return -1;
++
++	n = vsnprintf(buf + len, size - len, fmt, ap);
++	if (n < 0)
++		return -1;
++	len = ((size_t) n >= size - len) ? (int) size - 1 : len + n;
++
++	if (buf[len - 1] != '\n') {
++		if ((size_t) len + 1 >= size)
++			len--;
++		buf[len++] = '\n';
++		buf[len] = 0;
++	}
++
++	return len;
++}
++
++/* tenths of a second from one time to another, rounded */
++static unsigned long long
++log_ds(const struct timespec *from, const struct timespec *to)
++{
++	return ((unsigned long long) (to->tv_sec - from->tv_sec) * 1000000000ULL +
++		to->tv_nsec - from->tv_nsec + 50000000ULL) / 100000000ULL;
++}
++
++/* a line procd took is not handed over */
++static void
++log_drop(void)
++{
++	clock_gettime(CLOCK_MONOTONIC, &drop_last);
++	if (!dropped++) {
++		drop_first = drop_last;
++		log_kmsg("<12>procd: dropping log lines: the log daemon does not take them as fast as they come\n");
++	}
++	taken = false;
++	uloop_timeout_set(&quiet, LOG_QUIET_MS);
++}
++
++/* end the episode once the log daemon takes lines again (see the top) */
++static void
++log_episode_end(void)
++{
++	unsigned long long span, ago;
++	struct timespec now;
++	unsigned int n;
++
++	if (!dropped || queue || quiet.pending || !taken)
++		return;
++
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	span = log_ds(&drop_first, &drop_last);
++	ago = log_ds(&drop_last, &now);
++	n = dropped;
++	dropped = 0;
++
++	log_kmsg("<14>procd: the log daemon takes log lines again; %u %s dropped in %llu.%llu s, the last %llu.%llu s ago\n",
++		 n, n == 1 ? "was" : "were", span / 10, span % 10, ago / 10, ago % 10);
++	log_put(LOG_WARNING, "%u log %s dropped in %llu.%llu s, the last %llu.%llu s ago: the log daemon did not take %s in time\n",
++		n, n == 1 ? "line was" : "lines were", span / 10, span % 10, ago / 10, ago % 10,
++		n == 1 ? "it" : "them");
++}
++
++static void
++log_quiet(struct uloop_timeout *t)
++{
++	log_episode_end();
++}
++
++static void
++log_enqueue(const char *line, size_t len)
++{
++	struct log_line *l;
++
++	if (queued + len > LOG_QUEUE_MAX || !(l = malloc(sizeof(*l) + len))) {
++		log_drop();
++		return;
++	}
++
++	l->next = NULL;
++	l->len = len;
++	memcpy(l->data, line, len);
++	*queue_tail = l;
++	queue_tail = &l->next;
++	queued += len;
++}
++
++/* send what waits, in order; wait for the socket to be writable when it is full */
++static void
++log_flush(void)
++{
++	struct log_line *l;
++	int ret;
++
++	while ((l = queue) != NULL) {
++		ret = log_send(l->data, l->len);
++		if (!ret) {
++			if (!log_fd.registered)
++				uloop_fd_add(&log_fd, ULOOP_WRITE);
++			return;
++		}
++
++		/* sent, or no log daemon left to send it to: it waited, so it counts */
++		if (ret < 0)
++			log_drop();
++		queue = l->next;
++		if (!queue)
++			queue_tail = &queue;
++		queued -= l->len;
++		free(l);
++	}
++
++	if (log_fd.registered)
++		uloop_fd_delete(&log_fd);
++
++	log_episode_end();
++}
++
++static void
++log_writable(struct uloop_fd *fd, unsigned int events)
++{
++	log_flush();
++}
++
++/* send a line now, or after the lines that wait */
++static void
++log_send_line(const char *line, size_t len)
++{
++	int ret;
++
++	if (!queue) {
++		ret = log_send(line, len);
++		if (ret > 0) {
++			log_episode_end();
++			return;
++		}
++		if (ret < 0) {
++			/* no log daemon: dropped as syslog(3) drops it; counted during an episode */
++			if (dropped)
++				log_drop();
++			return;
++		}
++	}
++
++	log_enqueue(line, len);
++	if (queue && !log_fd.registered)
++		uloop_fd_add(&log_fd, ULOOP_WRITE);
++}
++
++static void
++log_put(int priority, const char *fmt, ...)
++{
++	char buf[LOG_LINE_MAX];
++	va_list ap;
++	int len;
++
++	va_start(ap, fmt);
++	len = log_format(buf, sizeof(buf), priority, LOG_DAEMON, "procd", fmt, ap);
++	va_end(ap);
++	if (len > 0)
++		log_send_line(buf, len);
++}
++
++static void
++procd_syslog_write(int priority, int facility, const char *ident, const char *fmt, va_list ap)
++{
++	char buf[LOG_LINE_MAX];
++	int len;
++
++	len = log_format(buf, sizeof(buf), priority, facility, ident, fmt, ap);
++	if (len > 0)
++		log_send_line(buf, len);
++}
++
++void
++procd_log_init(void)
++{
++	ulog_syslog_writer(procd_syslog_write);
++}

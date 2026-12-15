@@ -1,0 +1,64 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: the pages' ?v= carries the build's release label, date and page files' identifier
+
+Every script and style URL of a page carries ?v=<pkgs_update_time>: luci.js
+(header.ut), and through it every module LuCI loads, and the theme's own
+sheets. pkgs_update_time is the package database's mtime. A reproducible
+image gives every file one time stamp, the time of the tree's last commit,
+so two builds of one tree carry the same ?v=, and a browser may keep the
+scripts of the build before an upgrade.
+
+Add the release label, the build date and the page files' identifier of
+/etc/peterpon_release (PETERPON_REVISION, PETERPON_BUILD_DATE,
+PETERPON_PAGES_ID), each reduced to the characters a URL takes as they are; a
+missing file or key adds nothing, which leaves the value as it was. The
+identifier is a digest of the page files the build ships, so two builds whose
+pages differ carry two values even with one label and no build date.
+
+
+--- a/ucode/runtime.uc
++++ b/ucode/runtime.uc
+@@ -1,7 +1,7 @@
+ // Copyright 2022 Jo-Philipp Wich <jo@mein.io>
+ // Licensed to the public under the Apache License 2.0.
+ 
+-import { access, basename, stat } from 'fs';
++import { access, basename, readfile, stat } from 'fs';
+ import { cursor } from 'uci';
+ 
+ const template_directory = '/usr/share/ucode/luci/template';
+@@ -149,6 +149,25 @@
+ 	}
+ };
+ 
++// The version every page's script and style URL carries (?v=): the package database's time, then the release label, the
++// build date and the page files' identifier of /etc/peterpon_release (each reduced to the characters a URL takes as they
++// are). A reproducible image gives every file the same time stamp — the time of the tree's last commit — so two builds of
++// one tree share the database's time, and a browser could keep the scripts of the build before; the identifier differs
++// whenever the page files do. A missing file or key adds nothing.
++const ASSET_KEYS = [ /(^|\n)PETERPON_REVISION="([^"\n]*)"/, /(^|\n)PETERPON_BUILD_DATE="([^"\n]*)"/,
++	/(^|\n)PETERPON_PAGES_ID="([^"\n]*)"/ ];
++function asset_version(t) {
++	const r = readfile('/etc/peterpon_release') ?? '';
++	let v = '' + t;
++	for (let re in ASSET_KEYS) {
++		const m = match(r, re);
++		const x = m ? replace(m[2], /[^A-Za-z0-9._~-]/g, '') : '';
++		if (x != '')
++			v += '-' + x;
++	}
++	return v;
++}
++
+ export default function(env) {
+ 	const self = proto({ env: env ??= {}, scopes: [ proto(env, global) ], global }, Class);
+ 	const uci = cursor();
+@@ -179,7 +198,7 @@
+ 	self.env.media = media;
+ 	self.env.theme = basename(media);
+ 	self.env.resource = uci.get('luci', 'main', 'resourcebase');
+-	self.env.pkgs_update_time = stat('/lib/apk/db/installed')?.mtime ?? stat('/usr/lib/opkg/status')?.mtime ?? 0;
++	self.env.pkgs_update_time = asset_version(stat('/lib/apk/db/installed')?.mtime ?? stat('/usr/lib/opkg/status')?.mtime ?? 0);
+ 	self.env.include = (...args) => self.render_any(...args);
+ 
+ 	return self;

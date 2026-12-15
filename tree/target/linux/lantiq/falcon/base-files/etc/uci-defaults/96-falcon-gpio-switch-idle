@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+grep -qsE '^[[:space:]]*config[[:space:]]+gpio_switch([[:space:]]|$)' /etc/config/system && exit 0
+rm -f /etc/rc.d/S??gpio_switch /etc/rc.d/K??gpio_switch
+exit 0

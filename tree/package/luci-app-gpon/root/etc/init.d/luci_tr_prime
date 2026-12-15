@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: Apache-2.0
+START=99
+
+boot() {
+	local lang
+	lang=$(uci -q get luci.main.lang)
+	case "$lang" in
+	""|auto|en) return 0 ;;
+	esac
+	# the catalogues carry LuCI's code for the language, which has '-' where the setting has '_' (zh_cn: *.zh-cn.lmo)
+	lang=$(printf '%s' "$lang" | tr '_' '-')
+	( sleep 60; nice -n 19 uclient-fetch -q -O /dev/null "http://127.0.0.1/cgi-bin/luci/admin/translations/$lang" ) \
+		</dev/null >/dev/null 2>&1 &
+}
+
+start() {
+	return 0
+}

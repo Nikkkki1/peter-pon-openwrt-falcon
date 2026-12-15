@@ -1,0 +1,60 @@
+name: An ONT model works on my line
+description: Tell the project that one of the module's ONT models works on your line. The module can file this for you.
+title: "Model works: <model>"
+labels: ["model-works"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **The easiest way:** "Report that it works on my line…" on GPON > ONT Profile (an expert page), or GPON > PON Logger >
+        "Report to the project" > "It works on my line". The module fills in everything below and leaves out private values.
+
+        **Never paste** serial numbers, passwords, LOIDs or MAC addresses, or the output of a command. Anyone can read this
+        issue. Data from your original ONT goes as a FILE through "Send data from my original ONT…" in the same places: the
+        module scrubs it, or sends it sealed when you tick "Send it sealed", so that only the project can open it.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The model picked on GPON > ONU Configuration, as the page names it.
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: Module firmware release
+      description: The firmware label, as GPON › About shows it beside the name Peter-Pon.
+    validations:
+      required: true
+  - type: dropdown
+    id: original
+    attributes:
+      label: Is your operator's own ONT this model?
+      options:
+        - "Yes"
+        - "No"
+        - "I don't know"
+    validations:
+      required: true
+  - type: input
+    id: olt
+    attributes:
+      label: OLT maker, as the module shows it
+      description: Leave empty if the module shows none.
+  - type: checkboxes
+    id: services
+    attributes:
+      label: What works through the module
+      options:
+        - label: Internet
+        - label: TV
+        - label: Voice
+  - type: input
+    id: hours
+    attributes:
+      label: How long it has run (hours or days)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: No serial numbers, passwords, LOIDs or MAC addresses.

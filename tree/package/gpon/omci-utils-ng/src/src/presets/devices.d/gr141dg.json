@@ -1,0 +1,24 @@
+{
+ "name": "gr141dg",
+ "label": "MEO GR141DG (Altice Labs)",
+ "oem": "Altice Labs (PT Inovacao) GR141DG home gateway with an RF video port, MEO's; the FGW6's OMCI software family (Broadcom BCA omcid, promiscuous), ONU-G version 3NTRGW3290r020",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "model",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "recording"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "GR141DG",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "gr141dg",
+ "operators": [
+  "MEO"
+ ],
+ "operators_src": "DATA: a recording of a line"
+}

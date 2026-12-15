@@ -1,0 +1,60 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] watchcat: reboot through the module's own reboot
+
+watchcat reboots through the module's own reboot, `omng reboot_unit` (omci-utils-ng
+src/common/omng_reboot.h): a kernel-log line naming the requester first, then procd's watchdog feeding stopped, the clean
+`reboot`, sysrq-b 20 s later. Upstream's sysrq-b after forcedelay >= 1 is kept; without omng, upstream's plain `reboot`.
+Each caller passes its reason.
+
+
+--- a/watchcat.sh
++++ b/watchcat.sh
+@@ -62,13 +62,26 @@
+ 	echo $family
+ }
+ 
++# MA5671A: the reboot is the module's own, `omng reboot_unit` — one kernel-log line naming the requester
++# ("reboot requested by watchcat: <why>": only the kernel log
++# survives a reboot), procd's watchdog feeding stopped (the SoC watchdog then resets the board within its 30 s timeout
++# whatever happens next), the clean `reboot`, sysrq-b 20 s later. Upstream's sysrq-b after forcedelay >= 1 still follows.
++# A failed start (no omng: not this module's image) falls back to upstream's plain `reboot`.
++# $2 = the reason (the two callers below). WATCHCAT_PROC is a test hook only; unset on the unit.
+ reboot_now() {
+-	reboot &
++	local proc="${WATCHCAT_PROC:-/proc}"
++
++	if omng reboot_unit --who watchcat --why "$2" >/dev/null 2>&1; then
++		logger -p daemon.notice -t "watchcat[$$]" "Rebooting: $2."
++	else
++		logger -p daemon.err -t "watchcat[$$]" "Rebooting: the module's reboot could not be started; a plain reboot instead."
++		reboot &
++	fi
+ 
+ 	[ "$1" -ge 1 ] && {
+ 		sleep "$1"
+-		echo 1 >/proc/sys/kernel/sysrq
+-		echo b >/proc/sysrq-trigger # Will immediately reboot the system without syncing or unmounting your disks.
++		echo 1 >"$proc/sys/kernel/sysrq"
++		echo b >"$proc/sysrq-trigger" # Will immediately reboot the system without syncing or unmounting your disks.
+ 	}
+ }
+ 
+@@ -76,7 +89,7 @@
+ 	failure_period="$1"
+ 	force_reboot_delay="$2"
+ 
+-	sleep "$failure_period" && reboot_now "$force_reboot_delay"
++	sleep "$failure_period" && reboot_now "$force_reboot_delay" "the periodic reboot, every $failure_period s"
+ }
+ 
+ watchcat_restart_modemmanager_iface() {
+@@ -292,7 +305,8 @@
+ 			fi
+ 		done
+ 
+-		[ "$((time_now - time_lastcheck_withinternet))" -ge "$failure_period" ] && reboot_now "$force_reboot_delay"
++		[ "$((time_now - time_lastcheck_withinternet))" -ge "$failure_period" ] &&
++			reboot_now "$force_reboot_delay" "no answer to ping for $failure_period s"
+ 	done
+ }
+ 

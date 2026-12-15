@@ -1,0 +1,23 @@
+{
+ "name": "ptin_ont7sfu_bl",
+ "label": "PT Inovação ONT7-SFU (BroadLight)",
+ "oem": "PT Inovação ONT7-SFU (2011): BroadLight BL234x, PTIN's own OMCI module, build 3FE7SW00000089; one Gigabit Ethernet port and an RF video output — the module carries no RF signal",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "provisional",
+ "evidence_src": "a recording of a line",
+ "evidence_from": [
+  "firmware",
+  "recording"
+ ],
+ "evidence_from_src": "DATA: src — the Get-side cells and the answers from a recording of this unit on its line; the rows from a static walk whose count and addressed instances the capture corroborates (provisional); the table document from the firmware",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "PTINONT7RF1GE",
+   "src": "DATA: the model's own firmware, and a recording of a line"
+  }
+ ],
+ "model": "ptin_ont7sfu_bl_3FE7SW00000089",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

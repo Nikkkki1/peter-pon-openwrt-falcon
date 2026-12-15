@@ -1,0 +1,28 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] MIPS: lantiq: falcon: keep the ICU IMR at its reset value
+
+The vendor 3.10 kernel never writes LTQ_ICU_IMR; ours set every line to
+~0, which latches level lines: the TMU interrupt (IRQ 84) fired an extra,
+empty time after every drained RX burst.
+
+
+--- a/arch/mips/lantiq/irq.c
++++ b/arch/mips/lantiq/irq.c
+@@ -369,7 +369,17 @@
+ 
+ 			/* clear all possibly pending interrupts */
+ 			ltq_icu_w32(vpe, i, ~0, LTQ_ICU_ISR);
++#ifndef CONFIG_SOC_FALCON
+ 			ltq_icu_w32(vpe, i, ~0, LTQ_ICU_IMR);
++#else
++			/* Falcon: leave IMR at its hardware
++			 * reset value, as the vendor 3.10 kernel does (its ICU init writes
++			 * only IER and ISR). IMR = 1 latches a line: the TMU "egress CPU
++			 * port filled" interrupt (IRQ 84) then fired once more after every
++			 * drained RX burst (1.996 per lct0 frame vs 1.000 under the vendor's
++			 * kernel; with the bit cleared at runtime 0.998, restored 1.996).
++			 */
++#endif
+ 
+ 			/* clear resend */
+ 			ltq_icu_w32(vpe, i, 0, LTQ_ICU_IRSR);

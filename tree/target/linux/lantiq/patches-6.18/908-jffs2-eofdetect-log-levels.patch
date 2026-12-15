@@ -1,0 +1,47 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: fs: jffs2: EOF marker: log at info, one line per step
+
+The EOF-marker messages of OpenWrt's generic jffs2_eofdetect patch (pending,
+number 532) use bare printk(). Since 5.x a printk() without KERN_CONT starts a new record, so each
+"done." became a line of its own, and all five were logged at the default level
+(warning): every first boot after a flash or sysupgrade showed
+	kern.warn kernel: jffs2_build_filesystem(): unlocking the mtd device...
+	kern.warn kernel: done.
+	kern.warn kernel: jffs2_build_filesystem(): erasing all blocks after the end marker...
+	kern.warn kernel: done.
+for a normal first-boot format of rootfs_data.
+Log them at info, with the "done." continued on the same line. Text otherwise
+unchanged (pr_fmt adds the "jffs2: " prefix these files already use).
+
+
+--- a/fs/jffs2/build.c
++++ b/fs/jffs2/build.c
+@@ -118,13 +118,13 @@
+ 	jffs2_dbg_dump_block_lists_nolock(c);
+ 
+ 	if (c->flags & (1 << 7)) {
+-		printk("%s(): unlocking the mtd device... ", __func__);
++		pr_info("%s(): unlocking the mtd device... ", __func__);
+ 		mtd_unlock(c->mtd, 0, c->mtd->size);
+-		printk("done.\n");
++		pr_cont("done.\n");
+ 
+-		printk("%s(): erasing all blocks after the end marker... ", __func__);
++		pr_info("%s(): erasing all blocks after the end marker... ", __func__);
+ 		jffs2_erase_pending_blocks(c, -1);
+-		printk("done.\n");
++		pr_cont("done.\n");
+ 	}
+ 
+ 	dbg_fsbuild("pass 1 starting\n");
+--- a/fs/jffs2/scan.c
++++ b/fs/jffs2/scan.c
+@@ -580,7 +580,7 @@
+ 		(buf[2] == 0xc0) &&
+ 		(buf[3] == 0xde)) {
+ 		/* end of filesystem. erase everything after this point */
+-		printk("%s(): End of filesystem marker found at 0x%x\n", __func__, jeb->offset);
++		pr_info("%s(): End of filesystem marker found at 0x%x\n", __func__, jeb->offset);
+ 		c->flags |= (1 << 7);
+ 
+ 		return BLK_STATE_ALLFF;

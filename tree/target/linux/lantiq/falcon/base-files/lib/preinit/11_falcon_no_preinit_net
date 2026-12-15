@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+preinit_ip() {
+	:
+}
+
+preinit_ip_event() {
+	:
+}

@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <uci.h>
+#include "omcid_glue.h"
+
+/* `uci get` output for a found element (the CLI's uci_show_value with quoting off and the option's list joined by " ";
+ * a section answers its type): s written at `at`, cut to cap - 1 (out stays NUL-terminated); returns the position after s as
+ * if nothing were cut, so the caller's total is the value's full length and a value longer than out shows as >= cap */
+static long put(char *out, uint32_t cap, uint32_t at, const char *s)
+{
+	size_t n = strlen(s), w = n;
+	if (at < cap) {
+		if (w > cap - 1u - at)
+			w = cap - 1u - at;
+		memcpy(out + at, s, w);
+		out[at + w] = 0;
+	}
+	return (long)(at + n);
+}
+
+static struct uci_context *g_batch;      /* the batch's context (NULL until its first read) */
+static unsigned g_batch_depth;
+
+void omcid_glue_uci_batch_begin(void)
+{
+	g_batch_depth++;
+}
+
+void omcid_glue_uci_batch_end(void)
+{
+	if (!g_batch_depth || --g_batch_depth)
+		return;
+	if (g_batch)
+		uci_free_context(g_batch);
+	g_batch = NULL;
+}
+
+long omcid_glue_uci_get(const char *path, char *out, uint32_t cap)
+{
+	struct uci_context *c;
+	struct uci_ptr p;
+	char buf[256];
+	long n = -1;
+	if (!cap)
+		return -1;
+	out[0] = 0;
+	if (strlen(path) >= sizeof buf)
+		return -1;
+	strcpy(buf, path);   /* uci_lookup_ptr writes into its string */
+	if (g_batch_depth && !g_batch)
+		g_batch = uci_alloc_context();
+	c = g_batch_depth ? g_batch : uci_alloc_context();
+	if (!c)
+		return -1;
+	if (uci_lookup_ptr(c, &p, buf, true) == UCI_OK && (p.flags & UCI_LOOKUP_COMPLETE)) {
+		if (p.o && p.o->type == UCI_TYPE_STRING) {
+			n = put(out, cap, 0, p.o->v.string);
+		} else if (p.o && p.o->type == UCI_TYPE_LIST) {
+			struct uci_element *e;
+			uint32_t at = 0;
+			n = 0;
+			uci_foreach_element(&p.o->v.list, e) {
+				if (at)
+					at = (uint32_t)put(out, cap, at, " ");
+				at = (uint32_t)put(out, cap, at, e->name);
+			}
+			n = (long)at;
+		} else if (!p.option && p.s) {
+			n = put(out, cap, 0, p.s->type);
+		}
+	}
+	if (!g_batch_depth)
+		uci_free_context(c);
+	return n;
+}
+
+int omcid_glue_uci_pkg_ok(const char *pkg)
+{
+	struct uci_context *c = uci_alloc_context();
+	struct uci_package *p = NULL;
+	int ok;
+	if (!c)
+		return -1;
+	ok = uci_load(c, pkg, &p) == UCI_OK && p;
+	uci_free_context(c);
+	return ok ? 0 : -1;
+}

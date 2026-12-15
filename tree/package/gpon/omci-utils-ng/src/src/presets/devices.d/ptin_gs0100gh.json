@@ -1,0 +1,22 @@
+{
+ "name": "ptin_gs0100gh",
+ "label": "Altice Labs ONT7-SFU GS0100GH",
+ "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0100GH, one-port GPON SFU, Lantiq omcid 7.4.2, build 3FE7SWS4040018",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "ptin_gs0100gh_3FE7SWS4040018",
+ "lines": [],
+ "lines_src": "the model's own firmware",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "GS0100GH",
+   "src": "DATA: the model's own firmware"
+  }
+ ]
+}

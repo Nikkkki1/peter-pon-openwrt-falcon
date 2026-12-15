@@ -1,0 +1,444 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2010-05-07 17:57+1000\n"
+"PO-Revision-Date: 2024-01-22 09:21+0000\n"
+"Last-Translator: Abdul Muizz Bin Abdul Jalil <abmuizz@gmail.com>\n"
+"Language: ms\n"
+"Language-Team: Malay <https://hosted.weblate.org/projects/openwrt/luciapplicationsopkg/ms/>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"X-Peterpon-Template: da1a31764556fcc5\n"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:943
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1008
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1022
+#, python-format
+msgid "%s Configuration"
+msgstr "Konfigurasi %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1205
+#, python-format
+msgid "%s used (%1024mB used of %1024mB, %1024mB free)"
+msgstr "%s digunakan (%1024mB digunakan daripada %1024mB, %1024mB bebas)"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1245
+#, python-format
+msgid ""
+"<strong>Warning!</strong> Package operations can <a %s>break your system</a>."
+msgstr ""
+"<strong>Amaran!</strong> Operasi pakej boleh <a %s>merosakkan sistem anda</"
+"a>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1273
+msgid "Actions"
+msgstr "Tindakan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:877
+msgid "Allow overwriting conflicting package files"
+msgstr "Benarkan tulis ganti fail pakej yang bercanggah"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1057
+msgid "Automatically remove unused dependencies"
+msgstr "Buang kebergantungan yang tidak digunakan secara automatik"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1328
+msgid "Available"
+msgstr "Tersedia"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:980
+msgid ""
+"Below is a listing of the various configuration files used by <em>apk</em>. "
+"The configuration in the other files may be changed but is usually not "
+"preserved by <em>sysupgrade</em>."
+msgstr ""
+"Di bawah ialah senarai fail konfigurasi yang digunakan oleh <em>apk</em>. "
+"Konfigurasi dalam fail lain boleh diubah tetapi biasanya tidak dikekalkan "
+"oleh <em>sysupgrade</em>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:979
+msgid ""
+"Below is a listing of the various configuration files used by <em>opkg</em>. "
+"Use <em>opkg.conf</em> for global settings and <em>customfeeds.conf</em> for "
+"custom repository entries. The configuration in the other files may be "
+"changed but is usually not preserved by <em>sysupgrade</em>."
+msgstr ""
+"Di bawah ialah senarai fail konfigurasi yang digunakan oleh <em>opkg</em>. "
+"Gunakan <em>opkg.conf</em> untuk tetapan global dan <em>customfeeds.conf</"
+"em> untuk entri repositori tersuai. Konfigurasi dalam fail lain boleh diubah "
+"tetapi biasanya tidak dikekalkan oleh <em>sysupgrade</em>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:885
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:932
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:997
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1063
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1166
+msgid "Cancel"
+msgstr "Batal"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1260
+msgid "Clear"
+msgstr "Kosongkan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1277
+#, python-format
+msgid "Configure %s"
+msgstr "Konfigurasikan %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:829
+msgid "Dependencies"
+msgstr "Kebergantungan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:835
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1042
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1347
+msgid "Description"
+msgstr "Keterangan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:840
+msgid "Details for package <em>%h</em>"
+msgstr "Butiran pakej <em>%h</em>"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1252
+msgid "Disk space"
+msgstr "Ruang cakera"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1140
+msgid "Dismiss"
+msgstr "Tutup"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1282
+msgid "Display LuCI translation packages"
+msgstr "Paparkan pakej terjemahan LuCI"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1299
+msgid "Display all available translation packages"
+msgstr "Paparkan semua pakej terjemahan yang tersedia"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1285
+msgid ""
+"Display base translation packages and translation packages for already "
+"installed languages only"
+msgstr ""
+"Paparkan pakej terjemahan asas dan pakej terjemahan untuk bahasa yang telah "
+"dipasang sahaja"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:417
+#, python-format
+msgid "Displaying %d-%d of %d"
+msgstr "Memaparkan %d-%d daripada %d"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1265
+msgid "Download and install package"
+msgstr "Muat turun dan pasang pakej"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1118
+msgid "Errors"
+msgstr "Ralat"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1086
+msgid "Executing package manager"
+msgstr "Menjalankan pengurus pakej"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1257
+msgid "Filter"
+msgstr "Penapis"
+
+#: applications/luci-app-package-manager/root/usr/share/rpcd/acl.d/luci-app-package-manager.json:3
+msgid "Grant access to package management"
+msgstr "Beri akses kepada pengurusan pakej"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1312
+msgid "Hide all translation packages"
+msgstr "Sembunyikan semua pakej terjemahan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:893
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:909
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1176
+msgid "Install"
+msgstr "Pasang"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1243
+#, python-format
+msgid "Install additional software and upgrade existing packages with %s."
+msgstr "Pasang perisian tambahan dan naik taraf pakej sedia ada dengan %s."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:865
+msgid "Install suggested translation packages as well"
+msgstr "Pasang juga pakej terjemahan yang dicadangkan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:362
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:563
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1329
+msgid "Installed"
+msgstr "Dipasang"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:916
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1153
+msgid ""
+"Installing packages from untrusted sources is a potential security risk! "
+"Really attempt to install <em>%h</em>?"
+msgstr ""
+"Memasang pakej daripada sumber yang tidak dipercayai berpotensi menjadi "
+"risiko keselamatan! Betul-betul cuba memasang <em>%h</em>?"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:350
+msgid "Install…"
+msgstr "Pasang…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:944
+msgid "Loading configuration data…"
+msgstr "Memuatkan data konfigurasi…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1194
+msgid "Loading package information…"
+msgstr "Memuatkan maklumat pakej…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1156
+msgid "MD5"
+msgstr "MD5"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:926
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1152
+msgid "Manually install package"
+msgstr "Pasang pakej secara manual"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:551
+msgid "Needs upgrade"
+msgstr "Perlu dinaik taraf"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1338
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1356
+msgid "Next page"
+msgstr "Halaman seterusnya"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:431
+msgid "No information available"
+msgstr "Tiada maklumat tersedia"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:418
+msgid "No packages"
+msgstr "Tiada pakej"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:435
+msgid "No packages matching \"<strong>%h</strong>\"."
+msgstr "Tiada pakej yang sepadan dengan \"<strong>%h</strong>\"."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:584
+msgid "Not available"
+msgstr "Tidak tersedia"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:569
+msgid "Not installed"
+msgstr "Tidak dipasang"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1268
+msgid "OK"
+msgstr "OK"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1344
+msgid "Package name"
+msgstr "Nama pakej"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1267
+msgid "Package name or URL…"
+msgstr "Nama pakej atau URL…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1336
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1354
+msgid "Previous page"
+msgstr "Halaman sebelumnya"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:923
+msgid "Really attempt to install <em>%h</em>?"
+msgstr "Betul-betul cuba memasang <em>%h</em>?"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1071
+msgid "Remove"
+msgstr "Buang"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1047
+msgid "Remove package <em>%h</em>"
+msgstr "Buang pakej <em>%h</em>"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:337
+msgid "Remove…"
+msgstr "Buang…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:822
+#, python-format
+msgid "Require approx. %1024mB size for %d package(s) to install."
+msgstr "Memerlukan kira-kira %1024mB ruang untuk memasang %d pakej."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:558
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:577
+msgid "Require version %h %h, installed %h"
+msgstr "Memerlukan versi %h %h, dipasang %h"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:582
+msgid ""
+"Required dependency package <em>%h</em> is not available in any repository."
+msgstr ""
+"Pakej kebergantungan yang diperlukan <em>%h</em> tidak tersedia dalam mana-"
+"mana repositori."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:549
+msgid "Requires update to %h %h"
+msgstr "Memerlukan kemas kini kepada %h %h"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:436
+msgid "Reset"
+msgstr "Tetap semula"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1157
+msgid "SHA256"
+msgstr "SHA256"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1019
+msgid "Save"
+msgstr "Simpan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1009
+msgid "Saving configuration data…"
+msgstr "Menyimpan data konfigurasi…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:843
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1050
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1155
+msgid "Size"
+msgstr "Saiz"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1346
+#, python-format
+msgid "Size (%s)"
+msgstr "Saiz (%s)"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1240
+#: applications/luci-app-package-manager/root/usr/share/luci/menu.d/luci-app-package-manager.json:3
+msgid "Software"
+msgstr "Perisian"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:846
+msgid "Suggested translations"
+msgstr "Terjemahan yang dicadangkan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:825
+msgid "Suggested translations require approx. %1024mB additional space."
+msgstr ""
+"Terjemahan yang dicadangkan memerlukan kira-kira %1024mB ruang tambahan."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1123
+#, python-format
+msgid "The <em>%s %h</em> command failed with code <code>%d</code>."
+msgstr "Arahan <em>%s %h</em> gagal dengan kod <code>%d</code>."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:554
+#, python-format
+msgid ""
+"The installed version of package <em>%h</em> is not compatible, require %s "
+"while %s is installed."
+msgstr ""
+"Versi pakej <em>%h</em> yang dipasang tidak serasi: memerlukan %s sedangkan "
+"%s dipasang."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:919
+msgid "The package <em>%h</em> is not available in any configured repository."
+msgstr ""
+"Pakej <em>%h</em> tidak tersedia dalam mana-mana repositori yang "
+"dikonfigurasikan."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:572
+#, python-format
+msgid ""
+"The repository version of package <em>%h</em> is not compatible, require %s "
+"but only %s is available."
+msgstr ""
+"Versi repositori bagi pakej <em>%h</em> tidak serasi: memerlukan %s tetapi "
+"hanya %s yang tersedia."
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1259
+msgid "Type to filter…"
+msgstr "Taip untuk menapis…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1142
+#, python-format
+msgid "Unable to execute <em>%s %s</em> command: %s"
+msgstr "Tidak dapat melaksanakan arahan <em>%s %s</em>: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:973
+#, python-format
+msgid "Unable to read %s: %s"
+msgstr "Tidak dapat membaca %s: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1014
+#, python-format
+msgid "Unable to save %s: %s"
+msgstr "Tidak dapat menyimpan %s: %s"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1275
+msgid "Update lists…"
+msgstr "Kemas kini senarai…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1330
+msgid "Updates"
+msgstr "Kemas kini"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:326
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:357
+msgid "Upgrade…"
+msgstr "Naik taraf…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1276
+msgid "Upload Package…"
+msgstr "Muat naik pakej…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:842
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1049
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1345
+msgid "Version"
+msgstr "Versi"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:560
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:579
+msgid "Version incompatible"
+msgstr "Versi tidak serasi"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1088
+#, python-format
+msgid "Waiting for the <em>%s %h</em> command to complete…"
+msgstr "Menunggu arahan <em>%s %h</em> selesai…"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1308
+msgctxt "Display translation packages"
+msgid "all"
+msgstr "semua"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1295
+msgctxt "Display translation packages"
+msgid "filtered"
+msgstr "ditapis"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1321
+msgctxt "Display translation packages"
+msgid "none"
+msgstr "tiada"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:758
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1038
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1253
+msgid "unknown"
+msgstr "tidak diketahui"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:756
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1036
+msgid "~%1024mB compressed"
+msgstr "~%1024mB dimampatkan"
+
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:754
+#: applications/luci-app-package-manager/htdocs/luci-static/resources/view/package-manager.js:1034
+msgid "~%1024mB installed"
+msgstr "~%1024mB dipasang"

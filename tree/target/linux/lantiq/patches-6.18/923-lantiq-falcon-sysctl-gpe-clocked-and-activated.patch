@@ -1,0 +1,48 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] lantiq: falcon: export ltq_sysctl_sys_gpe_hw_is_activated with the vendor kernel's body
+
+The vendor's 7.5.1 GPON driver (mod_onu) tests a GPE unit through ltq_sysctl_sys_gpe_hw_is_activated(mask) before it touches
+the unit's registers: 25 call sites (the FSQM / IQM / TMU / ARB / ICTRL / OCTRL / SCE / merge dumps, fsqm_is_enabled
+in the low-level-modules enable, net_rx_enable, the sys dump's SYS_GPE block). The vendor 3.10.49 kernels that ship
+those modules (uImage "SFP_7.5.3") export it as: SYS_GPE CLKS holds every mask bit AND SYS_GPE ACTS holds every mask
+bit, CLKS read first and ACTS only when the first test passes. Without it this kernel offers only
+ltq_sysctl_is_activated(SYSCTL_SYSGPE, mask), the activation half alone. This exports the vendor's function so the
+driver can call it under its own name.
+
+
+diff -urN a/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h b/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
+--- a/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
++++ b/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
+@@ -48,6 +48,7 @@
+ void ltq_sysctl_reboot(int module, unsigned int mask);
+ unsigned int ltq_sysctl_is_activated(const int module, const unsigned int mask);
+ unsigned int ltq_sysctl_is_clocked(const int module, const unsigned int mask);
++unsigned int ltq_sysctl_sys_gpe_hw_is_activated(const unsigned int mask);
+ void ltq_sysctl_dgasp_cfg_set(unsigned int enable, unsigned int hyst);
+ void ltq_sysctl_dgasp_cfg_get(unsigned int *enable, unsigned int *hyst);
+ 
+diff -urN a/arch/mips/lantiq/falcon/sysctrl.c b/arch/mips/lantiq/falcon/sysctrl.c
+--- a/arch/mips/lantiq/falcon/sysctrl.c
++++ b/arch/mips/lantiq/falcon/sysctrl.c
+@@ -196,6 +196,21 @@
+ }
+ EXPORT_SYMBOL(ltq_sysctl_is_clocked);
+ 
++/*
++ * The GPE unit test the vendor's 7.5.1 mod_onu makes at 25 call sites (its guards: a unit's registers are touched
++ * only when this returns 1). The body of the vendor 3.10.49 kernels (uImage "SFP_7.5.3": the 2022 build that ships
++ * those modules, and Huawei's 2016 build — the same code): SYS_GPE CLKS is read first, ACTS only when every mask
++ * bit is clocked; 1 iff both hold every bit (mask 0 -> 1). A unit that is activated with its clock gated reads as
++ * NOT activated.
++ */
++unsigned int ltq_sysctl_sys_gpe_hw_is_activated(const unsigned int mask)
++{
++	if ((sysctl_r32(SYSCTL_SYSGPE, SYSCTL_CLKS) & mask) != mask)
++		return 0;
++	return (sysctl_r32(SYSCTL_SYSGPE, SYSCTL_ACTS) & mask) == mask ? 1 : 0;
++}
++EXPORT_SYMBOL(ltq_sysctl_sys_gpe_hw_is_activated);
++
+ /* SYS1_INFRAC dying-gasp detector fields (Falcon SYS1 block, base + 0xBC) */
+ #define INFRAC_DGASPEN		0x00000040
+ #define INFRAC_DGASPHYS_MASK	0x00000030

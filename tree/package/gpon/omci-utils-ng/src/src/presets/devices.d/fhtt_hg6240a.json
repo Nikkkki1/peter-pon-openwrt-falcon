@@ -1,0 +1,15 @@
+{
+ "name": "fhtt_hg6240a",
+ "label": "FiberHome HG6240A (Fiberhome OLT preset)",
+ "oem": "a FiberHome HGU (the line's original: HG6143D) behind a FiberHome OLT that provisions the HGU's own WAN in vendor classes",
+ "src": "the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "no firmware and no recording of the original HGU is held; the classes are a third party's decode checked against one line's values: the lowest grade. Chosen by name only (gpon.onu.persona)",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "the model's own firmware, and a recording of a line",
+ "model": "fhtt_hg6240a",
+ "lines": [],
+ "lines_src": "the contributor's line ran his own build of the same facts (third-party); no line has run this entry"
+}

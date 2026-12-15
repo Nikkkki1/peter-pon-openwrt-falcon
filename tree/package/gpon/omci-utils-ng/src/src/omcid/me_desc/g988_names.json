@@ -1,0 +1,912 @@
+{
+ "about": "Names of the classes and attributes this daemon does not implement but its tools name: the OMCI recording's reader (omci_trace), the knowledge base the assistant reads (an OLT asked for a class the daemon does not have), the ONU3-G handler, the attributes of implemented classes beyond the daemon's model (an entry without `name`), and the attributes the ONT models' OEM table documents (src/presets/oem_tables/) hold at G.988 positions. The classes of omcid751_me.json are named there, never here: one home per name. The naming rule is that document's `about`: G.988's names in sentence case, acronyms as the Recommendation writes them, an expansion followed by its acronym written as the acronym alone, never shortened; own_name: a name of ours. `sizes`: an attribute's width where it is known, so a maker's table whose attribute at that number has another width is not named by it. `later`: the names a later edition gives the attributes of a class whose layout grew (an OEM table with at least as many attributes takes them).",
+ "classes": {
+  "7": {
+   "attrs": {
+    "5": "Product code",
+    "6": "Image hash"
+   },
+   "sizes": {
+    "5": 25,
+    "6": 16
+   }
+  },
+  "12": {
+   "name": "Physical path termination point CES UNI",
+   "attrs": {
+    "1": "Expected type",
+    "2": "Sensed type",
+    "3": "CES loopback configuration",
+    "4": "Administrative state",
+    "5": "Operational state",
+    "6": "Framing",
+    "7": "Encoding",
+    "8": "Line length",
+    "9": "DS1 mode",
+    "10": "ARC",
+    "11": "ARC interval",
+    "12": "Line type"
+   }
+  },
+  "14": {
+   "name": "Interworking VCC termination point"
+  },
+  "16": {
+   "name": "AAL5 profile"
+  },
+  "18": {
+   "name": "AAL5 performance monitoring history data"
+  },
+  "21": {
+   "name": "CES service profile",
+   "attrs": {
+    "1": "CES buffered CDV tolerance",
+    "2": "CAS"
+   }
+  },
+  "53": {
+   "attrs": {
+    "13": "Loss of softswitch"
+   }
+  },
+  "58": {
+   "name": "Voice service profile",
+   "attrs": {
+    "1": "Announcement type",
+    "2": "Jitter target",
+    "3": "Jitter buffer max",
+    "4": "Echo cancel ind",
+    "5": "PSTN protocol variant",
+    "6": "DTMF digit levels",
+    "7": "DTMF digit duration",
+    "8": "Hook flash minimum time",
+    "9": "Hook flash maximum time",
+    "10": "Tone pattern table",
+    "11": "Tone event table",
+    "12": "Ringing pattern table",
+    "13": "Ringing event table",
+    "14": "Network specific extensions pointer"
+   }
+  },
+  "62": {
+   "name": "VP performance monitoring history data"
+  },
+  "82": {
+   "name": "Physical path termination point video UNI",
+   "attrs": {
+    "1": "Administrative state",
+    "2": "Operational state",
+    "3": "ARC",
+    "4": "ARC interval",
+    "5": "Power control"
+   }
+  },
+  "90": {
+   "name": "Physical path termination point video ANI",
+   "attrs": {
+    "1": "Administrative state",
+    "2": "Operational state",
+    "3": "ARC",
+    "4": "ARC interval",
+    "5": "Frequency range low",
+    "6": "Frequency range high",
+    "7": "Signal capability",
+    "8": "Optical signal level",
+    "9": "Pilot signal level",
+    "10": "Signal level min",
+    "11": "Signal level max",
+    "12": "Pilot frequency",
+    "13": "AGC mode",
+    "14": "AGC setting",
+    "15": "Video lower optical threshold",
+    "16": "Video upper optical threshold"
+   }
+  },
+  "98": {
+   "name": "Physical path termination point xDSL UNI part 1"
+  },
+  "99": {
+   "name": "Physical path termination point xDSL UNI part 2"
+  },
+  "100": {
+   "name": "xDSL line inventory and status data part 1"
+  },
+  "101": {
+   "name": "xDSL line inventory and status data part 2"
+  },
+  "102": {
+   "name": "xDSL channel downstream status data"
+  },
+  "103": {
+   "name": "xDSL channel upstream status data"
+  },
+  "105": {
+   "name": "xDSL line configuration profile part 2"
+  },
+  "106": {
+   "name": "xDSL line configuration profile part 3"
+  },
+  "107": {
+   "name": "xDSL channel configuration profile"
+  },
+  "108": {
+   "name": "xDSL subcarrier masking downstream profile"
+  },
+  "109": {
+   "name": "xDSL subcarrier masking upstream profile"
+  },
+  "110": {
+   "name": "xDSL PSD mask profile"
+  },
+  "111": {
+   "name": "xDSL downstream RFI bands profile"
+  },
+  "112": {
+   "name": "xDSL xTU-C performance monitoring history data"
+  },
+  "113": {
+   "name": "xDSL xTU-R performance monitoring history data"
+  },
+  "114": {
+   "name": "xDSL xTU-C channel performance monitoring history data"
+  },
+  "115": {
+   "name": "xDSL xTU-R channel performance monitoring history data"
+  },
+  "116": {
+   "name": "TC adaptor performance monitoring history data xDSL"
+  },
+  "134": {
+   "attrs": {
+    "16": "Relay agent options"
+   }
+  },
+  "139": {
+   "name": "VoIP voice CTP",
+   "attrs": {
+    "1": "User protocol pointer",
+    "2": "PPTP pointer",
+    "3": "VoIP media profile pointer",
+    "4": "Signalling code"
+   }
+  },
+  "140": {
+   "name": "Call control performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Call setup failures",
+    "4": "Call setup timer",
+    "5": "Call terminate failures",
+    "6": "Analog port releases",
+    "7": "Analog port off-hook timer"
+   }
+  },
+  "141": {
+   "name": "VoIP line status",
+   "attrs": {
+    "1": "VoIP codec used",
+    "2": "VoIP voice server status",
+    "3": "VoIP port session type",
+    "4": "VoIP call 1 packet period",
+    "5": "VoIP call 2 packet period",
+    "6": "VoIP call 1 dest addr",
+    "7": "VoIP call 2 dest addr",
+    "8": "VoIP line state",
+    "9": "Emergency call status"
+   }
+  },
+  "142": {
+   "name": "VoIP media profile",
+   "attrs": {
+    "1": "Fax mode",
+    "2": "Voice service profile pointer",
+    "3": "Codec selection 1st order",
+    "4": "Packet period selection 1st order",
+    "5": "Silence suppression 1st order",
+    "6": "Codec selection 2nd order",
+    "7": "Packet period selection 2nd order",
+    "8": "Silence suppression 2nd order",
+    "9": "Codec selection 3rd order",
+    "10": "Packet period selection 3rd order",
+    "11": "Silence suppression 3rd order",
+    "12": "Codec selection 4th order",
+    "13": "Packet period selection 4th order",
+    "14": "Silence suppression 4th order",
+    "15": "OOB DTMF",
+    "16": "RTP profile pointer"
+   }
+  },
+  "143": {
+   "name": "RTP profile data",
+   "attrs": {
+    "1": "Local port min",
+    "2": "Local port max",
+    "3": "DSCP mark",
+    "4": "Piggyback events",
+    "5": "Tone events",
+    "6": "DTMF events",
+    "7": "CAS events",
+    "8": "IP host config pointer"
+   }
+  },
+  "144": {
+   "name": "RTP performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "RTP errors",
+    "4": "Packet loss",
+    "5": "Maximum jitter",
+    "6": "Maximum time between RTCP packets",
+    "7": "Buffer underflows",
+    "8": "Buffer overflows"
+   }
+  },
+  "145": {
+   "name": "Network dial plan table",
+   "attrs": {
+    "1": "Dial plan number",
+    "2": "Dial plan table max size",
+    "3": "Critical dial timeout",
+    "4": "Partial dial timeout",
+    "5": "Dial plan format",
+    "6": "Dial plan table"
+   }
+  },
+  "146": {
+   "name": "VoIP application service profile",
+   "attrs": {
+    "1": "CID features",
+    "2": "Call waiting features",
+    "3": "Call progress or transfer features",
+    "4": "Call presentation features",
+    "5": "Direct connect feature",
+    "6": "Direct connect URI pointer",
+    "7": "Bridged line agent URI pointer",
+    "8": "Conference factory URI pointer",
+    "9": "Dial tone feature delay/warmline timer"
+   }
+  },
+  "147": {
+   "name": "VoIP feature access codes",
+   "attrs": {
+    "1": "Cancel call waiting",
+    "2": "Call hold",
+    "3": "Call park",
+    "4": "Caller id activate",
+    "5": "Caller id deactivate",
+    "6": "Do not disturb activation",
+    "7": "Do not disturb deactivation",
+    "8": "Do not disturb pin change",
+    "9": "Emergency service number",
+    "10": "Intercom service",
+    "11": "Unattended/blind call transfer",
+    "12": "Attended call transfer"
+   }
+  },
+  "149": {
+   "name": "SIP config portal",
+   "attrs": {
+    "1": "Configuration text table"
+   }
+  },
+  "150": {
+   "name": "SIP agent config data",
+   "attrs": {
+    "1": "Proxy server address pointer",
+    "2": "Outbound proxy address pointer",
+    "3": "Primary SIP DNS",
+    "4": "Secondary SIP DNS",
+    "5": "TCP/UDP pointer",
+    "6": "SIP reg exp time",
+    "7": "SIP rereg head start time",
+    "8": "Host part URI",
+    "9": "SIP status",
+    "10": "SIP registrar",
+    "11": "Softswitch",
+    "12": "SIP response table",
+    "13": "SIP option transmit control",
+    "14": "SIP URI format",
+    "15": "Redundant SIP agent pointer"
+   }
+  },
+  "151": {
+   "name": "SIP agent performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Transactions",
+    "4": "Rx invite reqs",
+    "5": "Rx invite retrans",
+    "6": "Rx noninvite reqs",
+    "7": "Rx noninvite retrans",
+    "8": "Rx response",
+    "9": "Rx response retransmissions",
+    "10": "Tx invite reqs",
+    "11": "Tx invite retrans",
+    "12": "Tx noninvite reqs",
+    "13": "Tx noninvite retrans",
+    "14": "Tx response",
+    "15": "Tx response retransmissions"
+   }
+  },
+  "152": {
+   "name": "SIP call initiation performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Failed to connect counter",
+    "4": "Failed to validate counter",
+    "5": "Timeout counter",
+    "6": "Failure received counter",
+    "7": "Failed to authenticate counter"
+   }
+  },
+  "153": {
+   "name": "SIP user data",
+   "attrs": {
+    "1": "SIP agent pointer",
+    "2": "User part AOR",
+    "3": "SIP display name",
+    "4": "Username and password",
+    "5": "Voicemail server SIP URI",
+    "6": "Voicemail subscription expiration time",
+    "7": "Network dial plan pointer",
+    "8": "Application services profile pointer",
+    "9": "Feature code pointer",
+    "10": "PPTP pointer",
+    "11": "Release timer",
+    "12": "ROH timer"
+   }
+  },
+  "154": {
+   "name": "MGC config portal",
+   "attrs": {
+    "1": "Configuration text table"
+   }
+  },
+  "155": {
+   "name": "MGC config data",
+   "attrs": {
+    "1": "Primary MGC",
+    "2": "Secondary MGC",
+    "3": "TCP/UDP pointer",
+    "4": "Version",
+    "5": "Message format",
+    "6": "Maximum retry time",
+    "7": "Maximum retry attempts",
+    "8": "Service change delay",
+    "9": "Termination id base",
+    "10": "Softswitch",
+    "11": "Message id pointer"
+   }
+  },
+  "156": {
+   "name": "MGC performance monitoring history data"
+  },
+  "159": {
+   "name": "Equipment protection profile",
+   "own_name": true
+  },
+  "162": {
+   "name": "Physical path termination point MoCA UNI",
+   "attrs": {
+    "1": "Loopback configuration",
+    "2": "Administrative state",
+    "3": "Operational state",
+    "4": "Max frame size",
+    "5": "ARC",
+    "6": "ARC interval",
+    "7": "PPPoE filter",
+    "8": "Network status",
+    "9": "Password",
+    "10": "Privacy enabled",
+    "11": "Minimum bandwidth alarm threshold",
+    "12": "Frequency mask",
+    "13": "RF channel",
+    "14": "Last operational frequency"
+   }
+  },
+  "163": {
+   "name": "MoCA Ethernet performance monitoring history data"
+  },
+  "164": {
+   "name": "MoCA interface performance monitoring history data"
+  },
+  "165": {
+   "name": "VDSL2 line configuration extensions"
+  },
+  "168": {
+   "name": "VDSL2 line inventory and status data part 1"
+  },
+  "169": {
+   "name": "VDSL2 line inventory and status data part 2"
+  },
+  "170": {
+   "name": "VDSL2 line inventory and status data part 3"
+  },
+  "264": {
+   "attrs": {
+    "5": "Relay agent options"
+   }
+  },
+  "269": {
+   "name": "VP network CTP"
+  },
+  "279": {
+   "name": "Protection data",
+   "own_name": true
+  },
+  "282": {
+   "name": "Pseudowire termination point",
+   "attrs": {
+    "1": "Underlying transport",
+    "2": "Service type",
+    "3": "Signalling",
+    "4": "TDM UNI pointer",
+    "5": "North-side pointer",
+    "6": "Far-end IP info",
+    "7": "Payload size",
+    "8": "Payload encapsulation delay",
+    "9": "Timing mode",
+    "10": "Transmit circuit id",
+    "11": "Expected circuit id",
+    "12": "Received circuit id",
+    "13": "Exception policy",
+    "14": "ARC",
+    "15": "ARC interval"
+   }
+  },
+  "283": {
+   "name": "RTP pseudowire parameters",
+   "attrs": {
+    "1": "Clock reference",
+    "2": "RTP timestamp mode",
+    "3": "Ptype",
+    "4": "SSRC",
+    "5": "Expected ptype",
+    "6": "Expected SSRC"
+   }
+  },
+  "284": {
+   "name": "Pseudowire maintenance profile",
+   "attrs": {
+    "1": "Jitter buffer maximum depth",
+    "2": "Jitter buffer desired depth",
+    "3": "Fill policy",
+    "4": "Misconnected packets declaration policy",
+    "5": "Misconnected packets clear policy",
+    "6": "Loss of packets declaration policy",
+    "7": "Loss of packets clear policy",
+    "8": "Buffer overrun-underrun declaration policy",
+    "9": "Buffer overrun-underrun clear policy",
+    "10": "Malformed packets declaration policy",
+    "11": "Malformed packets clear policy",
+    "12": "R-bit transmit set policy",
+    "13": "R-bit transmit clear policy",
+    "14": "R-bit receive policy",
+    "15": "L bit receive policy",
+    "16": "SES threshold"
+   }
+  },
+  "285": {
+   "name": "Pseudowire performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Received packets",
+    "4": "Transmitted packets",
+    "5": "Missing packets",
+    "6": "Misordered packets usable",
+    "7": "Misordered packets dropped",
+    "8": "Playout buffer underruns-overruns",
+    "9": "Malformed packets",
+    "10": "Stray packets",
+    "11": "Remote packet loss",
+    "12": "TDM l-bit packets transmitted",
+    "13": "ES",
+    "14": "SES",
+    "15": "UAS"
+   }
+  },
+  "286": {
+   "name": "Ethernet flow termination point",
+   "attrs": {
+    "1": "Destination MAC",
+    "2": "Source MAC",
+    "3": "Tag policy",
+    "4": "TCI",
+    "5": "Loopback"
+   }
+  },
+  "291": {
+   "name": "Dot1X configuration profile",
+   "attrs": {
+    "1": "Circuit id prefix",
+    "2": "Fallback policy",
+    "3": "Auth server 1",
+    "4": "Shared secret auth1",
+    "5": "Auth server 2",
+    "6": "Shared secret auth2",
+    "7": "Auth server 3",
+    "8": "Shared secret auth3",
+    "9": "OLT proxy address",
+    "10": "Calling station id format"
+   }
+  },
+  "292": {
+   "name": "Dot1X performance monitoring history data"
+  },
+  "293": {
+   "name": "RADIUS performance monitoring history data"
+  },
+  "307": {
+   "name": "Octet string",
+   "attrs": {
+    "1": "Length",
+    "2": "Part 1",
+    "3": "Part 2",
+    "4": "Part 3",
+    "5": "Part 4",
+    "6": "Part 5",
+    "7": "Part 6",
+    "8": "Part 7",
+    "9": "Part 8",
+    "10": "Part 9",
+    "11": "Part 10",
+    "12": "Part 11",
+    "13": "Part 12",
+    "14": "Part 13",
+    "15": "Part 14",
+    "16": "Part 15"
+   }
+  },
+  "308": {
+   "name": "General purpose buffer",
+   "attrs": {
+    "1": "Maximum size",
+    "2": "Buffer table"
+   }
+  },
+  "313": {
+   "name": "RE ANI-G"
+  },
+  "314": {
+   "name": "Physical path termination point RE UNI"
+  },
+  "315": {
+   "name": "RE upstream amplifier"
+  },
+  "316": {
+   "name": "RE downstream amplifier"
+  },
+  "318": {
+   "name": "File transfer controller",
+   "own_name": true
+  },
+  "323": {
+   "name": "VDSL2 line configuration extensions 2"
+  },
+  "324": {
+   "name": "xDSL impulse noise monitor performance monitoring history data"
+  },
+  "325": {
+   "name": "xDSL line inventory and status data part 5"
+  },
+  "328": {
+   "name": "RE common amplifier parameters"
+  },
+  "332": {
+   "name": "Enhanced security control",
+   "attrs": {
+    "1": "OLT crypto capabilities",
+    "2": "OLT random challenge table",
+    "3": "OLT challenge status",
+    "4": "ONU selected crypto capabilities",
+    "5": "ONU random challenge table",
+    "6": "ONU authentication result table",
+    "7": "OLT authentication result table",
+    "8": "OLT result status",
+    "9": "ONU authentication status",
+    "10": "Master session key name",
+    "11": "Broadcast key table",
+    "12": "Effective key length"
+   }
+  },
+  "333": {
+   "name": "MPLS pseudowire termination point"
+  },
+  "335": {
+   "name": "SNMP configuration data",
+   "attrs": {
+    "1": "SNMP version",
+    "2": "SNMP agent address",
+    "3": "SNMP server address",
+    "4": "SNMP server port",
+    "5": "Security name pointer",
+    "6": "Community for read",
+    "7": "Community for write",
+    "8": "Sys name pointer"
+   }
+  },
+  "337": {
+   "name": "PW ATM configuration data"
+  },
+  "338": {
+   "name": "PW ATM performance monitoring history data"
+  },
+  "339": {
+   "name": "PW Ethernet configuration data"
+  },
+  "340": {
+   "name": "BBF TR-069 management server",
+   "attrs": {
+    "1": "Administrative state",
+    "2": "ACS network address",
+    "3": "Associated tag"
+   }
+  },
+  "342": {
+   "name": "TCP/UDP performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Socket failed",
+    "4": "Listen failed",
+    "5": "Bind failed",
+    "6": "Accept failed",
+    "7": "Select failed"
+   }
+  },
+  "343": {
+   "later": {
+    "attrs": {
+     "5": "Watchful sleep time",
+     "6": "Energy consumed"
+    }
+   }
+  },
+  "344": {
+   "name": "XG-PON TC performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "PSBd HEC error count",
+    "4": "XGTC HEC error count",
+    "5": "Unknown profile count",
+    "6": "Transmitted XGEM frames",
+    "7": "Fragment XGEM frames",
+    "8": "XGEM HEC lost words count",
+    "9": "XGEM key errors",
+    "10": "XGEM HEC error count",
+    "11": "Transmitted bytes in non-idle XGEM frames",
+    "12": "Received bytes in non-idle XGEM frames",
+    "13": "LODS event count",
+    "14": "LODS event restored count",
+    "15": "ONU reactivation by LODS events"
+   }
+  },
+  "345": {
+   "name": "XG-PON downstream management performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "PLOAM MIC error count",
+    "4": "Downstream PLOAM messages count",
+    "5": "Profile messages received",
+    "6": "Ranging_Time messages received",
+    "7": "Deactivate_ONU-ID messages received",
+    "8": "Disable_Serial_Number messages received",
+    "9": "Request_Registration messages received",
+    "10": "Assign_Alloc-ID messages received",
+    "11": "Key_Control messages received",
+    "12": "Sleep_Allow messages received",
+    "13": "Baseline OMCI messages received count",
+    "14": "Extended OMCI messages received count",
+    "15": "Assign_ONU-ID messages received",
+    "16": "OMCI MIC error count"
+   }
+  },
+  "346": {
+   "name": "XG-PON upstream management performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 1/2 id",
+    "3": "Upstream PLOAM message count",
+    "4": "Serial_Number_ONU message count",
+    "5": "Registration message count",
+    "6": "Key_Report message count",
+    "7": "Acknowledge message count",
+    "8": "Sleep_Request message count"
+   }
+  },
+  "348": {
+   "name": "MAC bridge port ICMPv6 process pre-assign table",
+   "attrs": {
+    "1": "ICMPv6 error messages processing",
+    "2": "ICMPv6 informational messages processing",
+    "3": "Router solicitation processing",
+    "4": "Router advertisement processing",
+    "5": "Neighbour solicitation processing",
+    "6": "Neighbour advertisement processing",
+    "7": "Redirect processing",
+    "8": "Multicast listener query processing",
+    "9": "Unknown ICMPv6 processing"
+   }
+  },
+  "400": {
+   "name": "Ethernet pseudowire parameters"
+  },
+  "406": {
+   "name": "EPON downstream performance monitoring configuration"
+  },
+  "407": {
+   "name": "SIP agent config data 2"
+  },
+  "408": {
+   "name": "xDSL xTU-C performance monitoring history data part 2"
+  },
+  "410": {
+   "name": "VDSL2 line configuration extensions 3"
+  },
+  "412": {
+   "name": "xDSL channel configuration profile part 2"
+  },
+  "413": {
+   "name": "xTU data gathering configuration"
+  },
+  "414": {
+   "name": "xDSL line inventory and status data part 8"
+  },
+  "415": {
+   "name": "VDSL2 line inventory and status data part 4"
+  },
+  "418": {
+   "name": "EFM bonding group"
+  },
+  "419": {
+   "name": "EFM bonding link"
+  },
+  "420": {
+   "name": "EFM bonding group performance monitoring history data"
+  },
+  "421": {
+   "name": "EFM bonding group performance monitoring history data part 2"
+  },
+  "422": {
+   "name": "EFM bonding link performance monitoring history data"
+  },
+  "423": {
+   "name": "EFM bonding port performance monitoring history data"
+  },
+  "424": {
+   "name": "EFM bonding port performance monitoring history data part 2"
+  },
+  "427": {
+   "name": "Physical path termination point xDSL UNI part 3"
+  },
+  "432": {
+   "name": "FAST channel configuration profile"
+  },
+  "433": {
+   "name": "FAST data path configuration profile"
+  },
+  "434": {
+   "name": "FAST vectoring line configuration extensions"
+  },
+  "436": {
+   "name": "FAST line inventory and status data part 2"
+  },
+  "437": {
+   "name": "FAST xTU-C performance monitoring history data"
+  },
+  "438": {
+   "name": "FAST xTU-R performance monitoring history data"
+  },
+  "440": {
+   "name": "Time status message",
+   "attrs": {
+    "1": "Domain number",
+    "2": "Flag field",
+    "3": "Current UTC offset",
+    "4": "Priority 1",
+    "5": "Clock class",
+    "6": "Accuracy",
+    "7": "Offset scaled log variance",
+    "8": "Priority 2"
+   }
+  },
+  "441": {
+   "name": "ONU3-G",
+   "attrs": {
+    "1": "Flash memory performance value",
+    "2": "Latest restart reason",
+    "3": "Total number of status snapshots",
+    "4": "Number of valid status snapshots",
+    "5": "Next status snapshot index",
+    "6": "Status snapshot record table",
+    "7": "Snap action",
+    "8": "Most recent status snapshot",
+    "9": "Reset action"
+   }
+  },
+  "443": {
+   "name": "TWDM channel"
+  },
+  "444": {
+   "name": "TWDM channel PHY/LODS performance monitoring history data"
+  },
+  "445": {
+   "name": "TWDM channel XGEM performance monitoring history data"
+  },
+  "446": {
+   "name": "TWDM channel PLOAM performance monitoring history data part 1"
+  },
+  "447": {
+   "name": "TWDM channel PLOAM performance monitoring history data part 2"
+  },
+  "448": {
+   "name": "TWDM channel PLOAM performance monitoring history data part 3"
+  },
+  "449": {
+   "name": "TWDM channel tuning performance monitoring history data part 1"
+  },
+  "450": {
+   "name": "TWDM channel tuning performance monitoring history data part 2"
+  },
+  "451": {
+   "name": "TWDM channel tuning performance monitoring history data part 3"
+  },
+  "452": {
+   "name": "TWDM channel OMCI performance monitoring history data"
+  },
+  "453": {
+   "name": "Enhanced FEC performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 64-bit id",
+    "3": "Corrected bytes",
+    "4": "Corrected code words",
+    "5": "Uncorrectable code words",
+    "6": "Total code words",
+    "7": "FEC seconds"
+   }
+  },
+  "454": {
+   "name": "Enhanced TC performance monitoring history data",
+   "attrs": {
+    "1": "Interval end time",
+    "2": "Threshold data 64-bit id",
+    "3": "PSBd HEC error count",
+    "4": "XGTC HEC error count",
+    "5": "Unknown profile count",
+    "6": "Transmitted XGEM frames",
+    "7": "Fragment XGEM frames",
+    "8": "XGEM HEC lost words count",
+    "9": "XGEM key errors",
+    "10": "XGEM HEC error count",
+    "11": "Transmitted bytes in non-idle XGEM frames",
+    "12": "Received bytes in non-idle XGEM frames",
+    "13": "LODS event count",
+    "14": "LODS event restored count",
+    "15": "ONU reactivation by LODS events"
+   }
+  },
+  "456": {
+   "name": "ONU manufacturing data",
+   "attrs": {
+    "1": "Manufacturer name",
+    "2": "Serial number 1",
+    "3": "Serial number 2",
+    "4": "Model name",
+    "5": "Manufacturing date",
+    "6": "Hardware-revision",
+    "7": "Firmware-revision"
+   }
+  },
+  "457": {
+   "name": "ONU time configuration"
+  }
+ }
+}

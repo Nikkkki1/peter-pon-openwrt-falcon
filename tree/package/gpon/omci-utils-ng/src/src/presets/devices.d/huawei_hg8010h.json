@@ -1,0 +1,14 @@
+{
+ "name": "huawei_hg8010h",
+ "label": "Huawei HG8010H (V300R013C00SPC106B087)",
+ "oem": "Huawei HG8010H GPON SFU, Huawei OMCI core, build V300R013C00SPC106B087",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "huawei_V300R013C00SPC106B087",
+ "lines": [],
+ "lines_src": "no match: the device is in force only by name (the landing's step 1 lists the HWTC sessions it does not resolve)"
+}

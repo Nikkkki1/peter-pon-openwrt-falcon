@@ -1,0 +1,54 @@
+{
+ "name": "cwtc_gn630v",
+ "label": "TM Skyworth GN630V",
+ "oem": "Skyworth GN630V home gateway (TM Malaysia): EcoNet EN7523, tclinux SDK 7.3.267.700, EcoNet omci V2.2.4, firmware V1.1.0.7; one phone port, four LAN ports",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "vendor_id": "CWTC",
+   "equipment_id_prefix": "GN630V",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "cwtc_gn630v",
+ "lines": [],
+ "lines_src": "no recording of a line",
+ "operators": [
+  "TM"
+ ],
+ "operators_src": "DATA: the model's own firmware",
+ "router_advice": [
+  {
+   "kind": "wan_vlan",
+   "vid": 500,
+   "tagged": true,
+   "required": true,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "wan_proto",
+   "proto": "pppoe",
+   "required": true,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "mtu",
+   "bytes": 1492,
+   "required": false,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "router_advice_src": "DATA: a recording of a line"
+}

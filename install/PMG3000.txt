@@ -1,0 +1,89 @@
+Peter-Pon on a Zyxel PMG3000-D20B
+=================================
+
+EXPERIMENTAL. The end state is seen on real modules: Peter-Pon runs on them in this one-slot layout (a module's report
+shows exactly these boot settings). The conversion steps are tested on a simulated module only. Before you start, connect a serial adapter
+(3.3 V TTL, 115200 8N1) to the module's UART pins and have a terminal program that can send a file with YMODEM: it is
+the only way back from a power cut at the wrong moment.
+
+What it does. The module has 8 MiB of flash with two vendor firmware slots. Peter-Pon does not fit in one, so
+pmg3000.sh writes it over both slots and the vendor's settings partition, as one slot, and changes the boot loader's
+settings last. The boot loader and the module's record block (laser calibration, MAC) are never written. Afterwards
+the vendor firmware exists only in your backup.
+
+The one risk. While the second half of Peter-Pon is written (the console shows W2, then W3), the module holds no
+firmware the boot loader can start: a power cut then stops it at the boot loader's prompt (THE PROMPT below). At any
+other moment a power cut leaves the module on the firmware it had. If the boot loader's settings are ever lost later,
+it falls back to its built-in settings, which only know the vendor layout: the module stops at the prompt (A. below).
+
+You need: a PC on the module's network, pmg3000.sh, pmg3000_pc.sh and the ...-erofs-sysupgrade.bin of the release,
+root on the vendor firmware, and the GPON serial number and PLOAM password your line uses (the vendor's web page shows
+them; Peter-Pon asks for them).
+
+1. BACKUP (Linux / macOS, a vendor firmware with ssh)
+     sh pmg3000_pc.sh backup root@<module> pmg3000_backup
+   It ends with DONE only after it has saved imageb.bin's CRC32 (eight hex digits, the last line of manifest.txt),
+   which the serial recovery needs: without DONE, do not convert. Keep the folder twice. It is the only way back
+   and the only other copy of the laser calibration: never send it to anyone. Do not restart the module before
+   step 2.
+
+2. CONVERT
+     scp -O pmg3000.sh <the .bin file> root@<module>:/tmp/
+     ssh root@<module> 'sh /tmp/pmg3000.sh convert --dry-run /tmp/<the .bin file>'
+     ssh root@<module> 'sh /tmp/pmg3000.sh convert /tmp/<the .bin file>'
+   The dry run writes nothing and says why if anything is not as expected. The last command writes the first half,
+   then says "from here the module works by itself": the login stops answering and the console shows each step. It
+   first waits 90 seconds with everything stopped; a restart during that wait starts the vendor firmware as before
+   (the other slot may already hold part of Peter-Pon: send us the console log). Then it writes the second half and restarts into Peter-Pon by itself (it answers
+   on 192.168.1.1). Do not power it off before that.
+   If it says instead that the step "did not start", nothing more happened: the vendor firmware runs and starts
+   again. Run the same command again, or send us its output.
+   On Peter-Pon, copy pmg3000.sh to /tmp again, run "sh /tmp/pmg3000.sh recovery" and keep its lines with the backup.
+
+UPGRADES, later: copy the new .bin to /tmp, then on Peter-Pon (install.sh, run with that file, does the same)
+     sysupgrade /tmp/<the .bin file>
+   It keeps the settings. A power cut during an upgrade also ends at the prompt.
+
+THE WAY BACK (from Peter-Pon, the folder from step 1)
+     sh pmg3000_pc.sh restore root@<module> pmg3000_backup
+   The module works by itself and restarts into the vendor firmware. Then run the same command once more: it ends
+   with "the way back is complete". The same risk holds while ImageB is written.
+
+NO ssh (telnet only), or Windows: the same steps by hand. Copy files to and from the module any way you like (scp,
+wget from a web server on your PC, or busybox nc as below; <pc> is your PC's address, ncat on the PC):
+     PC: ncat -l 9000 --send-only < pmg3000.sh     module: nc <pc> 9000 > /tmp/pmg3000.sh
+     sh /tmp/pmg3000.sh backup ; mkdir -p /tmp/pmg3000
+   then, for each NAME in: boot env imagea imageb config egis
+     PC: ncat -l 9000 > NAME.bin            module: sh /tmp/pmg3000.sh read NAME | nc <pc> 9000
+     PC: ncat -l 9000 --send-only < NAME.bin   module: nc <pc> 9000 > /tmp/pmg3000/NAME.bin
+     module: sh /tmp/pmg3000.sh verify-backup NAME
+   If a check fails, read that NAME again. Then, on the PC in the folder with the six files, save imageb.bin's CRC32
+   for the serial recovery (Python 3; on Windows type py instead of python3):
+     python3 -c "import zlib; print('imageb.bin CRC32', format(zlib.crc32(open('imageb.bin','rb').read()), '08x'))" >> manifest.txt
+   manifest.txt now ends with "imageb.bin CRC32" and eight hex digits: keep it with the six files, in both copies.
+   Do not convert without it. Then copy the image to /tmp and run the convert lines of step 2 on the module.
+   The way back by hand: pmg3000.sh to /tmp, the six files to /tmp/pmg3000/, then: sh /tmp/pmg3000.sh restore
+   The module works by itself and restarts into the vendor firmware. Then the second stage: copy pmg3000.sh and the
+   six files again (a restart empties /tmp) and run "sh /tmp/pmg3000.sh restore" once more: it ends with "the way
+   back is complete".
+
+THE PROMPT (the console stops at "FALCON =>", after "ImageA head check ERROR" and "ImageB ... ERROR", or "Bad Magic
+Number" / "Bad Data CRC"). Type one line at a time:
+ A. Only if Peter-Pon ran on this module and its settings were lost later: the lines "recovery" printed on Peter-Pon.
+    Never type setenv lines from anywhere else: before Peter-Pon is whole on the flash they start a broken image.
+ B. In every other case, put the vendor firmware back from imageb.bin of your backup. Its CRC32 is the last line of
+    the folder's manifest.txt ("imageb.bin CRC32 ..."): write its eight digits instead of XXXXXXXX.
+      loady 0x80F00000
+        (now send imageb.bin with YMODEM; about 6 minutes at 115200)
+      crc32 0x80F00000 ${filesize} 0x80E00000
+      if itest *0x80E00000 == 0xXXXXXXXX; then sf probe 0 && sf erase 0x400000 0x390000 && sf write 0x80F00000 0x400000 ${filesize} && echo WRITTEN; else echo FILE-BAD; fi
+      boot
+    Only "WRITTEN" means the flash was written; after "FILE-BAD" send the file again. The vendor firmware starts;
+    then "sh /tmp/pmg3000.sh status" says what comes next (convert again, or restore).
+ Type no other "sf erase": 0x0 to 0x70000 is the boot loader and its settings, 0x7F0000 the module's record.
+
+PROBLEM?
+   ssh says "no matching host key type" or "no matching key exchange": add the options it names, e.g.
+     SSH_OPTS='-o HostKeyAlgorithms=+ssh-rsa' sh pmg3000_pc.sh ...
+   "sh /tmp/pmg3000.sh status" says where the module is and what comes next. Send us its output, the serial log and
+   the message. Never send the backup folder (and mask the MAC and serial numbers in what you send).

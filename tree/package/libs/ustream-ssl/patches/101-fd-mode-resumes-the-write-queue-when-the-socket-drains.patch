@@ -1,0 +1,275 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] ustream-ssl: fd mode resumes the write queue when the socket drains
+
+In fd mode (init_fd) nothing resumed the write queue after a short write:
+the fd callback only reads, and ustream_write_pending() ran once, when the
+handshake ended. An upload larger than the socket buffer stalled until the
+caller's timeout (measured: 2 MB to a slow reader, nothing delivered in 90 s).
+
+A bare flush on the write event is not enough with mbedtls: after
+WANT_WRITE it keeps the record and expects the SAME mbedtls_ssl_write()
+again, while the ustream queue retries with its own buffers, so the bytes of
+that record would be sent twice. In fd mode the mbedtls send callback
+therefore never answers WANT_WRITE: what the socket refuses is held, in
+order, in the session; __ustream_ssl_write() takes nothing while something is
+held (which bounds the hold to one record); the fd's write event sends the
+held bytes and then resumes the queue. The stacked mode (init) is unchanged.
+The OpenSSL / wolfSSL back ends get a stub that keeps fd mode as it was.
+
+Measured: the same 2 MB upload completes byte for byte.
+---
+--- a/ustream-internal.h
++++ b/ustream-internal.h
+@@ -47,5 +47,9 @@
+ int __ustream_ssl_read(struct ustream_ssl *us, char *buf, int len);
+ int __ustream_ssl_write(struct ustream_ssl *us, const char *buf, int len);
+ void __ustream_ssl_session_free(struct ustream_ssl *us);
++/* fd mode, the socket is writable: send what the backend holds of the
++ * ciphertext; true when nothing is held any more and the write queue may be
++ * written. A backend without a hold answers false (no resumption). */
++bool __ustream_ssl_fd_resume(struct ustream_ssl *us);
+ 
+ #endif
+--- a/ustream-mbedtls.c
++++ b/ustream-mbedtls.c
+@@ -18,6 +18,7 @@
+ 
+ #include <sys/types.h>
+ #include <sys/random.h>
++#include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <stdlib.h>
+@@ -95,14 +96,110 @@
+ 	return mbedtls_net_recv(&net, buf, len);
+ }
+ 
++/*
++ * fd mode: ciphertext the socket did not take yet.
++ *
++ * mbedtls answers a WANT_WRITE from the send callback by keeping the record
++ * and expecting the SAME mbedtls_ssl_write() again; the ustream write queue
++ * retries with its own buffers instead, so the bytes of that record would be
++ * sent twice. In fd mode the send callback therefore never answers
++ * WANT_WRITE: what the socket refuses is held here, in order, and sent when
++ * the socket is writable again (__ustream_ssl_fd_resume() from the fd's write
++ * event). __ustream_ssl_write() takes nothing while something is held, which
++ * bounds the hold to one record (plus a handshake flight).
++ */
++#define USTREAM_HOLD_MAX	(256 * 1024)
++
++static void ustream_ssl_error(struct ustream_ssl *us, int ret);
++
++static ssize_t fd_send_some(int fd, const unsigned char *buf, size_t len)
++{
++	size_t done = 0;
++	ssize_t ret;
++
++	while (done < len) {
++		ret = write(fd, buf + done, len - done);
++		if (ret < 0) {
++			if (errno == EINTR)
++				continue;
++			if (errno == EAGAIN || errno == EWOULDBLOCK)
++				break;
++			return (errno == EPIPE || errno == ECONNRESET) ?
++				MBEDTLS_ERR_NET_CONN_RESET : MBEDTLS_ERR_NET_SEND_FAILED;
++		}
++		done += ret;
++	}
++
++	return done;
++}
++
+ static int s_fd_write(void *ctx, const unsigned char *buf, size_t len)
+ {
+-	struct uloop_fd *ufd = ctx;
+-	mbedtls_net_context net = {
+-		.fd = ufd->fd
+-	};
++	struct ustream_ssl *us = container_of(ctx, struct ustream_ssl, fd);
++	struct ustream_mbedtls_session *sess = us->ssl;
++	ssize_t sent = 0;
++	size_t rest;
++
++	if (!sess->held_len) {
++		sent = fd_send_some(us->fd.fd, buf, len);
++		if (sent < 0)
++			return sent;
++	}
+ 
+-	return mbedtls_net_send(&net, buf, len);
++	rest = len - sent;
++	if (!rest)
++		return len;
++
++	if (sess->held_off + sess->held_len + rest > sess->held_cap) {
++		char *n;
++
++		if (sess->held_off) {
++			memmove(sess->held, sess->held + sess->held_off, sess->held_len);
++			sess->held_off = 0;
++		}
++		if (sess->held_len + rest > sess->held_cap) {
++			if (sess->held_len + rest > USTREAM_HOLD_MAX)
++				return MBEDTLS_ERR_NET_SEND_FAILED;
++			n = realloc(sess->held, sess->held_len + rest);
++			if (!n)
++				return MBEDTLS_ERR_NET_SEND_FAILED;
++			sess->held = n;
++			sess->held_cap = sess->held_len + rest;
++		}
++	}
++	memcpy(sess->held + sess->held_off + sess->held_len, buf + sent, rest);
++	sess->held_len += rest;
++
++	return len;
++}
++
++static bool ustream_ssl_held(struct ustream_ssl *us)
++{
++	struct ustream_mbedtls_session *sess = us->ssl;
++
++	return !us->conn && sess->held_len;
++}
++
++__hidden bool __ustream_ssl_fd_resume(struct ustream_ssl *us)
++{
++	struct ustream_mbedtls_session *sess = us->ssl;
++	ssize_t sent;
++
++	if (!sess->held_len)
++		return true;
++
++	sent = fd_send_some(us->fd.fd, (unsigned char *) sess->held + sess->held_off, sess->held_len);
++	if (sent < 0) {
++		ustream_ssl_error(us, sent);
++		return false;
++	}
++
++	sess->held_off += sent;
++	sess->held_len -= sent;
++	if (!sess->held_len)
++		sess->held_off = 0;
++
++	return !sess->held_len;
+ }
+ 
+ __hidden void ustream_set_io(struct ustream_ssl *us)
+@@ -505,6 +602,10 @@
+ 	void *ssl = us->ssl;
+ 	int done = 0, ret = 0;
+ 
++	/* fd mode: a record is still on its way to the socket */
++	if (ustream_ssl_held(us))
++		return 0;
++
+ 	while (done != len) {
+ 		ret = mbedtls_ssl_write(ssl, (const unsigned char *) buf + done, len - done);
+ 		if (ret < 0) {
+@@ -519,6 +620,10 @@
+ 		}
+ 
+ 		done += ret;
++
++		/* the socket is full: the rest waits for its write event */
++		if (ustream_ssl_held(us))
++			break;
+ 	}
+ 
+ 	return done;
+@@ -552,17 +657,20 @@
+ 
+ __hidden void *__ustream_ssl_session_new(struct ustream_ssl_ctx *ctx)
+ {
++	struct ustream_mbedtls_session *s;
+ 	mbedtls_ssl_context *ssl;
+ 	mbedtls_ssl_session sess;
+ 
+-	ssl = calloc(1, sizeof(*ssl));
+-	if (!ssl)
++	s = calloc(1, sizeof(*s));
++	if (!s)
+ 		return NULL;
+ 
++	ssl = &s->ssl;
++
+ 	mbedtls_ssl_init(ssl);
+ 
+ 	if (mbedtls_ssl_setup(ssl, &ctx->conf)) {
+-		free(ssl);
++		free(s);
+ 		return NULL;
+ 	}
+ 
+@@ -578,6 +686,9 @@
+ 
+ __hidden void __ustream_ssl_session_free(struct ustream_ssl *us)
+ {
+-	mbedtls_ssl_free(us->ssl);
+-	free(us->ssl);
++	struct ustream_mbedtls_session *sess = us->ssl;
++
++	mbedtls_ssl_free(&sess->ssl);
++	free(sess->held);
++	free(sess);
+ }
+--- a/ustream-mbedtls.h
++++ b/ustream-mbedtls.h
+@@ -64,6 +64,14 @@
+ 	mbedtls_ssl_set_hostname(us->ssl, us->peer_cn);
+ }
+ 
++/* us->ssl: the mbedtls context first (us->ssl is used as one throughout), then
++ * what fd mode holds of the ciphertext until the socket takes it */
++struct ustream_mbedtls_session {
++	mbedtls_ssl_context ssl;
++	char *held;
++	size_t held_off, held_len, held_cap;
++};
++
+ void *__ustream_ssl_session_new(struct ustream_ssl_ctx *ctx);
+ 
+ #endif
+--- a/ustream-openssl.c
++++ b/ustream-openssl.c
+@@ -384,6 +384,14 @@
+ 	return U_SSL_ERROR;
+ }
+ 
++/* No fd-mode hold here: SSL_write() after WANT_WRITE must be repeated with the
++ * same arguments, which the ustream write queue does not do, so resuming the
++ * queue on a write event could send a record twice. fd mode is unchanged. */
++__hidden bool __ustream_ssl_fd_resume(struct ustream_ssl *us)
++{
++	return false;
++}
++
+ __hidden int __ustream_ssl_write(struct ustream_ssl *us, const char *buf, int len)
+ {
+ 	void *ssl = us->ssl;
+--- a/ustream-ssl.c
++++ b/ustream-ssl.c
+@@ -213,8 +213,22 @@
+ static void ustream_ssl_fd_cb(struct uloop_fd *fd, unsigned int events)
+ {
+ 	struct ustream_ssl *us = container_of(fd, struct ustream_ssl, fd);
++	struct ustream_free_guard guard;
+ 
++	ustream_free_guard_set(&us->stream, &guard);
+ 	__ustream_ssl_poll(us);
++	if (ustream_free_guard_check(&us->stream, &guard))
++		return;
++
++	/* The socket took bytes again: send what the backend still holds of
++	 * the ciphertext, then resume the write queue (in fd mode nothing else
++	 * resumes it after a short write; the stacked mode resumes it from the
++	 * lower stream's notify_write). */
++	if (!(events & ULOOP_WRITE) || !us->connected || us->error)
++		return;
++
++	if (__ustream_ssl_fd_resume(us))
++		ustream_write_pending(&us->stream);
+ }
+ 
+ static void ustream_ssl_stream_init(struct ustream_ssl *us)

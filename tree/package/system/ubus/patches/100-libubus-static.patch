@@ -1,0 +1,33 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] build the static libubus.a beside the shared library
+
+omci-utils-ng links libubus statically into its one static
+program (/usr/sbin/omng, omci_ngd one of its applets). Upstream builds EITHER the
+shared OR (BUILD_STATIC) the static library; this builds both, as libubox's
+CMakeLists does (ubox + ubox-static), and installs the archive. The shared
+library, ubusd and the cli are built exactly as before.
+
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -37,6 +37,8 @@
+   ADD_LIBRARY(ubus STATIC ${LIB_SOURCES})
+ ELSE(BUILD_STATIC)
+   ADD_LIBRARY(ubus SHARED ${LIB_SOURCES})
++  ADD_LIBRARY(ubus-static STATIC ${LIB_SOURCES})
++  SET_TARGET_PROPERTIES(ubus-static PROPERTIES OUTPUT_NAME ubus)
+ ENDIF(BUILD_STATIC)
+ TARGET_LINK_LIBRARIES(ubus ${ubox_library})
+ 
+@@ -78,6 +80,11 @@
+ 	LIBRARY DESTINATION lib
+ 	RUNTIME DESTINATION bin
+ )
++IF(NOT BUILD_STATIC)
++	INSTALL(TARGETS ubus-static
++		ARCHIVE DESTINATION lib
++	)
++ENDIF()
+ INSTALL(TARGETS ubusd
+ 	RUNTIME DESTINATION sbin
+ )

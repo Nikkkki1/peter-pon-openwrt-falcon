@@ -1,0 +1,26 @@
+{
+ "name": "sercomm_fg1000r",
+ "label": "TIM Sercomm FG1000R",
+ "oem": "Sercomm FG1000R single-port GPON SFU (TIM, Italy; built as FG1100R_SFU_TIM): Realtek RTL960x, luna SDK V3.3.0 (MIPS), Linux 3.18.24, Realtek omci_app, firmware V1.03.30.038 (2022-11-17)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "SCOM",
+   "equipment_id_prefix": "IGD",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "sercomm_FG1000R_V1_03_30_038",
+ "lines": [],
+ "lines_src": "no recording of a line",
+ "operators": [
+  "TIM"
+ ],
+ "operators_src": "DATA: the model's own firmware"
+}

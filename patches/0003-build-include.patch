@@ -1,0 +1,144 @@
+diff --git a/include/image.mk b/include/image.mk
+index 3ab4e5e7aee5e47466ff4e5c99ef50429279bad3..31566c980586b73f48c5350d8c90453b8de266fa 100644
+--- a/include/image.mk
++++ b/include/image.mk
+@@ -110,7 +110,7 @@ endif
+ JFFS2_BLOCKSIZE ?= 64k 128k
+ 
+ EROFS_PCLUSTERSIZE = $(shell echo $$(($(CONFIG_TARGET_EROFS_PCLUSTER_SIZE)*1024)))
+-EROFSOPT := -Efragments,dedupe,ztailpacking -Uclear --all-root
++EROFSOPT := -Efragments,dedupe,ztailpacking,force-inode-compact -Uclear --all-root
+ EROFSOPT += $(if $(SOURCE_DATE_EPOCH),-T$(SOURCE_DATE_EPOCH) --ignore-mtime)
+ EROFSOPT += $(if $(CONFIG_SELINUX),,-x-1)
+ EROFSCOMP := lz4hc,12
+diff --git a/include/kernel.mk b/include/kernel.mk
+index 1568e7d4768ddc96ed44b219863e539442ea65de..915c763eb0d92ab7232afd9766bf3e5dc1496148 100644
+--- a/include/kernel.mk
++++ b/include/kernel.mk
+@@ -202,6 +202,11 @@ ifeq ($(DUMP)$(TARGET_BUILD),)
+   -include $(LINUX_DIR)/.config
+ endif
+ 
++# y when the kernel has loadable-module support: its own .config says CONFIG_MODULES=y. The make variable
++# CONFIG_MODULES cannot tell: the top-level .config's CONFIG_MODULES is OpenWrt's tristate switch (Config.in, always y), and the
++# kernel's "# CONFIG_MODULES is not set" is a comment. Without module support a built-in kmod package ships no /etc/modules.d file.
++KERNEL_MODULES_ON:=$(if $(DUMP)$(TARGET_BUILD),y,$(shell grep -qs '^CONFIG_MODULES=y$$' $(LINUX_DIR)/.config && echo y))
++
+ define KernelPackage/depends
+   $(STAMP_BUILT): $(LINUX_DIR)/.config
+   define KernelPackage/depends
+@@ -262,7 +267,7 @@ $(call KernelPackage/$(1)/config)
+ 				exit 1; \
+ 			fi; \
+ 		  done;
+-		  $(call ModuleAutoLoad,$(1),$$(1),$(filter-out 0-,$(word 1,$(AUTOLOAD))-),$(filter-out 0,$(word 2,$(AUTOLOAD))),$(sort $(wordlist 3,99,$(AUTOLOAD))))
++		  $(if $(KERNEL_MODULES_ON),$(call ModuleAutoLoad,$(1),$$(1),$(filter-out 0-,$(word 1,$(AUTOLOAD))-),$(filter-out 0,$(word 2,$(AUTOLOAD))),$(sort $(wordlist 3,99,$(AUTOLOAD)))))
+ 		  $(call KernelPackage/$(1)/install,$$(1))
+     endef
+   $(if $(CONFIG_PACKAGE_kmod-$(1)),
+diff --git a/include/package-pack.mk b/include/package-pack.mk
+index 399b06be42b8fe3202d719cdc1f66c46cf157b72..0292dca6b33f8387d8d92769f522dda3b5358bf2 100644
+--- a/include/package-pack.mk
++++ b/include/package-pack.mk
+@@ -148,6 +148,10 @@ $(strip
+ )
+ endef
+ 
++# MA5671A port: REPLACES. A package may set Package/<name>/REPLACES (a space-separated list of
++# package names, never a version) — the packages whose FILES it may take over: apk's `replaces` (opkg's Replaces), which upstream
++# never emits. It is read when the package is PACKED, so a package can compute it at build time with a recursive (=) variable
++# (luci-i18n-peterpon: the stock luci-i18n-<app>-<lang> packages whose catalogues it carries). Unset = no field, as before.
+ # Remove virtual provides prefix and self. apk doesn't like it when packages
+ # specify a redundant provide pointing to self.
+ #
+@@ -395,12 +399,17 @@ endif
+ 	$(call Package/$(1)/install_lib,$(PKG_BUILD_DIR)/.pkgdir/$(1))
+ 	touch $$@
+ 
++    # MA5671A port: do NOT propagate an ABI_VERSION .version onto a package's @VIRTUAL provides.
++    # AddProvide emits a @virtual provide abi-LESS (bare name), but this .version copy made GetABISuffix append the ABI to
++    # every DEPENDS on that virtual name — so the dependent required `<guard>-<abi>` while the provide stayed `<guard>` →
++    # `unable to select packages` on a from-scratch build (the ucode-bytecode-2r1 guard). Incremental builds hid it
++    # (dependents packed before the .version existed). `filter-out @%` keeps real provides abi'd, virtual ones abi-less.
+     $(STAGING_DIR_ROOT)/stamp/.$(1)_installed: $(PKG_BUILD_DIR)/.pkgdir/$(1).installed
+ 	mkdir -p $(STAGING_DIR_ROOT)/stamp
+ 	$(if $(ABI_VERSION),echo '$(ABI_VERSION)' | cmp -s - $(PKG_INFO_DIR)/$(1).version || { \
+ 		mkdir -p $(PKG_INFO_DIR); \
+ 		echo '$(ABI_VERSION)' > $(PKG_INFO_DIR)/$(1).version; \
+-		$(foreach pkg,$(call SanitizeProvides,$(1),$(PROVIDES)), \
++		$(foreach pkg,$(call SanitizeProvides,$(1),$(filter-out @%,$(PROVIDES))), \
+ 			cp $(PKG_INFO_DIR)/$(1).version $(PKG_INFO_DIR)/$(pkg).version; \
+ 		) \
+ 	} )
+@@ -433,6 +442,7 @@ Version: $(VERSION)
+ $$(call addfield,Depends,$$(Package/$(1)/DEPENDS)
+ )$$(call addfield,Conflicts,$$(call mergelist,$(CONFLICTS))
+ )$$(call addfield,Provides,$$(call mergelist,$$(Package/$(1)/PROVIDES))
++)$$(call addfield,Replaces,$$(call mergelist,$$(Package/$(1)/REPLACES))
+ )$$(call addfield,Alternatives,$$(call mergelist,$(ALTERNATIVES))
+ )$$(call addfield,Source,$(SOURCE)
+ )$$(call addfield,SourceName,$(PKG_NAME)
+@@ -620,6 +630,7 @@ else
+ 	  --info "maintainer:$(MAINTAINER)" \
+ 	  $$(if $$(Package/$(1)/PROVIDES),--info "provides:$$(Package/$(1)/PROVIDES)") \
+ 	  $$(if $$(Package/$(1)/PRIORITY),--info "provider-priority:$$(Package/$(1)/PRIORITY)") \
++	  $$(if $$(strip $$(Package/$(1)/REPLACES)),--info "replaces:$$(strip $$(Package/$(1)/REPLACES))") \
+ 	  $$(APK_SCRIPTS_$(1)) \
+ 	  --info "depends:$$(foreach depends,$$(subst $$(comma),$$(space),$$(subst $$(space),,$$(subst $$(paren_right),,$$(subst $$(paren_left),,$$(Package/$(1)/DEPENDS))))),$$(depends))" \
+ 	  --files "$$(IDIR_$(1))" \
+diff --git a/include/package.mk b/include/package.mk
+index a73699cc71d7bc798ab3bdb5591b05c6d17cb573..2dc1105a8d3911d97acc49b3727fb42a5f1baaed 100644
+--- a/include/package.mk
++++ b/include/package.mk
+@@ -69,6 +69,13 @@ endif
+ ifeq ($(ARCH),loongarch64)
+   TARGET_CFLAGS += -Wl,-z,max-page-size=16384
+   TARGET_LDFLAGS += -zmax-page-size=16384
++else ifeq ($(CONFIG_TARGET_lantiq_falcon),y)
++  # 16 KiB pages on the 34Kc (kills the D-cache aliasing flush).
++  # Every ELF must be linked max-page-size=16384 or a 16 KiB-page kernel cannot run it — a 4096-linked program was measured
++  # crashing on a unit (SIGFPE). Packages built for this target carry their own arch, mips_34kc_16k (falcon/target.mk),
++  # so upstream's 4096-linked mips_24kc packages are refused by apk instead of installed.
++  TARGET_CFLAGS += -Wl,-z,max-page-size=16384
++  TARGET_LDFLAGS += -zmax-page-size=16384
+ else
+   TARGET_CFLAGS += -Wl,-z,max-page-size=4096
+   TARGET_LDFLAGS += -zmax-page-size=4096
+@@ -183,6 +190,11 @@ include $(INCLUDE_DIR)/package-defaults.mk
+ include $(INCLUDE_DIR)/package-dumpinfo.mk
+ include $(INCLUDE_DIR)/package-pack.mk
+ include $(INCLUDE_DIR)/package-bin.mk
++# install-time steps a build tree adds of its own (include/pub-*.mk), read when present; BuildPackage calls each by name, and
++# a step no fragment defines expands to nothing
++-include $(wildcard $(INCLUDE_DIR)/pub-*.mk)
++# MA5671A port: ucode programs of the listed packages ship as precompiled bytecode
++include $(INCLUDE_DIR)/ucode-bytecode.mk
+ include $(INCLUDE_DIR)/autotools.mk
+ 
+ _pkg_target:=$(if $(QUILT),,.)
+@@ -347,6 +359,8 @@ endef
+ define BuildPackage
+   $(eval $(Package/Default))
+   $(eval $(Package/$(1)))
++  $(eval $(call PubNotes/BuildPackage,$(1)))
++  $(eval $(call UcodeBytecode/BuildPackage,$(1)))
+ 
+   # Add an implicit self-provide. apk can't handle self provides, be it
+   # versioned or virtual, so opt for a suffix instead. This allows several
+diff --git a/include/scan.mk b/include/scan.mk
+index 49456cd71d28310d52368f97942f816ffb6863c5..0f7f70950bea961d5b4a5742644a485fee2eb91a 100644
+--- a/include/scan.mk
++++ b/include/scan.mk
+@@ -21,7 +21,11 @@ endef
+ ifeq ($(SCAN_NAME),target)
+   SCAN_DEPS=image/Makefile profiles/*.mk $(TOPDIR)/include/kernel*.mk $(TOPDIR)/include/target.mk image/*.mk
+ else
+-  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk
++  # po: a LuCI package's metadata is a function of its po/ LISTING (luci.mk: LUCI_LANGUAGES = $(wildcard po/*) makes one
++  # luci-i18n-<app>-<lang> per language dir). A language added without a Makefile change left the package's scan stale, so
++  # the translation package did not exist and luci-i18n-peterpon-tr shipped without gpon/footstrap (MA5671A). The po
++  # directory's mtime moves when a language dir is added, removed or renamed; a package without po/ gets no dependency.
++  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk po
+ ifneq ($(call feedname,$(SCAN_DIR)),)
+   SCAN_DEPS += $(TOPDIR)/feeds/$(call feedname,$(SCAN_DIR))/*.mk
+ endif

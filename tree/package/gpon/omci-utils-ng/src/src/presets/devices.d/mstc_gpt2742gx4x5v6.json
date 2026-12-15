@@ -1,0 +1,32 @@
+{
+ "name": "mstc_gpt2742gx4x5v6",
+ "label": "Vivo MitraStar GPT-2742GX4X5v6",
+ "oem": "MitraStar GPT-2742GX4X5v6 home gateway (Vivo, Brazil): EcoNet EN7523 family, MitraStar's own OMCI stack MOS, firmware GL_g2.5_100XNT0b23_4 (software 100XNT0b1); 4 LAN, 2 phone ports",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "MSTC",
+   "equipment_id_prefix": "GPT2742GX4X5",
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "vendor_id": "MSTC",
+   "equipment_id_prefix": "GPT-2742GX4X5V6",
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "vendor_id": "MSTC",
+   "equipment_id_prefix": "GPT-2742GX4X5v6",
+   "src": "DATA: a recording of a line"
+  }
+ ],
+ "model": "mitrastar_100XNT0b23_4",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

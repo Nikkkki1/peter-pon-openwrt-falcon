@@ -1,0 +1,75 @@
+{
+ "format": "oem-model-1",
+ "id": "cig_3FE49717AOCK67",
+ "label": "Nokia G-010G-R (CIG G-97C), build 3FE49717AOCK67",
+ "base": "cig_3FE49717AOCK38",
+ "src": "the model's own firmware",
+ "delta": {
+  "tables": {
+   "document": "cig_3FE49717AOCK67",
+   "src": "DATA: the model's own firmware"
+  },
+  "identity": {
+   "7.0.1": {
+    "text": "3FE49717AOCK67",
+    "src": "DATA: a recording of a line"
+   }
+  },
+  "builds": [
+   "3FE49717AOCK67"
+  ],
+  "evidence": "provisional",
+  "rows": [
+   {
+    "class": 456,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "1": "the unit's own ManufactName (per-unit table): not read",
+     "2": "the unit's own SNpart1 (per-unit table): not read",
+     "3": "the unit's own SNpart2 (per-unit table): not read",
+     "4": "the unit's own ModelName (per-unit table): not read",
+     "5": "the unit's own ManufacturDate (per-unit table): not read",
+     "6": "the unit's own HardwareRevision (per-unit table): not read",
+     "7": "the unit's own FirmwareRevision (per-unit table): not read"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the store's rows of table ONUmanufacturingdata: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)",
+    "src": "DATA: the model's own firmware"
+   }
+  ],
+  "text_values": [
+   {
+    "class": 263,
+    "id": 32769,
+    "attr": 15,
+    "hex": "81",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 263,
+    "id": 32769,
+    "attr": 16,
+    "hex": "81",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "id": 0,
+    "attr": 11,
+    "hex": "00000011",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "id": 0,
+    "attr": 13,
+    "per_unit": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   }
+  ]
+ }
+}

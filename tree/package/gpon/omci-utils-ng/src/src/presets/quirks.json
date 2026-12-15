@@ -1,0 +1,89 @@
+{
+ "about": "the model's own firmware",
+ "quirks": [
+  {
+   "word": "ext_vlan_tpid_8100",
+   "what": "a new ME 171 holds input / output TPID 0x8100",
+   "site": "src/omcid/omcid_me_vlan.c evcd_create",
+   "added_for": "device fgw6",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "cp_vendor_from_mib",
+   "what": "every circuit pack keeps the template's vendor id",
+   "site": "src/omcid/omcid_me_equip.c circuit_pack_init, src/omcid/omcid_mibfile.c",
+   "added_for": "device fgw6",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "cp_type_any",
+   "what": "a cardholder / circuit pack of any plug-in type",
+   "site": "src/omcid/omcid_validate.c omcid_default_validate",
+   "added_for": "device fgw6",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "dyn_pwr_later",
+   "what": "ME 336 in G.988's 12-attribute layout at any OMCC version; the OLT's mode stored and reported, never handed to the driver",
+   "site": "src/omcid/omcid_me_equip.c omcid_dyn_pwr_later",
+   "added_for": "device fgw6",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "ani_g_test_any_select",
+   "what": "an ANI-G Test of any select byte runs the self test",
+   "site": "src/omcid/omcid_me_equip.c equip_test",
+   "added_for": "family huawei",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "activate_keeps_commit",
+   "what": "an OLT's Activate moves the running image and keeps the committed one until the OLT's Commit; a restart of the unit then runs the committed image",
+   "site": "src/omcid/omcid_me_swimage.c swim_activate, pretend_overlay",
+   "added_for": "device g010g_r",
+   "task_src": "the model's own firmware"
+  }
+ ],
+ "retired": [
+  {
+   "word": "cp_version_onu_g",
+   "replaced_by": "the device field cp_hw_ver_sync \"1\" (device g010g_r)",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "table_get_with_others",
+   "replaced_by": "the policy slot table_with_others = all of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "unknown_class_4",
+   "replaced_by": "the policy slot unknown_class = 4 of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "absent_instance_5",
+   "replaced_by": "the policy slot absent_instance = 5 of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "get_undefined_attr_1",
+   "replaced_by": "the policy slot get_undefined = 1 of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "get_undefined_attr_9_bare",
+   "replaced_by": "the policy slot get_undefined = 9_bare of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "get_undefined_attr_9_masks",
+   "replaced_by": "the policy slot get_undefined = 9_masks of the typed answer policy",
+   "task_src": "the model's own firmware"
+  },
+  {
+   "word": "get_undefined_attr_3",
+   "replaced_by": "the policy slot get_undefined = 3 of the typed answer policy",
+   "task_src": "the model's own firmware"
+  }
+ ]
+}

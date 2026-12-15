@@ -1,0 +1,100 @@
+{
+	"admin/gpon": {
+		"title": "GPON",
+		"order": 45,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-gpon"
+			]
+		}
+	},
+	"admin/gpon/connection": {
+		"title": "Connection",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "gpon/connection"
+		}
+	},
+	"admin/gpon/config_onu": {
+		"title": "ONU Configuration",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "gpon/config_onu"
+		}
+	},
+	"admin/gpon/profile": {
+		"order": 12,
+		"action": {
+			"type": "view",
+			"path": "gpon/profile"
+		}
+	},
+	"admin/gpon/mib": {
+		"order": 17,
+		"action": {
+			"type": "view",
+			"path": "gpon/mib"
+		}
+	},
+	"admin/gpon/config_goi": {
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "gpon/config_goi"
+		}
+	},
+	"admin/gpon/logger": {
+		"title": "PON Logger",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "gpon/logger"
+		}
+	},
+	"admin/gpon/flash": {
+		"title": "Flash",
+		"order": 45,
+		"action": {
+			"type": "view",
+			"path": "gpon/flash_map"
+		}
+	},
+	"admin/gpon/uboot": {
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "gpon/uboot"
+		}
+	},
+	"admin/status/hood": {
+		"title": "Under the hood",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "gpon/hood"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-gpon"
+			]
+		}
+	},
+	"admin/system/about": {
+		"title": "About",
+		"order": 95,
+		"action": {
+			"type": "view",
+			"path": "gpon/about"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-gpon"
+			]
+		}
+	}
+}

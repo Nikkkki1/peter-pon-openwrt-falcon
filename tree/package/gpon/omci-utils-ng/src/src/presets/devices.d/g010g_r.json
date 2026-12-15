@@ -1,0 +1,75 @@
+{
+ "name": "g010g_r",
+ "label": "Nokia G-010G-R (CIG G-97C)",
+ "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT, made by CIG (G-97C board, Realtek RTL9601), CIG's OMCI stack MecMgr, firmware 3FE49717AOCK38 (R4.2.151.013)",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "model",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "ALCL",
+   "equipment_id_prefix": "G-010G-R",
+   "src": "a recording of a line"
+  },
+  {
+   "vendor_id": "ALCL",
+   "equipment_id_prefix": "__________G-010G-R",
+   "src": "the model's own firmware"
+  }
+ ],
+ "model": "cig_3FE49717AOCK38",
+ "builds": {
+  "default": "3FE49717AOCK38",
+  "variants": [
+   {
+    "build": "3FE49717AOCK55",
+    "name": "g010g_r_aock55",
+    "label": "Nokia G-010G-R (CIG G-97C), build AOCK55",
+    "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK55 (R4.2.162.003)",
+    "src": "DATA: the model's own firmware",
+    "evidence": "model",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: src — the build's own tables and a comparison of its MecMgr with the AOCK38 build's; no recording of it answering an OLT (every row provisional)",
+    "model": "cig_3FE49717AOCK55",
+    "lines": [],
+    "lines_src": "no recording of a line"
+   },
+   {
+    "build": "3FE49717AOCK67",
+    "name": "g010g_r_aock67",
+    "label": "Nokia G-010G-R (CIG G-97C), build AOCK67",
+    "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK67",
+    "src": "DATA: the model's own firmware",
+    "evidence": "model",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: src — the build's own tables (and, for class 456's instance, the store that shows it); no recording of it answering an OLT and no run of its MecMgr (every row provisional)",
+    "model": "cig_3FE49717AOCK67",
+    "lines": [],
+    "lines_src": "no recording of a line"
+   }
+  ]
+ },
+ "builds_src": "the model's own firmware",
+ "lines": [
+  {
+   "olt_vendor": "ALCL",
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
+  },
+  {
+   "operator": "Turkcell Superonline",
+   "country": "TR",
+   "olt_vendor": "ALCL",
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
+  }
+ ]
+}

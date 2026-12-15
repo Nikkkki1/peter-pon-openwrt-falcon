@@ -1,0 +1,236 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: rpcd luci getFeatures: cache the probed features
+
+getFeatures spawned processes on every call: `apk list -I netifd` (the whole
+installed-package database loaded for one version string), `dnsmasq
+--version`, `odhcpd -h`, `ipset --help` and, with hostapd / wpa_supplicant,
+one `-v<feature>` run per feature. LuCI calls it on every page load; on the
+MA5671A (400 MHz MIPS) it was the most expensive request of a page load:
+0.19 s warm, 0.94 s on the first load after boot.
+
+What those probes report changes only when packages change. Keep them in a
+cache for rpcd's lifetime, keyed on the package database's mtime and size
+(/lib/apk/db/installed, else /usr/lib/opkg/status); a package install or
+removal re-probes on the next call. The cheap access() checks stay live,
+since kernel modules (offloading, vrf, bonding) come and go at runtime.
+
+
+--- a/root/usr/share/rpcd/ucode/luci
++++ b/root/usr/share/rpcd/ucode/luci
+@@ -3,7 +3,7 @@
+ 
+ 'use strict';
+ 
+-import { stdin, access, dirname, basename, open, popen, glob, lsdir, readfile, readlink, realpath, error } from 'fs';
++import { stdin, access, stat, dirname, basename, open, popen, glob, lsdir, readfile, readlink, realpath, error } from 'fs';
+ import { cursor } from 'uci';
+ 
+ import { init_list, init_index, init_enabled, conntrack_list, process_list } from 'luci.sys';
+@@ -46,6 +46,107 @@
+ 	return version;
+ }
+ 
++// MA5671A: the probed half of getFeatures spawns processes on every call — `apk list -I netifd` (loads the
++// whole installed-package database for one version string), `dnsmasq --version`, `odhcpd -h`, `ipset --help` and, with hostapd /
++// wpa_supplicant, one `-v<feature>` run per feature. On the MA5671A that was the most expensive call of a LuCI page load (0.19 s
++// warm, 0.94 s on the first load after boot). What they report changes only when packages change, so it is cached for rpcd's
++// lifetime, keyed on the package database's mtime and size; the cheap access() checks above stay live (kernel modules come and go).
++let probed_cache = null, probed_key = null;
++
++function probed_features() {
++	let result = {};
++
++	const wifi_features = [ 
++		'11ac',
++		'11ax',
++		'11be',
++		'11r',
++		'acs',
++		'eap',
++		'mesh',
++		'ocv',
++		'owe',
++		'sae',
++		'suiteb192',
++		'wep',
++		'wps',
++	];
++
++	if (access('/usr/sbin/hostapd')) {
++		result.hostapd = { cli: access('/usr/sbin/hostapd_cli') == true };
++
++		for (let feature in wifi_features)
++			result.hostapd[feature] = system(`/usr/sbin/hostapd -v${feature} >/dev/null 2>/dev/null`) == 0;
++	}
++
++	if (access('/usr/sbin/wpa_supplicant')) {
++		result.wpasupplicant = { cli: access('/usr/sbin/wpa_cli') == true };
++
++		for (let feature in wifi_features)
++			result.wpasupplicant[feature] = system(`/usr/sbin/wpa_supplicant -v${feature} >/dev/null 2>/dev/null`) == 0;
++	}
++
++	let fd = popen('dnsmasq --version 2>/dev/null');
++
++	if (fd) {
++		for (let line = fd.read('line'); length(line); line = fd.read('line')) {
++			const m = match(line, /^Compile time options: (.+)\n$/);
++
++			for (let opt in split(m?.[1], ' ')) {
++				let f = replace(opt, 'no-', '', 1);
++
++				result.dnsmasq ??= {};
++				result.dnsmasq[lc(f)] = (f == opt);
++			}
++		}
++
++		fd.close();
++	}
++
++	fd = popen('odhcpd -h 2>/dev/null');
++
++	if (fd) {
++		for (let line = fd.read('line'); length(line); line = fd.read('line')) {
++			result.odhcpd ??= {};
++
++			const m = match(line, /^Features: (.+)\n$/);
++
++			for (let opt in split(m?.[1], ' ')) {
++				let f = replace(opt, 'no-', '', 1);
++				result.odhcpd[lc(f)] = (f == opt);
++			}
++		}
++
++		fd.close();
++	}
++
++	// This check can be removed after v25 release
++	result.netifd_vrf = match(callPackageVersionCheck('netifd'), /^20[0-9][0-9]/s)?.[0] >= 2025;
++
++	fd = popen('ipset --help 2>/dev/null');
++
++	if (fd) {
++		for (let line = fd.read('line'), flag = false; length(line); line = fd.read('line')) {
++			if (line == 'Supported set types:\n') {
++				flag = true;
++			}
++			else if (flag) {
++				const m = match(line, /^ +([\w:,]+)\t+([0-9]+)\t/);
++
++				if (m) {
++					result.ipset ??= {};
++					result.ipset[m[1]] ??= +m[2];
++				}
++			}
++		}
++
++		fd.close();
++	}
++
++	return result;
++}
++
++
+ const methods = {
+ 	getVersion: {
+ 		call: function(request) {
+@@ -228,92 +329,16 @@
+ 				mptcp:      access('/proc/sys/net/mptcp/enabled'),
+ 			};
+ 
+-			const wifi_features = [ 
+-				'11ac',
+-				'11ax',
+-				'11be',
+-				'11r',
+-				'acs',
+-				'eap',
+-				'mesh',
+-				'ocv',
+-				'owe',
+-				'sae',
+-				'suiteb192',
+-				'wep',
+-				'wps',
+-			];
+-
+-			if (access('/usr/sbin/hostapd')) {
+-				result.hostapd = { cli: access('/usr/sbin/hostapd_cli') == true };
+-
+-				for (let feature in wifi_features)
+-					result.hostapd[feature] = system(`/usr/sbin/hostapd -v${feature} >/dev/null 2>/dev/null`) == 0;
+-			}
+-
+-			if (access('/usr/sbin/wpa_supplicant')) {
+-				result.wpasupplicant = { cli: access('/usr/sbin/wpa_cli') == true };
+-
+-				for (let feature in wifi_features)
+-					result.wpasupplicant[feature] = system(`/usr/sbin/wpa_supplicant -v${feature} >/dev/null 2>/dev/null`) == 0;
+-			}
+-
+-			let fd = popen('dnsmasq --version 2>/dev/null');
+-
+-			if (fd) {
+-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
+-					const m = match(line, /^Compile time options: (.+)\n$/);
+-
+-					for (let opt in split(m?.[1], ' ')) {
+-						let f = replace(opt, 'no-', '', 1);
+-
+-						result.dnsmasq ??= {};
+-						result.dnsmasq[lc(f)] = (f == opt);
+-					}
+-				}
++			const db = stat('/lib/apk/db/installed') ?? stat('/usr/lib/opkg/status');
++			const key = db ? `${db.mtime}:${db.size}` : '-';
+ 
+-				fd.close();
++			if (probed_cache == null || probed_key !== key) {
++				probed_cache = probed_features();
++				probed_key = key;
+ 			}
+ 
+-			fd = popen('odhcpd -h 2>/dev/null');
+-
+-			if (fd) {
+-				for (let line = fd.read('line'); length(line); line = fd.read('line')) {
+-					result.odhcpd ??= {};
+-
+-					const m = match(line, /^Features: (.+)\n$/);
+-
+-					for (let opt in split(m?.[1], ' ')) {
+-						let f = replace(opt, 'no-', '', 1);
+-						result.odhcpd[lc(f)] = (f == opt);
+-					}
+-				}
+-
+-				fd.close();
+-			}
+-
+-			// This check can be removed after v25 release
+-			result.netifd_vrf = match(callPackageVersionCheck('netifd'), /^20[0-9][0-9]/s)?.[0] >= 2025;
+-
+-			fd = popen('ipset --help 2>/dev/null');
+-
+-			if (fd) {
+-				for (let line = fd.read('line'), flag = false; length(line); line = fd.read('line')) {
+-					if (line == 'Supported set types:\n') {
+-						flag = true;
+-					}
+-					else if (flag) {
+-						const m = match(line, /^ +([\w:,]+)\t+([0-9]+)\t/);
+-
+-						if (m) {
+-							result.ipset ??= {};
+-							result.ipset[m[1]] ??= +m[2];
+-						}
+-					}
+-				}
+-
+-				fd.close();
+-			}
++			for (let k, v in probed_cache)
++				result[k] = v;
+ 
+ 			result.ufpd = false;
+ 			if (access('/usr/sbin/ufpd')) {

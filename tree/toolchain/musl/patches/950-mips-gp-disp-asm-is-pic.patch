@@ -1,0 +1,45 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: mips: mark the _gp_disp asm functions PIC (static non-PIC callers)
+
+sigsetjmp, pipe and dlsym compute $gp as _gp_disp + $t9, so they need a
+caller that loads $t9 with their address. A PIC caller does; a non-PIC one
+(a static, non-PIE executable, MIPS32 jal or MIPS16 jalx) does not, and the
+static libc.a objects are assembled without -fPIC, so they lack EF_MIPS_PIC
+and ld does not interpose its la25 (.pic.) stub. sigsetjmp then loads from
+a garbage $gp at once (busybox vi: SIGBUS at start); pipe does on its error
+path (EMFILE). ".option pic2" sets EF_MIPS_PIC on these three objects only;
+the shared library's objects are PIC already and do not change.
+
+--- a/src/signal/mips/sigsetjmp.s
++++ b/src/signal/mips/sigsetjmp.s
+@@ -1,3 +1,8 @@
++/* These functions derive $gp from $t9 (_gp_disp), which only a PIC call sets.
++   Mark the object PIC so that ld gives every non-PIC caller (a static, non-PIE
++   executable: OpenWrt builds busybox so with BUSYBOX_CONFIG_STATIC) a .pic.
++   entry stub that loads $t9, as it already does for libgcc's PIC code. */
++.option pic2
+ .set noreorder
+ 
+ .global sigsetjmp
+--- a/src/unistd/mips/pipe.s
++++ b/src/unistd/mips/pipe.s
+@@ -1,3 +1,8 @@
++/* These functions derive $gp from $t9 (_gp_disp), which only a PIC call sets.
++   Mark the object PIC so that ld gives every non-PIC caller (a static, non-PIE
++   executable: OpenWrt builds busybox so with BUSYBOX_CONFIG_STATIC) a .pic.
++   entry stub that loads $t9, as it already does for libgcc's PIC code. */
++.option pic2
+ .set noreorder
+ 
+ .global pipe
+--- a/src/ldso/mips/dlsym.s
++++ b/src/ldso/mips/dlsym.s
+@@ -1,3 +1,8 @@
++/* These functions derive $gp from $t9 (_gp_disp), which only a PIC call sets.
++   Mark the object PIC so that ld gives every non-PIC caller (a static, non-PIE
++   executable: OpenWrt builds busybox so with BUSYBOX_CONFIG_STATIC) a .pic.
++   entry stub that loads $t9, as it already does for libgcc's PIC code. */
++.option pic2
+ .set noreorder
+ .global dlsym
+ .hidden __dlsym

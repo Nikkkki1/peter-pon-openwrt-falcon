@@ -1,0 +1,47 @@
+{
+ "name": "dlink_dpn_fx3060v",
+ "label": "TM D-Link DPN-FX3060V",
+ "oem": "D-Link DPN-FX3060V home gateway (TM Malaysia): Realtek RTL9607DQ, Realtek omci_app, firmware V1.1.2 / V2.0.6; one phone port, four LAN ports",
+ "src": "DATA: the model's own firmware, and a recording of a line",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware, and a recording of a line",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "model": "dlink_dpn_fx3060v",
+ "lines": [],
+ "lines_src": "no recording of a line",
+ "operators": [
+  "TM"
+ ],
+ "operators_src": "DATA: the model's own firmware",
+ "router_advice": [
+  {
+   "kind": "wan_vlan",
+   "vid": 500,
+   "tagged": true,
+   "required": true,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "wan_proto",
+   "proto": "pppoe",
+   "required": true,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "kind": "mtu",
+   "bytes": 1492,
+   "required": false,
+   "evidence": "model",
+   "lines": 0,
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "router_advice_src": "DATA: a recording of a line"
+}

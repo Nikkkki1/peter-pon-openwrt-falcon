@@ -1,0 +1,171 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: log who requested a shutdown
+
+A reboot, halt or poweroff can come from a signal (busybox reboot, an init
+script, the kernel) or from ubus (system reboot, system sysupgrade). procd
+logged "- reboot -" but not where the request came from, so after an
+unexpected reboot the log could not say who asked for it.
+
+Log the source once the shutdown has moved procd's log back to the kernel
+log: for a signal its number and the sending process with up to three
+ancestors (from /proc), e.g.
+  procd: - reboot requested by signal 15 from reboot[812] <- ash[790] <- dropbear[789] -
+for ubus the method and the caller's ACL user, e.g.
+  procd: - reboot requested by ubus system reboot (user root) -
+A sysupgrade logs its line to the kernel log before the upgrade starts.
+On a device with pstore (ramoops) the line survives the reboot it announces.
+
+--- a/procd.h
++++ b/procd.h
+@@ -48,6 +48,7 @@
+ void procd_state_next(void);
+ void procd_state_ubus_connect(void);
+ void procd_shutdown(int event);
++void procd_shutdown_from(int event, const char *source);
+ void procd_early(void);
+ void procd_preinit(void);
+ void procd_signal(void);
+--- a/state.c
++++ b/state.c
+@@ -42,6 +42,7 @@
+ 
+ static int state = STATE_NONE;
+ static int reboot_event;
++static char shutdown_source[192];
+ 
+ static void set_stdio(const char* tty)
+ {
+@@ -181,6 +182,9 @@
+ 		/* Redirect output to the console for the users' benefit */
+ 		set_console();
+ 		LOG("- shutdown -\n");
++		if (shutdown_source[0])
++			LOG("- %s requested by %s -\n", reboot_event == RB_POWER_OFF ? "poweroff" :
++			    reboot_event == RB_HALT_SYSTEM ? "halt" : "reboot", shutdown_source);
+ 		procd_inittab_stop(state_shutdown_run);
+ 		break;
+ 
+@@ -221,12 +225,20 @@
+ 		procd_state_next();
+ }
+ 
+-void procd_shutdown(int event)
++void procd_shutdown_from(int event, const char *source)
+ {
+ 	if (state >= STATE_SHUTDOWN)
+ 		return;
++	/* logged by state_enter(STATE_SHUTDOWN) once the log is back on the kernel log: on a device with pstore (ramoops)
++	   the line survives the reboot it announces (here procd still logs to syslog, which the reboot loses) */
++	snprintf(shutdown_source, sizeof(shutdown_source), "%s", source ? source : "");
+ 	DEBUG(2, "Shutting down system with event %x\n", event);
+ 	reboot_event = event;
+ 	state = STATE_SHUTDOWN;
+ 	state_enter();
+ }
++
++void procd_shutdown(int event)
++{
++	procd_shutdown_from(event, NULL);
++}
+--- a/signal.c
++++ b/signal.c
+@@ -16,6 +16,8 @@
+ #include <sys/types.h>
+ 
+ #include <errno.h>
++#include <stdio.h>
++#include <string.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ 
+@@ -54,8 +56,51 @@
+ 	;
+ }
+ 
++/* "signal 15 from reboot[812] <- ash[790] <- dropbear[789]": the sender and up to three of its ancestors, read from /proc */
++static void signal_source(char *buf, size_t len, int signal, const siginfo_t *si)
++{
++	pid_t pid = si ? si->si_pid : 0;
++	int n, depth;
++
++	n = snprintf(buf, len, "signal %d", signal);
++	if (pid <= 0) {
++		if (n > 0 && (size_t)n < len)
++			snprintf(buf + n, len - n, " from the kernel");
++		return;
++	}
++	for (depth = 0; pid > 0 && depth < 4 && n > 0 && (size_t)n < len; depth++) {
++		char path[32], comm[32] = "?", st[256];
++		pid_t ppid = 0;
++		ssize_t r;
++		char *l, *p;
++		int fd;
++
++		/* ONE read of /proc/<pid>/stat gives the name and the parent: a sender like busybox reboot exits right after its
++		   kill(), so a second read (comm, then stat) can find it gone. "pid (comm) state ppid ...": comm may hold spaces
++		   and parentheses, so it ends at the LAST ')' */
++		snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
++		fd = open(path, O_RDONLY | O_CLOEXEC);
++		r = (fd >= 0) ? read(fd, st, sizeof(st) - 1) : -1;
++		if (fd >= 0)
++			close(fd);
++		st[r > 0 ? r : 0] = 0;
++		l = strchr(st, '(');
++		p = strrchr(st, ')');
++		if (l && p && p > l) {
++			size_t k = (size_t)(p - l - 1) < sizeof(comm) - 1 ? (size_t)(p - l - 1) : sizeof(comm) - 1;
++			memcpy(comm, l + 1, k);
++			comm[k] = 0;
++		}
++		n += snprintf(buf + n, len - n, "%s%s[%d]", depth ? " <- " : " from ", comm, (int)pid);
++		if (pid == 1 || !p || sscanf(p + 1, " %*c %d", &ppid) != 1)
++			break;
++		pid = ppid;
++	}
++}
++
+ static void signal_shutdown(int signal, siginfo_t *siginfo, void *data)
+ {
++	char source[192];
+ 	int event = 0;
+ 	char *msg = NULL;
+ 
+@@ -79,8 +124,10 @@
+ #endif
+ 
+ 	DEBUG(1, "Triggering %s\n", msg);
+-	if (event)
+-		procd_shutdown(event);
++	if (event) {
++		signal_source(source, sizeof(source), signal, siginfo);
++		procd_shutdown_from(event, source);
++	}
+ }
+ 
+ struct sigaction sa_shutdown = {
+--- a/system.c
++++ b/system.c
+@@ -480,7 +480,11 @@
+ 			 struct ubus_request_data *req, const char *method,
+ 			 struct blob_attr *msg)
+ {
+-	procd_shutdown(RB_AUTOBOOT);
++	char source[96];
++
++	snprintf(source, sizeof(source), "ubus system reboot%s%s%s", req->acl.user ? " (user " : "",
++		 req->acl.user ? req->acl.user : "", req->acl.user ? ")" : "");
++	procd_shutdown_from(RB_AUTOBOOT, source);
+ 	return 0;
+ }
+ 
+@@ -859,6 +863,10 @@
+ 		return UBUS_STATUS_NOT_SUPPORTED;
+ 	}
+ 
++	/* on the kernel log (procd logs to syslog while running): with pstore the line survives the upgrade's reboot */
++	ulog_open(ULOG_KMSG, LOG_DAEMON, "procd");
++	LOG("- sysupgrade requested by ubus system sysupgrade%s%s%s -\n", req->acl.user ? " (user " : "",
++	    req->acl.user ? req->acl.user : "", req->acl.user ? ")" : "");
+ 	service_stop_all();
+ 
+ 	sysupgrade_exec_upgraded(blobmsg_get_string(tb[SYSUPGRADE_PREFIX]),

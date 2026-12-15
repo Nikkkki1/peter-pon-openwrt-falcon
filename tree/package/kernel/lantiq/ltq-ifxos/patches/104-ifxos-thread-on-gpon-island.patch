@@ -1,0 +1,52 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] ifxos: bind every IFXOS kernel thread to the GPON drivers' CPU (SMP); a thread that cannot be created is a failure
+
+IFXOS_ThreadInit() creates the threads of the GPON drivers (mod_onu's worker/ploam/psm/tod, mod_optic's worker), whose
+exclusion is the vendor's 7.5.1 drivers' and exact only on one CPU. On an SMP kernel they run on GPON_ISLAND_CPU:
+kthread_create, then gpon_island_kthread_bind() (the lantiq kernel's 909 patch; a no-op on UP), then wake_up_process —
+what kthread_run() did, with the bind in between. The thread name is passed as an argument, not as the format.
+When kthread_create fails (no memory, or a fatal signal pending on the calling task — an `onu` CLI killed during
+ploam_init / gpe_tod_init), IFXOS_ThreadInit returns IFX_ERROR, marks nothing valid and keeps no error pointer, and prints the
+errno. The vendor's 7.5.1 drv_ifxos and kthread_run before this patch stored
+the error pointer, set bValid and returned success, so the caller went on without the thread it asked for. Every caller
+already handles IFX_ERROR (the NULL-argument returns).
+
+
+diff -urN a/src/linux/ifxos_linux_thread_drv.c b/src/linux/ifxos_linux_thread_drv.c
+--- a/src/linux/ifxos_linux_thread_drv.c
++++ b/src/linux/ifxos_linux_thread_drv.c
+@@ -39,6 +39,7 @@
+ #endif
+ #include <linux/signal.h>
+ #include <linux/kthread.h>
++#include <gpon_island.h>	/* the GPON drivers' CPU */
+ 
+ #include "ifx_types.h"
+ #include "ifxos_rt_if_check.h"
+@@ -224,7 +225,25 @@
+                         (void *)pThrCntrl,
+                         IFXOS_DRV_THREAD_OPTIONS);
+ #else
+-         pThrCntrl->tid = kthread_run(IFXOS_KernelThreadStartup, (void *)pThrCntrl, pName);
++         /* created, bound to the GPON drivers' CPU, then woken — every IFXOS thread belongs to a GPON driver, whose
++            exclusion is the vendor's 7.5.1 drivers' (one CPU). gpon_island_kthread_bind() is a no-op on
++            a UP kernel; kthread_run() was create + wake with nothing in between. */
++         pThrCntrl->tid = kthread_create(IFXOS_KernelThreadStartup, (void *)pThrCntrl, "%s", pName);
++         if (IS_ERR(pThrCntrl->tid))
++         {
++            /* The vendor's 7.5.1 drv_ifxos stores the error pointer as
++               tid, sets bValid and returns IFX_SUCCESS when the thread cannot be created, so its caller goes on
++               believing a thread runs that never started. Returned as the failure it is: nothing marked valid (a later
++               call may retry), no error pointer kept, and the errno printed. */
++            IFXOS_PRN_USR_ERR_NL( IFXOS, IFXOS_PRN_LEVEL_ERR,
++               ("IFXOS ERROR - Kernel ThreadInit <%s>, thread not created (%ld)" IFXOS_CRLF,
++                 pName, PTR_ERR(pThrCntrl->tid)));
++            pThrCntrl->tid = IFX_NULL;
++            pThrCntrl->bValid = IFX_FALSE;
++            return IFX_ERROR;
++         }
++         gpon_island_kthread_bind(pThrCntrl->tid);
++         wake_up_process(pThrCntrl->tid);
+ #endif
+          pThrCntrl->bValid = IFX_TRUE;
+ 

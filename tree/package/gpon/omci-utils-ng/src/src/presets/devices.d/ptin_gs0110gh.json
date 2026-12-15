@@ -1,0 +1,14 @@
+{
+ "name": "ptin_gs0110gh",
+ "label": "Altice Labs ONT7-SFU GS0110GH (RF video)",
+ "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0110GH, one-port GPON SFU with an RF video port, Lantiq omcid 7.4.2, build 3FE7SWS4040018; the module carries no RF signal",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "model": "ptin_gs0110gh_3FE7SWS4040018",
+ "lines": [],
+ "lines_src": "the model's own firmware"
+}

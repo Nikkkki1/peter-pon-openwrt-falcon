@@ -1,0 +1,432 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: spi: falcon: Quad Output Read 6Bh (1-1-4) through the direct-mapped window
+
+On top of the 913 patch (100 MHz SCK and direct-mapped reads).
+
+ - The window now issues the read spi-nor asked for: a 6Bh 1-1-4
+   template (the device tree grants spi-rx-bus-width = <4> and the part
+   has Quad Output Read) programs SFCON with DA_PORTW 1-1-4 and RD_OPC
+   6Bh; a 3Bh 1-1-2 template, or spi-nor's one-line 0Bh/03h template,
+   keeps 913's 3Bh 1-1-2. spi-nor sets the part's quad enable bit, by the
+   part's own method, before it creates the map (spi_nor_scan() ->
+   spi_nor_init() -> spi_nor_quad_enable()). Measured (an
+   S25FL128S with CR1.QUAD set, U-Boot, 6.7 MiB CRC-exact at 25 and
+   100 MHz): 6Bh 19 MB/s through the cached window against 3Bh's
+   9.7 MB/s.
+
+ - Before the window issues 6Bh, the first 256 bytes of the flash (the
+   boot loader) are read 3Bh and 6Bh and must agree; otherwise the board
+   does not route IO2/IO3 to the EBU, a warning is printed and the window
+   stays on 3Bh. ~40 us, once per boot.
+
+ - supports_op() admits exactly two multi-line operations, 3Bh 1-1-2 and
+   6Bh 1-1-4 with three address bytes and one dummy byte on one line, and
+   only with the window; exec_op() serves them from the window (the bytes
+   are the same whichever of the two it issues). SFCMD itself only ever
+   runs one line: page program, erases and register writes stay 1-1-1.
+
+ - The controller declares SPI_RX_DUAL | SPI_RX_QUAD: without them
+   spi_setup() drops the device tree's spi-rx-bus-width ("ignoring
+   unsupported mode bits 800") and spi-nor keeps its one-line read.
+
+
+--- a/drivers/spi/spi-falcon.c
++++ b/drivers/spi/spi-falcon.c
+@@ -10,6 +10,7 @@
+ #include <linux/minmax.h>
+ #include <linux/platform_device.h>
+ #include <linux/sizes.h>
++#include <linux/slab.h>
+ #include <linux/spi/spi.h>
+ #include <linux/spi/spi-mem.h>
+ #include <linux/delay.h>
+@@ -120,14 +121,22 @@
+  * chip-select 0 window (physical 0x10000000; with DEV_SIZE A23_0 the part
+  * repeats every 16 MiB) and a CPU load from it is turned into a serial-flash
+  * read with the opcode, dummy length and line widths held in SFCON. Measured
+- * (7 MiB CRC-exact): Dual Output Read 3Bh
+- * (1-1-2, one dummy byte = 8 clocks) with DA_KEEP_CS at SCK 100 MHz reads
+- * 10 MB/s through the cached window (8.3 MB/s uncached) against 3.5 MB/s for
+- * the 4-bytes-per-SFCMD loop at the same SCK; FAST_READ 0Bh 1-1-1 with the
+- * same SFCON bits returns wrong data; without DA_KEEP_CS (CS released after
+- * every load) the window is slower than the SFCMD loop. Each 32-bit word comes
+- * back BYTE-REVERSED: its least significant byte is the flash byte at the
+- * lowest address - the same layout as SFDATA after an SFCMD read.
++ * under U-Boot (7 MiB CRC-exact, DA_KEEP_CS, SCK 100 MHz,
++ * cached window): Dual Output Read 3Bh (1-1-2, one dummy byte = 8 clocks)
++ * 10 MB/s (8.3 MB/s uncached) against 3.5 MB/s for the 4-bytes-per-SFCMD loop
++ * at the same SCK; Quad Output Read 6Bh (1-1-4, one dummy byte)
++ * 19 MB/s (15 MB/s uncached), with the S25FL128S's CR1.QUAD set;
++ * FAST_READ 0Bh 1-1-1 with the same SFCON bits returns wrong data; without
++ * DA_KEEP_CS (CS released after every load) the window is slower than the
++ * SFCMD loop. Each 32-bit word comes back BYTE-REVERSED: its least
++ * significant byte is the flash byte at the lowest address - the same layout
++ * as SFDATA after an SFCMD read.
++ *
++ * Which of 3Bh and 6Bh the window issues follows spi-nor's read template
++ * (falcon_sflash_dirmap_create()): 6Bh when the device tree grants four RX
++ * lines (spi-rx-bus-width = <4>) and the part has Quad Output Read - spi-nor
++ * then sets the part's quad enable bit, by the part's own method, before it
++ * creates the map - else 3Bh.
+  */
+ #define FALCON_SFLASH_DIV_MAX	7
+ #define FALCON_SFLASH_BASE_MAX_HZ	CLOCK_50M
+@@ -135,6 +144,8 @@
+ /* opcodes */
+ #define FALCON_SFLASH_OP_READ	0x03	/* READ: 50 MHz max (S25FL128S, W25Q128) */
+ #define FALCON_SFLASH_OP_FAST_READ 0x0B
++#define FALCON_SFLASH_OP_READ_1_1_2 0x3B	/* Dual Output Read */
++#define FALCON_SFLASH_OP_READ_1_1_4 0x6B	/* Quad Output Read */
+ #define FALCON_SFLASH_OP_READ4B	0x13	/* 4READ: 50 MHz max (S25FL128S) */
+ #define FALCON_SFLASH_OP_RDSR	0x05
+ #define FALCON_SFLASH_OP_RES	0xAB	/* RES: 50 MHz max (S25FL128S) */
+@@ -142,6 +153,7 @@
+ /* Serial Flash Configuration Register (SFCON): the Direct Access fields */
+ #define SFCON_DA_PORTW_MASK	0xE0000000
+ #define SFCON_DA_PORTW_1_1_2	0x20000000	/* cmd, addr 1 line; data 2 */
++#define SFCON_DA_PORTW_1_1_4	0x80000000	/* cmd, addr 1 line; data 4 */
+ #define SFCON_RD_ABORT_EN	0x10000000
+ #define SFCON_BIDIR		0x00080000
+ #define SFCON_NO_BUSY_ERR	0x00040000
+@@ -151,9 +163,10 @@
+ #define SFCON_RD_DUMLEN_MASK	0x00000F00
+ #define SFCON_RD_DUMLEN_OFFSET	8
+ #define SFCON_RD_OPC_MASK	0x000000FF
+-/* the direct read: Dual Output Read, one dummy byte (8 clocks on one line) */
+-#define FALCON_SFLASH_DA_OPC	0x3B
++/* the direct reads: 3Bh or 6Bh, one dummy byte (8 clocks on one line) */
+ #define FALCON_SFLASH_DA_DUMMY	1
++/* the bytes read both ways before the window issues 6Bh */
++#define FALCON_SFLASH_QUAD_CHECK	256
+ 
+ /* the window: DEV_SIZE A23_0 = 24 address bits, then it repeats */
+ #define FALCON_SFLASH_WIN_SIZE	SZ_16M
+@@ -174,6 +187,7 @@
+ 	bool da_open;	/* SFCON holds DA_KEEP_CS: a direct-read stream may be open */
+ 	u32 sfcon_rom;	/* SFCON as the boot loader left it (DEV_SIZE A23_0) */
+ 	u32 sfcon_da;	/* SFCON for direct reads, DA_KEEP_CS set */
++	bool da_quad;	/* sfcon_da issues 6Bh 1-1-4 (else 3Bh 1-1-2) */
+ 	const void *win;	/* the chip-select 0 window, cached; NULL: none */
+ };
+ 
+@@ -248,23 +262,26 @@
+ }
+ 
+ /*
+- * SFCON for direct reads, from the value the boot loader left: 3Bh, one dummy
+- * byte, 1-1-2, bidirectional data lines, three address bytes, 24-bit device,
+- * DA_KEEP_CS; no read abort, no early abort, direct reads error-terminated
+- * while SFSTAT.BUSY (never set here). DPS, PB_SIZE and EOBDM are kept (page
+- * buffer and auto-busy polling, unused by this driver). From the ROM's
+- * 0x435801BB this gives 0x2358813B, the value measured on this SoC.
++ * SFCON for direct reads, from the value the boot loader left: 3Bh 1-1-2 (or
++ * with quad 6Bh 1-1-4), one dummy byte, bidirectional data lines, three
++ * address bytes, 24-bit device, DA_KEEP_CS; no read abort, no early abort,
++ * direct reads error-terminated while SFSTAT.BUSY (never set here). DPS,
++ * PB_SIZE and EOBDM are kept (page buffer and auto-busy polling, unused by
++ * this driver). From the ROM's 0x435801BB this gives 0x2358813B (quad:
++ * 0x8358816B), the values measured on this SoC.
+  */
+-static u32 falcon_sflash_da_sfcon(u32 sfcon)
++static u32 falcon_sflash_da_sfcon(u32 sfcon, bool quad)
+ {
+ 	sfcon &= ~(SFCON_DA_PORTW_MASK | SFCON_RD_ABORT_EN |
+ 		   SFCON_DEV_SIZE_MASK | SFCON_NO_BUSY_ERR |
+ 		   SFCON_DA_KEEP_CS | SFCON_EARLY_ABORT | SFCON_DA_ALEN_MASK |
+ 		   SFCON_RD_DUMLEN_MASK | SFCON_RD_OPC_MASK);
+-	return sfcon | SFCON_DA_PORTW_1_1_2 | SFCON_DEV_SIZE_A23_0 |
+-	       SFCON_BIDIR | SFCON_DA_KEEP_CS |
+-	       (FALCON_SFLASH_DA_DUMMY << SFCON_RD_DUMLEN_OFFSET) |
+-	       FALCON_SFLASH_DA_OPC;
++	if (quad)
++		sfcon |= SFCON_DA_PORTW_1_1_4 | FALCON_SFLASH_OP_READ_1_1_4;
++	else
++		sfcon |= SFCON_DA_PORTW_1_1_2 | FALCON_SFLASH_OP_READ_1_1_2;
++	return sfcon | SFCON_DEV_SIZE_A23_0 | SFCON_BIDIR | SFCON_DA_KEEP_CS |
++	       (FALCON_SFLASH_DA_DUMMY << SFCON_RD_DUMLEN_OFFSET);
+ }
+ 
+ /*
+@@ -295,6 +312,14 @@
+ 	priv->da_open = true;
+ }
+ 
++/* ebu_lock held: direct reads issue 6Bh 1-1-4 (quad) or 3Bh 1-1-2 from now */
++static void falcon_sflash_da_mode(struct falcon_sflash *priv, bool quad)
++{
++	falcon_sflash_da_close(priv);
++	priv->da_quad = quad;
++	priv->sfcon_da = falcon_sflash_da_sfcon(priv->sfcon_rom, quad);
++}
++
+ /*
+  * Copy len flash bytes starting at offs out of the window. Aligned 32-bit
+  * loads only; each word's least significant byte is the flash byte at the
+@@ -696,12 +721,74 @@
+ 	return 0;
+ }
+ 
++/*
++ * A read the direct-access unit can issue itself, as SFCON words it: Dual
++ * Output Read 3Bh (two data lines) or Quad Output Read 6Bh (four), with the
++ * command, three address bytes and one dummy byte on one line.
++ */
++static bool falcon_sflash_win_op(const struct falcon_sflash *priv,
++				 const struct spi_mem_op *op)
++{
++	return priv->win && op->data.dir == SPI_MEM_DATA_IN &&
++	       op->cmd.nbytes == 1 && op->cmd.buswidth <= 1 && !op->cmd.dtr &&
++	       op->addr.nbytes == 3 && op->addr.buswidth <= 1 &&
++	       !op->addr.dtr &&
++	       op->dummy.nbytes == FALCON_SFLASH_DA_DUMMY &&
++	       op->dummy.buswidth <= 1 && !op->dummy.dtr && !op->data.dtr &&
++	       ((op->cmd.opcode == FALCON_SFLASH_OP_READ_1_1_2 &&
++		 op->data.buswidth == 2) ||
++		(op->cmd.opcode == FALCON_SFLASH_OP_READ_1_1_4 &&
++		 op->data.buswidth == 4));
++}
++
++/*
++ * One direct read of at most FALCON_SFLASH_MAX_DATA bytes at addr (below the
++ * window's end), so the IRQ-off time under ebu_lock stays bounded: 4 KiB at
++ * ~10 MB/s is ~0.4 ms, a third of the SFCMD loop's 4 KiB. Returns the length
++ * read.
++ */
++static size_t falcon_sflash_win_read(struct falcon_sflash *priv, u32 addr,
++				     size_t len, void *buf)
++{
++	unsigned long flags;
++
++	len = min_t(size_t, len, FALCON_SFLASH_MAX_DATA);
++	len = min_t(size_t, len, FALCON_SFLASH_WIN_SIZE - addr);
++
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_clk_apply(priv, priv->fast);
++	falcon_sflash_da_open(priv);
++	/*
++	 * The window is mapped cached (one line refill = one 32-byte burst,
++	 * +20 % measured). A program or erase through SFCMD changes the
++	 * flash behind the cache, so drop the lines of this range before
++	 * reading it: they are never dirty (nothing stores to the window).
++	 */
++	dma_cache_inv((unsigned long)priv->win + addr, len);
++	falcon_sflash_win_copy(priv->win, addr, buf, len);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++
++	return len;
++}
++
+ static bool falcon_sflash_supports_op(struct spi_mem *mem,
+ 				      const struct spi_mem_op *op)
+ {
++	struct falcon_sflash *priv =
++		spi_controller_get_devdata(mem->spi->controller);
++
+ 	if (!spi_mem_default_supports_op(mem, op))
+ 		return false;
+ 
++	/*
++	 * More than one line in any phase: only the 3Bh/6Bh reads of the
++	 * direct-access unit, which ->exec_op() serves from the window;
++	 * SFCMD itself only ever runs one line here.
++	 */
++	if (op->cmd.buswidth > 1 || op->addr.buswidth > 1 ||
++	    op->dummy.buswidth > 1 || op->data.buswidth > 1)
++		return falcon_sflash_win_op(priv, op);
++
+ 	/* one opcode byte, at most 3 address bytes, at most 15 dummy bytes */
+ 	if (op->cmd.nbytes != 1)
+ 		return false;
+@@ -824,6 +911,24 @@
+ 	struct falcon_sflash *priv = spi_controller_get_devdata(spi->controller);
+ 
+ 	/*
++	 * A 3Bh/6Bh read (supports_op() admits no other multi-line op): the
++	 * window returns the same bytes whichever of the two it issues.
++	 */
++	if (op->data.buswidth > 1) {
++		u64 addr = op->addr.val;
++		size_t done = 0, len = op->data.nbytes;
++
++		if (addr >= FALCON_SFLASH_WIN_SIZE ||
++		    len > FALCON_SFLASH_WIN_SIZE - addr)
++			return -EINVAL;
++		while (done < len)
++			done += falcon_sflash_win_read(priv, addr + done,
++						       len - done,
++						       op->data.buf.in + done);
++		return 0;
++	}
++
++	/*
+ 	 * The SCK for this operation: the fast rate, but READ 03h, 4READ 13h
+ 	 * and RES ABh at the base rate. op->max_freq is not consulted: spi_mem_exec_op()
+ 	 * fills it with spi-max-frequency, and a LOWER per-op limit never gets
+@@ -836,77 +941,106 @@
+ }
+ 
+ /*
+- * Direct-mapped reads: spi-nor creates a read dirmap from its read
+- * operation (drivers/mtd/spi-nor/core.c spi_nor_create_read_dirmap()) and,
+- * when that succeeds, reads every data byte through ->dirmap_read()
++ * Direct-mapped reads: spi-nor creates a read dirmap from its
++ * read operation (drivers/mtd/spi-nor/core.c spi_nor_create_read_dirmap())
++ * and, when that succeeds, reads every data byte through ->dirmap_read()
+  * (spi_nor_spimem_read_data()). A write template is refused here, so
+  * spi-mem marks it nodirmap and every write, erase and register access keeps
+  * going through ->exec_op() (spi-mem.c spi_mem_dirmap_create()).
+  *
+- * The template is spi-nor's own read op (FAST_READ 0Bh 1-1-1, or READ 03h
+- * without m25p,fast-read) and supports_op() is unchanged: the window is an
+- * implementation of "read these bytes", issued on the wire as Dual Output
+- * Read 3Bh (1-1-2, 8 dummy clocks) - an opcode both fitted parts (S25FL128S,
+- * W25Q128) implement with the same address and dummy phases as 0Bh.
++ * The template is spi-nor's own read op. The window is an implementation of
++ * "read these bytes": a one-line template (FAST_READ 0Bh, or READ 03h
++ * without m25p,fast-read) is issued on the wire as Dual Output Read 3Bh
++ * (1-1-2, 8 dummy clocks) - an opcode both fitted parts (S25FL128S, W25Q128)
++ * implement with the same address and dummy phases as 0Bh; a 3Bh or 6Bh
++ * template (falcon_sflash_win_op()) as itself.
+  */
+-static bool falcon_sflash_da_tmpl_ok(const struct spi_mem_dirmap_info *info)
++static bool falcon_sflash_da_tmpl_ok(const struct falcon_sflash *priv,
++				     const struct spi_mem_dirmap_info *info)
+ {
+ 	const struct spi_mem_op *op = &info->op_tmpl;
++	bool one_line;
+ 
+-	return op->data.dir == SPI_MEM_DATA_IN &&
+-	       op->cmd.nbytes == 1 && op->cmd.buswidth <= 1 && !op->cmd.dtr &&
+-	       (op->cmd.opcode == FALCON_SFLASH_OP_READ ||
+-		op->cmd.opcode == FALCON_SFLASH_OP_FAST_READ) &&
+-	       op->addr.nbytes == 3 && op->addr.buswidth <= 1 &&
+-	       !op->addr.dtr &&
+-	       op->dummy.buswidth <= 1 && !op->dummy.dtr &&
+-	       op->data.buswidth <= 1 && !op->data.dtr &&
++	one_line = op->data.dir == SPI_MEM_DATA_IN &&
++		   op->cmd.nbytes == 1 && op->cmd.buswidth <= 1 &&
++		   !op->cmd.dtr &&
++		   (op->cmd.opcode == FALCON_SFLASH_OP_READ ||
++		    op->cmd.opcode == FALCON_SFLASH_OP_FAST_READ) &&
++		   op->addr.nbytes == 3 && op->addr.buswidth <= 1 &&
++		   !op->addr.dtr &&
++		   op->dummy.buswidth <= 1 && !op->dummy.dtr &&
++		   op->data.buswidth <= 1 && !op->data.dtr;
++
++	return (one_line || falcon_sflash_win_op(priv, op)) &&
+ 	       info->offset < FALCON_SFLASH_WIN_SIZE &&
+ 	       info->length <= FALCON_SFLASH_WIN_SIZE - info->offset;
+ }
+ 
++/*
++ * Before the window issues 6Bh: the first FALCON_SFLASH_QUAD_CHECK bytes of
++ * the flash (the boot loader, never blank) read through it 3Bh and then 6Bh
++ * must agree. The part's quad enable bit is already set (spi_nor_scan() ->
++ * spi_nor_init() -> spi_nor_quad_enable() runs before spi-nor creates the
++ * map), so a difference means the board does not route the flash's IO2/IO3
++ * to the EBU (AD2/AD3) and every quad read would be garbage; the window then
++ * stays on 3Bh. ~40 us, once per boot.
++ */
++static bool falcon_sflash_quad_ok(struct falcon_sflash *priv)
++{
++	unsigned long flags;
++	u8 *b;
++	bool ok;
++
++	b = kmalloc(2 * FALCON_SFLASH_QUAD_CHECK, GFP_KERNEL);
++	if (!b)
++		return false;
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_da_mode(priv, false);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++	falcon_sflash_win_read(priv, 0, FALCON_SFLASH_QUAD_CHECK, b);
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_da_mode(priv, true);
++	spin_unlock_irqrestore(&ebu_lock, flags);
++	falcon_sflash_win_read(priv, 0, FALCON_SFLASH_QUAD_CHECK,
++			       b + FALCON_SFLASH_QUAD_CHECK);
++	ok = !memcmp(b, b + FALCON_SFLASH_QUAD_CHECK, FALCON_SFLASH_QUAD_CHECK);
++	kfree(b);
++	return ok;
++}
++
+ static int falcon_sflash_dirmap_create(struct spi_mem_dirmap_desc *desc)
+ {
+-	struct spi_controller *host = desc->mem->spi->controller;
+-	struct falcon_sflash *priv = spi_controller_get_devdata(host);
++	struct spi_device *spi = desc->mem->spi;
++	struct falcon_sflash *priv = spi_controller_get_devdata(spi->controller);
++	bool quad = false;
++	unsigned long flags;
+ 
+-	if (!priv->win || !falcon_sflash_da_tmpl_ok(&desc->info))
++	if (!priv->win || !falcon_sflash_da_tmpl_ok(priv, &desc->info))
+ 		return -EOPNOTSUPP;
++
++	if (desc->info.op_tmpl.data.buswidth == 4) {
++		quad = falcon_sflash_quad_ok(priv);
++		if (!quad)
++			dev_warn(&spi->dev,
++				 "quad read differs from dual: IO2/IO3 not wired? direct reads stay 3Bh 1-1-2\n");
++	}
++	spin_lock_irqsave(&ebu_lock, flags);
++	falcon_sflash_da_mode(priv, quad);
++	spin_unlock_irqrestore(&ebu_lock, flags);
+ 	return 0;
+ }
+ 
+-/*
+- * At most FALCON_SFLASH_MAX_DATA per call (spi-mem's contract allows a short
+- * read; spi-nor loops), so the IRQ-off window under ebu_lock stays bounded:
+- * 4 KiB at ~10 MB/s is ~0.4 ms, a third of the SFCMD loop's 4 KiB.
+- */
++/* a short read is allowed by spi-mem's contract; spi-nor loops */
+ static ssize_t falcon_sflash_dirmap_read(struct spi_mem_dirmap_desc *desc,
+ 					 u64 offs, size_t len, void *buf)
+ {
+ 	struct spi_controller *host = desc->mem->spi->controller;
+ 	struct falcon_sflash *priv = spi_controller_get_devdata(host);
+ 	u64 addr = desc->info.offset + offs;
+-	unsigned long flags;
+ 
+ 	if (addr >= FALCON_SFLASH_WIN_SIZE)
+ 		return -EINVAL;
+-	len = min_t(size_t, len, FALCON_SFLASH_MAX_DATA);
+-	len = min_t(size_t, len, FALCON_SFLASH_WIN_SIZE - addr);
+-
+-	spin_lock_irqsave(&ebu_lock, flags);
+-	falcon_sflash_clk_apply(priv, priv->fast);
+-	falcon_sflash_da_open(priv);
+-	/*
+-	 * The window is mapped cached (one line refill = one 32-byte burst,
+-	 * +20 % measured). A program or erase through SFCMD changes the
+-	 * flash behind the cache, so drop the lines of this range before
+-	 * reading it: they are never dirty (nothing stores to the window).
+-	 */
+-	dma_cache_inv((unsigned long)priv->win + addr, len);
+-	falcon_sflash_win_copy(priv->win, addr, buf, len);
+-	spin_unlock_irqrestore(&ebu_lock, flags);
+-
+-	return len;
++	return falcon_sflash_win_read(priv, addr, len, buf);
+ }
+ 
+ static const struct spi_controller_mem_ops falcon_sflash_mem_ops = {
+@@ -949,9 +1083,15 @@
+ 						  SFCON_DA_KEEP_CS)) |
+ 			  SFCON_DEV_SIZE_A23_0;
+ 	spin_unlock_irqrestore(&ebu_lock, flags);
+-	priv->sfcon_da = falcon_sflash_da_sfcon(priv->sfcon_rom);
++	priv->sfcon_da = falcon_sflash_da_sfcon(priv->sfcon_rom, false);
+ 
+-	host->mode_bits = SPI_MODE_3;
++	/*
++	 * RX_DUAL/RX_QUAD: without them spi_setup() drops the device tree's
++	 * spi-rx-bus-width ("ignoring unsupported mode bits") and spi-nor never
++	 * sees the lines. Multi-line reads exist
++	 * only as the direct-access unit's 3Bh/6Bh (falcon_sflash_supports_op).
++	 */
++	host->mode_bits = SPI_MODE_3 | SPI_RX_DUAL | SPI_RX_QUAD;
+ 	host->flags = SPI_CONTROLLER_HALF_DUPLEX;
+ 	host->setup = falcon_sflash_setup;
+ 	host->transfer_one_message = falcon_sflash_xfer_one;

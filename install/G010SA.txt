@@ -1,0 +1,98 @@
+Peter-Pon on a Nokia G-010S-A
+=============================
+
+EXPERIMENTAL: this conversion is new and has run on few real G-010S-A modules. It was tested on a simulated
+module that models the boot loader and which partitions the stock firmware needs - not everything the stock
+firmware does. Try it only with a serial adapter (3.3 V TTL) connected to the module's UART pins, so that you
+can still reach its boot loader if it does not start, and send what it prints with the report.
+
+The G-010S-A keeps its firmware in two 6 MiB slots and has its own boot loader. Before Peter-Pon can be
+installed, its flash is converted once to the two-slot layout of the G-010S-P / MA5671A. The conversion keeps
+the laser calibration (it lives in the boot loader's settings), but it OVERWRITES the module's identity
+partitions (ri, ribackup, sfp) and Nokia's settings (configfs): from then on they exist only in the backup on
+the PC. Before you start, write down the module's GPON serial number and PLOAM password (Peter-Pon asks for
+them). It can be undone: the way back puts every byte of the flash back from that backup.
+
+You need: a PC on the module's network with ssh and scp (Linux, macOS or Windows 10 and later), the files
+g010sa.sh, g010sa_pc.sh and the firmware image (...-erofs-sysupgrade.bin) in one folder (run the commands below
+in it), and about 20 minutes.
+The module must be started from its first slot (image0) - the normal case. Two logins appear below: <user>
+is the login of the module's old firmware (ONTUSER on Nokia's own firmware, root on others), root is the
+login of Peter-Pon. Each command names the one it needs.
+
+1. BACKUP (Linux / macOS; old firmware, login <user>)
+     sh g010sa_pc.sh backup <user>@<module> g010sa_backup
+   This copies all nine flash partitions (16 MiB) to the folder g010sa_backup and checks each copy on the
+   module. The log partition (logfs) changes at every login, so it is saved as it was when read.
+   Keep that folder TWICE (a second disk or a USB stick): it is the only way back. It holds the
+   module's serial number, password and laser calibration: never send it to anyone.
+   Do not restart the module between this step and step 2 (if it restarts anyway: AN UNPLANNED RESTART).
+
+2. CONVERT AND INSTALL PETER-PON (old firmware, login <user>; one step: the module keeps its network
+   until Peter-Pon is written)
+     scp -O g010sa.sh <the .bin file> <user>@<module>:/tmp/
+     ssh <user>@<module> 'sh /tmp/g010sa.sh convert --dry-run /tmp/<the .bin file>'
+     ssh <user>@<module> 'sh /tmp/g010sa.sh convert /tmp/<the .bin file>'
+     ssh <user>@<module> reboot
+   On Nokia's own firmware convert itself stops the module's log service and unmounts /configs and /logs
+   just before it writes (the next start mounts them again). Do not unmount them by hand. If something else
+   holds them, convert stops before writing, names it, and "sh /tmp/g010sa.sh status" says so beforehand.
+   After the reboot Peter-Pon runs (login root). Do not run install.sh on the G-010S-A's first install.
+
+THE WAY BACK (two stages; the folder from step 1)
+     sh g010sa_pc.sh restore root@<module> g010sa_backup
+     ssh root@<module> reboot
+     sh g010sa_pc.sh restore <user>@<module> g010sa_backup
+   The first run is made on Peter-Pon (login root), the second on the old firmware after the reboot
+   (login <user> again). At the end the flash equals the backup again.
+
+ON WINDOWS: the same steps one command at a time, in cmd.exe (not PowerShell), in the folder with the files.
+Commands for the module are in double quotes: cmd.exe does not know single quotes. If scp answers "unknown
+option -- O", leave -O out (an older scp copies the same way without it).
+   1. Backup (old firmware, login <user>):
+     scp -O g010sa.sh <user>@<module>:/tmp/g010sa.sh
+     ssh <user>@<module> "sh /tmp/g010sa.sh backup" > manifest.txt
+     ssh <user>@<module> "mkdir -p /tmp/g010sa"
+   then, for each NAME in: uboot uboot_env image0 image1 configfs logfs ri sfp ribackup
+     ssh <user>@<module> "sh /tmp/g010sa.sh read NAME" > NAME.bin
+     scp -O NAME.bin <user>@<module>:/tmp/g010sa/NAME.bin
+     ssh <user>@<module> "sh /tmp/g010sa.sh verify-backup NAME"
+   If a check fails, read that NAME again and repeat its two other lines. Keep the files twice, as above.
+   2. Convert and install (old firmware, login <user>; no restart since step 1):
+     scp -O <the .bin file> <user>@<module>:/tmp/
+     ssh <user>@<module> "sh /tmp/g010sa.sh convert --dry-run /tmp/<the .bin file>"
+     ssh <user>@<module> "sh /tmp/g010sa.sh convert /tmp/<the .bin file>"
+     ssh <user>@<module> reboot
+   The way back, stage 1 (Peter-Pon, login root):
+     scp -O g010sa.sh root@<module>:/tmp/g010sa.sh
+     ssh root@<module> "mkdir -p /tmp/g010sa"
+     scp -O image0.bin uboot_env.bin root@<module>:/tmp/g010sa/
+     ssh root@<module> "sh /tmp/g010sa.sh restore"
+     ssh root@<module> reboot
+   Stage 2 (the old firmware again, login <user>):
+     scp -O g010sa.sh <user>@<module>:/tmp/g010sa.sh
+     ssh <user>@<module> "mkdir -p /tmp/g010sa"
+     scp -O image1.bin configfs.bin logfs.bin ri.bin sfp.bin ribackup.bin uboot_env.bin <user>@<module>:/tmp/g010sa/
+     ssh <user>@<module> "sh /tmp/g010sa.sh restore"
+   It ends with "the way back is complete".
+
+AN UNPLANNED RESTART (a power cut, or a restart between steps)
+   A restart empties /tmp. Copy g010sa.sh to /tmp again and run "sh /tmp/g010sa.sh status" (with the login
+   of the firmware that now runs): it says where the module is and what comes next.
+   - "conversion started: no": the checks of the backup were kept in /tmp and are gone, and the boot loader
+     rewrites its settings (uboot_env) at every start. Make a new backup into a NEW folder (step 1), keep the
+     first folder too, and go on to step 2 without a restart.
+   - "conversion started: yes": convert keeps its record of the verified copies in the boot loader's settings.
+     Copy the image to /tmp again and run the same convert command: it goes on from where it stopped. The way
+     back needs the backup that convert was started with (it checks each file against that record).
+   - During the way back: status names the stage. Run that stage again with the login of the firmware that
+     now runs (the helper: restore with that login and the same folder; by hand: its upload lines and its
+     restore line).
+
+PROBLEM?
+   ssh says "no matching host key type": add -o HostKeyAlgorithms=+ssh-rsa to ssh and scp (for the
+   script: SSH_OPTS='-o HostKeyAlgorithms=+ssh-rsa' sh g010sa_pc.sh ...).
+   Every step stops with a plain message when something is not as expected, and nothing is written
+   before all its checks pass. "sh /tmp/g010sa.sh status" says where the module is and what comes next.
+   Send us the output of "sh /tmp/g010sa.sh status" and the message (mask the MAC address and serial
+   numbers in what you send) - never the backup folder.

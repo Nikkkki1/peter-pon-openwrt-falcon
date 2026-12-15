@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+REAL="${OMCI_NG_GUARD_USBIN:-/usr/sbin}/fw_printenv"
+[ -f "${OMCI_NG_RUN:-/var/run/omci-ng}/fw_guard.shadow" ] || exec "$REAL" "$@"
+. "${0%/*}/common.sh"
+n=0; [ "$1" = "-n" ] && { n=1; shift; }
+if [ $# -eq 1 ] && guard_on && guard_protected "$1"; then
+	line=$(grep "^$1=" "$GUARD_SHADOW" | tail -n 1)
+	if [ -n "$line" ]; then
+		if [ $n = 1 ]; then echo "${line#*=}"; else echo "$line"; fi
+		exit 0
+	fi
+fi
+[ $n = 1 ] && set -- -n "$@"
+exec "$REAL" "$@"

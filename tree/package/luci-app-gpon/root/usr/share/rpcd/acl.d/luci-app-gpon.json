@@ -1,0 +1,59 @@
+{
+	"luci-app-gpon": {
+		"description": "Grant access to the GPON ONU configuration pages",
+		"read": {
+			"cgi-io": [ "download", "exec" ],
+			"file": {
+				"/tmp/pon_report.tgz": [ "read" ],
+				"/tmp/omci_github_report.tgz": [ "read" ],
+				"/tmp/omci-ng-foreign/session.txt": [ "read" ],
+				"/tmp/omci-ng-foreign/sealed.txt": [ "read" ],
+				"/tmp/olt_fw/olt_image.bin": [ "read" ],
+				"/etc/peterpon_release": [ "read" ],
+				"/var/run/omci-ng/sfp_i2c.json": [ "read" ],
+				"/tmp/run/omci-ng/sfp_i2c.json": [ "read" ],
+				"/tmp/sysinfo/board.json": [ "read" ]
+			},
+			"ubus": {
+				"omci.agent": [ "page", "model_report" ],
+				"system": [ "board" ],
+				"luci.gpon": [ "status", "info", "goi", "slot", "logger_status", "apply_caps", "key_forms", "omcid_state",
+					"assist_get", "rescue_get", "assist_rescue_get", "services", "tv", "olt_asked", "trace_get", "trace_pcap",
+					"profile_get", "profile_library", "profile_export", "profile_import_plan", "profile_preview", "iphost",
+					"profile_schema", "profile_doc_get",
+					"uboot_state", "uboot_value", "live_get", "inventory_get", "events_get",
+					"software_get", "qos_hw_get", "qos_prov_get",
+					"slot_inspect", "uboot_inspect", "proc_top", "mib_get", "mib_templates", "goi_decode", "light_limits", "mac_table",
+					"flash_part", "clock_info", "flash_health", "olt_requests", "unit_env_reset_plan",
+					"unit_env_envtest_plan", "flash_test_plan", "flash_test_status", "slot_verify_start", "slot_verify_result",
+					"flash_map", "flash_copy_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
+					"stick_id", "unit_env_restore_plan", "unit_env_restore_report",
+					"gh_status", "gh_prefill", "gh_reachable", "gh_preview", "gh_consent" ]
+			},
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.gpon": [ "goi_store", "slot_switch", "logger_control", "logger_pack",
+					"omcid_restart", "reboot",
+					"assist_apply", "assist_undo", "guard_set", "rescue_try", "rescue_undo",
+					"uboot_apply", "uboot_undo", "ui_mode_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete", "profile_doc_put",
+					"unit_env_reset", "unit_env_reset_cancel", "unit_env_calgate_download", "unit_env_calgate_verify",
+					"unit_env_envtest", "flash_test_start", "flash_copy_start", "flash_layout_start",
+					"profile_import_try", "profile_remove", "profile_try", "trial_confirm", "trial_revert",
+					"gh_login_start", "gh_login_poll", "gh_logout", "gh_send", "foreign_put", "foreign_done", "foreign_seal" ]
+			},
+			"cgi-io": [ "upload" ],
+			"file": {
+				"/tmp/pp_compare.bin": [ "write" ],
+				"/tmp/omci-ng-foreign.upload": [ "write" ],
+				"/usr/sbin/omng flash_map backup": [ "exec" ],
+				"/usr/sbin/omng flash_map backup --part uboot_env": [ "exec" ],
+				"/usr/sbin/omng flash_map backup --part uboot": [ "exec" ],
+				"/usr/sbin/omng flash_map backup --part image0": [ "exec" ],
+				"/usr/sbin/omng flash_map backup --part image1": [ "exec" ]
+			},
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent" ]
+		}
+	}
+}

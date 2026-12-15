@@ -1,0 +1,78 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=98
+STOP=10
+
+USE_PROCD=1
+
+start_service() {
+	local en interval slow_divisor dir cap_kb alarm_latch collect_personal dmesg_delta logread_delta proc_dumps
+	local pack_file pack_level pack_every plan_file mem_yield_kb
+	config_load pon_watch
+	config_get en main enabled
+	case "${en:-1}" in 1) ;; *) return 0 ;; esac
+
+	config_get interval main interval
+	config_get slow_divisor main slow_divisor
+	config_get dir main dir
+	config_get cap_kb main cap_kb
+	config_get alarm_latch main alarm_latch
+	config_get collect_personal main collect_personal
+	config_get dmesg_delta main dmesg_delta
+	config_get logread_delta main logread_delta
+	config_get proc_dumps main proc_dumps
+	config_get pack_level main pack_level
+	config_get pack_every main pack_every
+	config_get plan_file main plan_file
+	config_get mem_yield_kb main mem_yield_kb
+	procd_open_instance
+	procd_set_param command /usr/sbin/pon_watch --daemon
+	[ -n "$interval" ]          && procd_append_param command --interval "$interval"
+	[ -n "$slow_divisor" ]      && procd_append_param command --slow-every "$slow_divisor"
+	[ -n "$dir" ]               && procd_append_param command --dir "$dir"
+	[ -n "$cap_kb" ]            && procd_append_param command --cap-kb "$cap_kb"
+	[ "$alarm_latch" = "1" ]    && procd_append_param command --latch
+	[ "$collect_personal" = "1" ] && procd_append_param command --collect-personal
+	[ "$dmesg_delta" = "0" ]    && procd_append_param command --no-dmesg
+	[ "$logread_delta" = "0" ]  && procd_append_param command --no-logread
+	[ "$proc_dumps" = "0" ]     && procd_append_param command --no-proc
+	# pack_file '' (set but empty) disables the archive; unset keeps the built-in /tmp/pon_report.tgz. config_get cannot tell
+	# "set to ''" from "unset", so this one option keeps its own uci read (its exit status is the difference).
+	pack_file=$(uci -q get pon_watch.main.pack_file) && procd_append_param command --pack "$pack_file"
+	[ -n "$pack_level" ]        && procd_append_param command --pack-level "$pack_level"
+	[ -n "$pack_every" ]        && procd_append_param command --pack-every "$pack_every"
+	[ -n "$plan_file" ]         && procd_append_param command --plan-file "$plan_file"
+	[ -n "$mem_yield_kb" ]      && procd_append_param command --mem-yield-kb "$mem_yield_kb"
+	procd_set_param respawn 60 5 0
+	procd_set_param term_timeout 20
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger "pon_watch"
+}
+
+pw_started() {
+	json_init
+	json_add_string name pon_watch
+	[ -n "$(_procd_ubus_call list | jsonfilter -l 1 -e "@['pon_watch'].instances[*]")" ]
+}
+
+reload_service() {
+	if service_running || pw_started; then
+		stop
+		start
+		return 0
+	fi
+	local cp dir pack
+	config_load pon_watch
+	config_get cp main collect_personal
+	[ "$cp" = "1" ] && return 0
+	config_get dir main dir /tmp/pon_watch
+	pack=$(uci -q get pon_watch.main.pack_file) || pack=/tmp/pon_report.tgz
+	[ -n "$pack" ] && /usr/sbin/pon_watch --pack-only --dir "$dir" --pack "$pack" >/dev/null 2>&1
+	return 0
+}

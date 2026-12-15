@@ -1,0 +1,773 @@
+{
+ "format": "oem-model-1",
+ "id": "ptin_gs0110gh_3FE7SWS4040018",
+ "label": "Altice Labs ONT7-SFU GS0110GH, build 3FE7SWS4040018",
+ "engine": {
+  "family": "lantiq",
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "PTIN",
+   "src": "etc/mibs/ptin_GS0100G.ini, the ONU-G line, attribute 1; no handler writes it"
+  },
+  "256.2": {
+   "not_known": "no unit of this board was read: its hardware version (14 characters) is on the unit's label and in its boot settings",
+   "src": "the model's own firmware"
+  },
+  "256.4": {
+   "v": 0,
+   "src": "the model's own firmware"
+  },
+  "257.1": {
+   "text": "GS0110GH",
+   "inferred": "the board id the firmware gives its one-port RF board without voice; read from the unit's boot settings, never from a unit of this board",
+   "src": "the model's own firmware"
+  },
+  "257.2": {
+   "v": 160,
+   "src": "the template's 0xa0 and omcid.sh -o160"
+  },
+  "257.3": {
+   "not_known": "0x000a when the unit's U-Boot ptinIopMask is 1, else 0 (the firmware's ONU2-G update); settled by the RF unit's environment or its upload",
+   "src": "the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "3FE7SWS4040018",
+   "inferred": "the name of this firmware build; the unit read was set up for another operator, so the build an operator installs on its own units may be another",
+   "src": "the model's own firmware"
+  },
+  "7.0.2": {
+   "per_unit": "whether image 0 is committed: the unit's own boot settings (committed_image, image0_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  },
+  "7.0.3": {
+   "per_unit": "whether image 0 is active: the unit's own boot settings (committed_image, image0_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  },
+  "7.0.4": {
+   "per_unit": "whether image 0 is valid: the unit's own boot settings (committed_image, image0_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  },
+  "7.1.1": {
+   "per_unit": "the U-Boot variable image1_version: the build in the other slot (3FE7SWS4040018 in the dump)",
+   "src": "the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "whether image 1 is committed: the unit's own boot settings (committed_image, image1_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  },
+  "7.1.3": {
+   "per_unit": "whether image 1 is active: the unit's own boot settings (committed_image, image1_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  },
+  "7.1.4": {
+   "per_unit": "whether image 1 is valid: the unit's own boot settings (committed_image, image1_is_valid) and the slot it booted",
+   "src": "the model's own firmware"
+  }
+ },
+ "ident_pad": "nul",
+ "ident_pad_src": "DATA: the model's own firmware",
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the firmware's text makes one PPTP Ethernet UNI 0x0101 and no VEIP (329); the module's own PPTP line keeps that id"
+ },
+ "mib": {
+  "file": "ptin_gs0110gh.ini",
+  "classes": [
+   {
+    "class": 290,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "values": {
+     "1": "00",
+     "2": "03",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "00",
+     "12": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
+    "evidence": "provisional"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout (attribute 1, the Alloc-ID, not taken) — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 277,
+    "ids": [
+     128,
+     129,
+     130,
+     131,
+     132,
+     133,
+     134,
+     135,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "values": {
+     "1": "01",
+     "2": "0000",
+     "3": "0000",
+     "4": "ea60",
+     "5": "ffff",
+     "8": "00",
+     "9": "0001",
+     "10": "00000000",
+     "11": "ffff",
+     "12": "ffff",
+     "14": "0000",
+     "15": "0f"
+    },
+    "values_by_id": {
+     "128": {
+      "6": "01010000",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "129": {
+      "6": "01010001",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "130": {
+      "6": "01010002",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "131": {
+      "6": "01010003",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "132": {
+      "6": "01010004",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "133": {
+      "6": "01010005",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "134": {
+      "6": "01010006",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "135": {
+      "6": "01010007",
+      "7": "ff43",
+      "13": "02aa394a015502aa",
+      "16": "03"
+     },
+     "32768": {
+      "6": "80000000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32769": {
+      "6": "80000001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32770": {
+      "6": "80000002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32771": {
+      "6": "80000003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32772": {
+      "6": "80000004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32773": {
+      "6": "80000005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32774": {
+      "6": "80000006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32775": {
+      "6": "80000007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32776": {
+      "6": "80010000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32777": {
+      "6": "80010001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32778": {
+      "6": "80010002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32779": {
+      "6": "80010003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32780": {
+      "6": "80010004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32781": {
+      "6": "80010005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32782": {
+      "6": "80010006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32783": {
+      "6": "80010007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32784": {
+      "6": "80020000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32785": {
+      "6": "80020001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32786": {
+      "6": "80020002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32787": {
+      "6": "80020003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32788": {
+      "6": "80020004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32789": {
+      "6": "80020005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32790": {
+      "6": "80020006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32791": {
+      "6": "80020007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32792": {
+      "6": "80030000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32793": {
+      "6": "80030001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32794": {
+      "6": "80030002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32795": {
+      "6": "80030003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32796": {
+      "6": "80030004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32797": {
+      "6": "80030005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32798": {
+      "6": "80030006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32799": {
+      "6": "80030007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32800": {
+      "6": "80040000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32801": {
+      "6": "80040001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32802": {
+      "6": "80040002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32803": {
+      "6": "80040003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32804": {
+      "6": "80040004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32805": {
+      "6": "80040005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32806": {
+      "6": "80040006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32807": {
+      "6": "80040007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32808": {
+      "6": "80050000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32809": {
+      "6": "80050001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32810": {
+      "6": "80050002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32811": {
+      "6": "80050003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32812": {
+      "6": "80050004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32813": {
+      "6": "80050005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32814": {
+      "6": "80050006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32815": {
+      "6": "80050007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32816": {
+      "6": "80060000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32817": {
+      "6": "80060001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32818": {
+      "6": "80060002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32819": {
+      "6": "80060003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32820": {
+      "6": "80060004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32821": {
+      "6": "80060005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32822": {
+      "6": "80060006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32823": {
+      "6": "80060007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32824": {
+      "6": "80070000",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32825": {
+      "6": "80070001",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32826": {
+      "6": "80070002",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32827": {
+      "6": "80070003",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32828": {
+      "6": "80070004",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32829": {
+      "6": "80070005",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32830": {
+      "6": "80070006",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     },
+     "32831": {
+      "6": "80070007",
+      "7": "0000",
+      "13": "1ca5394a0e521ca5",
+      "16": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 278,
+    "ids": [
+     65347
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "00",
+     "4": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "00",
+     "3": "00",
+     "4": "00",
+     "5": "01",
+     "8": "07f0",
+     "9": "00",
+     "10": "ffff",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   }
+  ],
+  "configuration": {
+   "hwModel": {
+    "v": "GS0110GH",
+    "kind": "product",
+    "src": "the model's own firmware"
+   },
+   "template": {
+    "v": "/etc/mibs/ptin_GS0110G.ini",
+    "kind": "product",
+    "src": "the model's own firmware"
+   },
+   "ptin_dmask": {
+    "v": "-x1",
+    "kind": "product",
+    "src": "omcid.sh: GS0110GH's third character is 0 -> -x1 (no VoIP init)"
+   },
+   "omcc_version": {
+    "v": "160",
+    "kind": "product",
+    "src": "omcid.sh: config_get omcc_version default 160 (etc/config/omci states none) -> -o160"
+   },
+   "omci_iop_mask": {
+    "v": "0",
+    "kind": "operator",
+    "src": "omcid.sh: fw_printenv omci_iop_mask, else uci omci.default.omci_iop_mask, else 0; the image states neither (a unit's environment seen in service has no such variable)"
+   },
+   "ptinIopMask": {
+    "not_known": "the unit's U-Boot ptinIopMask: 1 makes ONU2-G attribute 3 0x000a, anything else leaves the text's 0. Settled by the RF unit's environment or its upload",
+    "kind": "operator",
+    "src": "the model's own firmware"
+   },
+   "CID": {
+    "not_known": "the unit's U-Boot CID; etc/init.d/ptinenvupdate gives a GS0110GH with none CID 1 (a GS0100GH 2); with CID 1 /usr/sbin/ptinCid exits 1 and omcid's ME 7 commit arms a 10 s timer on a blank / PTIN / HWTC OLT. Settled by the RF unit's environment",
+    "kind": "operator",
+    "src": "the model's own firmware"
+   },
+   "lct": {
+    "v": "lct0 -> -g1 (ME 83 at 0x0101, not uploaded)",
+    "kind": "product",
+    "src": "omcid.sh: uci network.lct.ifname lct0 -> -g1 unless hw_validate=1; the ME 83 is the module's own too (omcid_me_lct.c, the same rule)"
+   },
+   "hw_validate": {
+    "v": "0",
+    "kind": "assumed",
+    "src": "a unit in service: hw_validate=1 (a factory state) drops -g; a unit seen in service holds 0"
+   },
+   "uni": {
+    "v": "one PPTP Ethernet UNI, 0x0101",
+    "kind": "module",
+    "src": "the text's ME 11 line; the 290 row is made beside each ME 11 the MIB holds"
+   },
+   "template_loader": {
+    "v": "the vendor's",
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   }
+  },
+  "builds": [
+   "3FE7SWS4040018"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: the model's own firmware"
+ },
+ "tables": {
+  "document": "ptin_3FE7SWS4040018",
+  "src": "DATA: the model's own firmware"
+ },
+ "policy": {
+  "absent_action": "2",
+  "get_undefined": "1",
+  "behaviours": [
+   "cp_type_any"
+  ]
+ },
+ "policy_src": "DATA: the model's own firmware"
+}

@@ -1,0 +1,11 @@
+{
+	"admin/system/flash": {
+		"action": {
+			"type": "view",
+			"path": "gpon/flash"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-flash", "luci-app-gpon" ]
+		}
+	}
+}

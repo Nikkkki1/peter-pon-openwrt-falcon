@@ -1,0 +1,4373 @@
+{
+ "format": "oem-model-1",
+ "id": "huawei_V300R013C00SPC106B087",
+ "label": "Huawei HG8010H, build V300R013C00SPC106B087",
+ "engine": {
+  "family": "huawei",
+  "takes": [
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "answers_src": "DATA: the model's own firmware",
+ "identity": {
+  "src": "NOT DECODED: the model's own firmware",
+  "256.1": {
+   "not_known": "the firmware's value of ONU-G vendor id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "256.2": {
+   "not_known": "the firmware's value of ONU-G version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "256.4": {
+   "not_known": "mode huawei: run-time — OMCI_ME_OntInit sets it from the GPON service's traffic-management byte, which the OLT's own Set of ONU-G or of ME 350 attribute 3 writes; a Get of 256.4 on a unit its Huawei OLT provisioned settles it",
+   "modes": {"third_party": {"v": 0}},
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "not_known": "the firmware's value of ONU2-G equipment id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "257.2": {
+   "not_known": "the firmware's value of ONU2-G OMCC version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.1": {
+   "not_known": "the firmware's value of software image 0 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.2": {
+   "not_known": "the firmware's value of software image 0 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.3": {
+   "not_known": "the firmware's value of software image 0 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.4": {
+   "not_known": "the firmware's value of software image 0 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.1": {
+   "not_known": "the firmware's value of software image 1 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.2": {
+   "not_known": "the firmware's value of software image 1 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.3": {
+   "not_known": "the firmware's value of software image 1 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.4": {
+   "not_known": "the firmware's value of software image 1 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA (the model's own firmware): the build makes one PPTP Ethernet UNI 0x0101 and a VEIP 0x0601 it never uploads (not_uploaded)"
+ },
+ "mib": {
+  "configuration": {
+   "board": {
+    "v": "HG8010Hv1.cfg",
+    "kind": "product",
+    "src": "the board's product-data file of etc/wap/dm.cfg: HG8010H: etc/wap/dm.cfg/pd_relation_5115s.cfg obj.board_ver = \"1\" -> HG8010Hv1.cfg (the only relation line naming an HG8010H file in this build; the SD5115S relation file)"
+   },
+   "forbid": {
+    "v": [],
+    "kind": "operator",
+    "src": "X_HW_ForbidUploadOtherOLT, the configuration's forbid list (modelled empty: the type tree's default; --forbid)"
+   },
+   "pd:5": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x6 rf_num"
+   },
+   "pd:1": {
+    "v": 1,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x1 eth_num"
+   },
+   "assumed:HW_XML_DBGetSiglePara": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:EventCenter_SubscribeEvent": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "ft:HW_AMP_FEATURE_CTC": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrdandnoveip.cfg"
+   },
+   "pd:3": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x8 wlan_num"
+   },
+   "assumed:OMCI_ALM_RegAlarm": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "ft:HW_AMP_FEATURE_EXT_MSG": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrdandnoveip.cfg"
+   },
+   "pd:4": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x3 pots_num"
+   },
+   "pd:19": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x9 tdm_num"
+   },
+   "spec:AMP_SPEC_TCONT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "assumed:OMCI_MIB_SetMeTestTable": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "spec:AMP_SPEC_GEMPORT_NUM": {
+    "v": "32",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "spec:AMP_SPEC_PQPERTCONT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "spec:AMP_SPEC_PQPERPORT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "assumed:OMCI_ALM_RegTCA": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_MIB_SetSpecMe": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:SpecPkt_Bpdu_SetPktAct": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "ft:BBSP_FT_OMCI_RINGCHK": {
+    "v": 0,
+    "kind": "product",
+    "src": "in no feature file of the board: the kernel's default list (not listed)"
+   },
+   "ft:HW_SSMP_FEATURE_TR069": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/ssmp/HG8010.cfg"
+   },
+   "assumed:HW_OS_MutexInit": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_TIMER_CreateRealTimer": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:10": {
+    "v": 1,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x2 eth_type"
+   },
+   "spec:AMP_SPEC_NOT_UPLOAD_ME": {
+    "v": null,
+    "kind": "product",
+    "src": "in no spec file of the board: the caller's default"
+   },
+   "ft:HW_AMP_FEATURE_FORBID_VEIP": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrdandnoveip.cfg"
+   },
+   "serial:OMCI_ME_GetSerialNum_EX": {
+    "v": "per unit",
+    "kind": "unit",
+    "src": "the unit's GPON serial: never a value here"
+   },
+   "assumed:HW_SWM_GetMainAreaSoftwareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "pd:17": {
+    "v": "HWTC",
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x13 vendor_id"
+   },
+   "pd:20": {
+    "v": 1,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0xa pon_num"
+   },
+   "assumed:HW_DM_GetUIHardWareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown (read under the modes third_party, huawei only)"
+   },
+   "assumed:BLL_GPON_GetTrafficManage": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GPON_SetTrafficManage": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:23": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x18 bak_batt"
+   },
+   "assumed:HW_XPON_GetBattAlarm_Policy": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_ONTG_SetBattAlarm": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "share:HW_DM_IsShareFuncsInit": {
+    "v": 0,
+    "kind": "assumed",
+    "src": "not registered: the product-data path is followed"
+   },
+   "pd:7": {
+    "v": 43,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0xc proc_id"
+   },
+   "pd:14": {
+    "v": "SFU",
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x11 pdt_type"
+   },
+   "assumed:BLL_GMAC_GetSRIndication": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GMAC_GetGemBlockLen": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GMAC_SetSFThreshold": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GMAC_SetSDThreshold": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GMAC_GetOnuResponseTime": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:HW_AMP_FT_PQ_REVERSE_PRI": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrdandnoveip.cfg (read under the modes huawei only)"
+   },
+   "assumed:BLL_PQ_SetRelatedPort": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_PQ_SetDropPrecedence": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_MSG_RpcCall": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "pd:22": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8010Hv1.cfg key 0x16 battery_cap"
+   },
+   "assumed:BLL_GPON_SetCosQueueMap": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GetOpticalData": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:HW_SWM_GetSystemPattern": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:DIAG_Telnet_GetBr0IPMask": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:DIAG_Telnet_OMCI_SetEntityInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_API_GetSysMainVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_API_GetSysStandbyVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:HW_SSMP_FEATURE_OMCI_LOAD": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/ssmp/HG8010.cfg"
+   },
+   "assumed:HW_OS_SemIdWait": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_OS_SemIdPost": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_API_SetOntUpgradeStatus": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_ME_Voip_SoftImageGetInitInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_MIB_SetAttByMeInstSeq": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_DM_GetUISoftwareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown (read under the modes huawei only)"
+   }
+  },
+  "builds": [
+   "HG8010H V300R013C00SPC106B087 board HG8010Hv1.cfg"
+  ],
+  "evidence": "provisional",
+  "upload": [
+   {
+    "src": "the model's own firmware",
+    "modes": [
+     "third_party"
+    ],
+    "records": [
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "0e00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0004"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0002"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0038"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07fc"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 8,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 8,
+      "mask": "000f"
+     },
+     {
+      "class": 278,
+      "id": 32768,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 340,
+      "id": 1537,
+      "mask": "e000"
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "fff8"
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "0007"
+     }
+    ]
+   },
+   {
+    "src": "the model's own firmware",
+    "modes": [
+     "huawei"
+    ],
+    "records": [
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "0e00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0004"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 2,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 3,
+      "mask": "0002"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0038"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07fc"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 8,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 8,
+      "mask": "000f"
+     },
+     {
+      "class": 278,
+      "id": 32768,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 340,
+      "id": 1537,
+      "mask": "e000"
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "fff8"
+     },
+     {
+      "class": 350,
+      "id": 0,
+      "mask": "0007"
+     },
+     {
+      "class": 353,
+      "id": 0,
+      "mask": "fc00"
+     },
+     {
+      "class": 353,
+      "id": 0,
+      "mask": "0200"
+     },
+     {
+      "class": 353,
+      "id": 1,
+      "mask": "fc00"
+     },
+     {
+      "class": 353,
+      "id": 1,
+      "mask": "0200"
+     },
+     {
+      "class": 367,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 370,
+      "id": 257,
+      "mask": "e000"
+     },
+     {
+      "class": 373,
+      "id": 0,
+      "mask": "fff8"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0800"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0400"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0200"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0100"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0080"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0020"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0010"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0008"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0004"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0002"
+     },
+     {
+      "class": 377,
+      "id": 0,
+      "mask": "0001"
+     },
+     {
+      "class": 65408,
+      "id": 0,
+      "mask": "fe00"
+     },
+     {
+      "class": 65411,
+      "id": 257,
+      "mask": "8000"
+     },
+     {
+      "class": 65414,
+      "id": 0,
+      "mask": "ff00"
+     },
+     {
+      "class": 65414,
+      "id": 0,
+      "mask": "00f0"
+     },
+     {
+      "class": 65415,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "0800"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "0400"
+     },
+     {
+      "class": 65417,
+      "id": 0,
+      "mask": "0300"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "2000"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "1000"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "0800"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "0400"
+     },
+     {
+      "class": 65417,
+      "id": 1,
+      "mask": "0300"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "c000"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "2000"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "1000"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "0800"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "0400"
+     },
+     {
+      "class": 65417,
+      "id": 2,
+      "mask": "0300"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "c000"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "2000"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "1000"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "0800"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "0400"
+     },
+     {
+      "class": 65417,
+      "id": 3,
+      "mask": "0300"
+     },
+     {
+      "class": 65423,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 65425,
+      "id": 0,
+      "mask": "fe00"
+     },
+     {
+      "class": 65426,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 130,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 256,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 370,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 351,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 350,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65414,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 373,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 375,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65423,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 352,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65408,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65411,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 367,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 50,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65415,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65417,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65425,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65426,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 377,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 353,
+      "mask": "c000"
+     },
+     {
+      "class": 65427,
+      "id": 65431,
+      "mask": "c000"
+     },
+     {
+      "class": 65431,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 65529,
+      "id": 0,
+      "mask": "f000"
+     }
+    ]
+   }
+  ],
+  "src": "DATA: the model's own firmware",
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "3": "00",
+     "4": "2020202020202020202020202020202020202020",
+     "6": "00",
+     "7": "00"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "3": "00",
+     "4": "2020202020202020202020202020202020202020",
+     "6": "00",
+     "7": "00"
+    },
+    "values_by_id": {
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "2": "01",
+     "6": "00",
+     "8": "00",
+     "10": "00",
+     "13": "02",
+     "14": "00000000"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "11": "00",
+      "12": "08"
+     },
+     "384": {
+      "1": "f8",
+      "11": "08",
+      "12": "40"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "2": "01",
+     "6": "00",
+     "8": "00",
+     "10": "00",
+     "13": "02",
+     "14": "00000000"
+    },
+    "values_by_id": {
+     "257": {
+      "11": "00",
+      "12": "08"
+     },
+     "384": {
+      "1": "f8",
+      "11": "08",
+      "12": "40"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "1": "2f",
+     "3": "00",
+     "5": "00",
+     "8": "07d0",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "3": "00",
+     "5": "00",
+     "8": "07d0",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00000000",
+     "2": "0000000000000000000000000000000000000000",
+     "3": "0000000000000000000000000000",
+     "4": "0000000000000000000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000",
+     "4": "0000",
+     "5": "0000",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "00000000",
+     "11": "00000000",
+     "12": "00000000",
+     "13": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000",
+     "15": "00000000000000000000000000000000000000000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "9": "00",
+     "10": "000000000000000000000000000000000000000000000000",
+     "11": "000000000000000000000000",
+     "12": "00",
+     "13": "0001"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "9": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "02",
+     "8": "01",
+     "9": "0020",
+     "11": "0078",
+     "13": "0000",
+     "14": "0001"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "02",
+     "8": "01",
+     "9": "0020",
+     "11": "0078",
+     "13": "0018",
+     "14": "0001"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "2": "01",
+     "3": "02"
+    },
+    "default_alloc_ids": [
+     32768
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "11": "ff",
+     "15": "81",
+     "16": "81"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "000e",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 277,
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "values": {
+     "1": "00",
+     "2": "1000",
+     "3": "0000",
+     "4": "0000",
+     "5": "0000",
+     "7": "0000",
+     "8": "01",
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "0000000000000000",
+     "14": "0000",
+     "15": "00",
+     "16": "00"
+    },
+    "values_by_id": {
+     "1": {
+      "6": "01010000"
+     },
+     "2": {
+      "6": "01010001"
+     },
+     "3": {
+      "6": "01010002"
+     },
+     "4": {
+      "6": "01010003"
+     },
+     "5": {
+      "6": "01010004"
+     },
+     "6": {
+      "6": "01010005"
+     },
+     "7": {
+      "6": "01010006"
+     },
+     "8": {
+      "6": "01010007"
+     },
+     "32768": {
+      "6": "80000000"
+     },
+     "32769": {
+      "6": "80000001"
+     },
+     "32770": {
+      "6": "80000002"
+     },
+     "32771": {
+      "6": "80000003"
+     },
+     "32772": {
+      "6": "80000004"
+     },
+     "32773": {
+      "6": "80000005"
+     },
+     "32774": {
+      "6": "80000006"
+     },
+     "32775": {
+      "6": "80000007"
+     },
+     "32776": {
+      "6": "80010000"
+     },
+     "32777": {
+      "6": "80010001"
+     },
+     "32778": {
+      "6": "80010002"
+     },
+     "32779": {
+      "6": "80010003"
+     },
+     "32780": {
+      "6": "80010004"
+     },
+     "32781": {
+      "6": "80010005"
+     },
+     "32782": {
+      "6": "80010006"
+     },
+     "32783": {
+      "6": "80010007"
+     },
+     "32784": {
+      "6": "80020000"
+     },
+     "32785": {
+      "6": "80020001"
+     },
+     "32786": {
+      "6": "80020002"
+     },
+     "32787": {
+      "6": "80020003"
+     },
+     "32788": {
+      "6": "80020004"
+     },
+     "32789": {
+      "6": "80020005"
+     },
+     "32790": {
+      "6": "80020006"
+     },
+     "32791": {
+      "6": "80020007"
+     },
+     "32792": {
+      "6": "80030000"
+     },
+     "32793": {
+      "6": "80030001"
+     },
+     "32794": {
+      "6": "80030002"
+     },
+     "32795": {
+      "6": "80030003"
+     },
+     "32796": {
+      "6": "80030004"
+     },
+     "32797": {
+      "6": "80030005"
+     },
+     "32798": {
+      "6": "80030006"
+     },
+     "32799": {
+      "6": "80030007"
+     },
+     "32800": {
+      "6": "80040000"
+     },
+     "32801": {
+      "6": "80040001"
+     },
+     "32802": {
+      "6": "80040002"
+     },
+     "32803": {
+      "6": "80040003"
+     },
+     "32804": {
+      "6": "80040004"
+     },
+     "32805": {
+      "6": "80040005"
+     },
+     "32806": {
+      "6": "80040006"
+     },
+     "32807": {
+      "6": "80040007"
+     },
+     "32808": {
+      "6": "80050000"
+     },
+     "32809": {
+      "6": "80050001"
+     },
+     "32810": {
+      "6": "80050002"
+     },
+     "32811": {
+      "6": "80050003"
+     },
+     "32812": {
+      "6": "80050004"
+     },
+     "32813": {
+      "6": "80050005"
+     },
+     "32814": {
+      "6": "80050006"
+     },
+     "32815": {
+      "6": "80050007"
+     },
+     "32816": {
+      "6": "80060000"
+     },
+     "32817": {
+      "6": "80060001"
+     },
+     "32818": {
+      "6": "80060002"
+     },
+     "32819": {
+      "6": "80060003"
+     },
+     "32820": {
+      "6": "80060004"
+     },
+     "32821": {
+      "6": "80060005"
+     },
+     "32822": {
+      "6": "80060006"
+     },
+     "32823": {
+      "6": "80060007"
+     },
+     "32824": {
+      "6": "80070000"
+     },
+     "32825": {
+      "6": "80070001"
+     },
+     "32826": {
+      "6": "80070002"
+     },
+     "32827": {
+      "6": "80070003"
+     },
+     "32828": {
+      "6": "80070004"
+     },
+     "32829": {
+      "6": "80070005"
+     },
+     "32830": {
+      "6": "80070006"
+     },
+     "32831": {
+      "6": "80070007"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "modes": [
+     "third_party"
+    ],
+    "values": {
+     "2": "0000",
+     "3": "02",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 329,
+    "ids": [
+     1537
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 340,
+    "ids": [
+     1537
+    ],
+    "values": {
+     "1": "01"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "02",
+     "3": "01",
+     "4": "02",
+     "5": "0000",
+     "6": "00000258",
+     "7": "01",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "0000",
+     "11": "0000",
+     "12": "00",
+     "13": "0000",
+     "14": "01080108",
+     "15": "053977053977",
+     "16": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 353,
+    "ids": [
+     0,
+     1
+    ],
+    "values_by_id": {
+     "0": {
+      "2": "01",
+      "3": "01",
+      "4": "01"
+     },
+     "1": {
+      "2": "00",
+      "3": "00",
+      "4": "00",
+      "5": "00000000"
+     }
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 367,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "0fe4",
+     "3": "0001",
+     "4": "0000"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 370,
+    "ids": [
+     257
+    ],
+    "values": {
+     "2": "01"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 373,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "01",
+     "3": "00",
+     "5": "01",
+     "6": "01",
+     "7": "01",
+     "8": "01",
+     "9": "ff80",
+     "10": "8000",
+     "11": "e000",
+     "12": "c000",
+     "13": "01"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 377,
+    "ids": [
+     0
+    ],
+    "values": {
+     "2": "00000000000000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000000000000000000000000000000000000000000000",
+     "5": "00000000000000000000000000000000000000000000000000",
+     "6": "00000000000000000000000000000000000000000000000000",
+     "7": "00000000000000000000000000000000000000000000000000",
+     "8": "00000000000000000000000000000000000000000000000000",
+     "9": "00000000000000000000000000000000000000000000000000",
+     "10": "00000000000000000000000000000000000000000000000000",
+     "11": "00000000000000000000000000000000000000000000000000",
+     "12": "00000000000000000000000000000000000000000000000000",
+     "13": "00000000000000000000000000000000000000000000000000",
+     "14": "00000000000000000000000000000000000000000000000000",
+     "15": "00000000000000000000000000000000000000000000000000",
+     "16": "00000000000000000000000000000000000000000000000000"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65408,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "3": "00",
+     "4": "00",
+     "5": "0000",
+     "6": "00000000",
+     "7": "00000000000000000000000000000000"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65411,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "01"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65414,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65415,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65417,
+    "ids": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "values": {
+     "1": "00",
+     "2": "00000000000000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000000000000000000000000000000000000000000000",
+     "5": "00000000000000000000000000000000000000000000000000",
+     "6": "00000000000000000000000000000000000000000000000000",
+     "7": "00000000000000000000000000000000000000000000000000",
+     "8": "02"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65423,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "01",
+     "3": "00",
+     "4": "01"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65425,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "5": "00000000",
+     "6": "0000",
+     "7": "00"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65426,
+    "ids": [
+     1
+    ],
+    "values": {
+     "1": "0000",
+     "2": "ffff"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65427,
+    "ids": [
+     50,
+     130,
+     256,
+     350,
+     351,
+     352,
+     353,
+     367,
+     370,
+     373,
+     375,
+     377,
+     65408,
+     65411,
+     65414,
+     65415,
+     65417,
+     65423,
+     65425,
+     65426,
+     65431
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "not stated in words: the ids are the firmware's own (src)",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65431,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "ffffffff"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65529,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544300",
+     "2": "01",
+     "3": "00",
+     "4": "02"
+    },
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "one instance, #0",
+    "src": "the model's own firmware"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 82,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 90,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 91,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 92,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 128,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 376,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 65424,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 65528,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   }
+  ],
+  "values_not_decoded": "the decode reads each instance's id (the firmware's registration table and its automatic instances per OLT type) and its upload flag, never the record bytes but those of the T-CONTs, priority queues and traffic schedulers (their creation records, which no writer rewrites before an upload): no other attribute value is stated, and an attribute no row states is not decoded, never zero. A recording of this build's own upload settles the uploaded attributes (none exists); a decode of each init function's record stores the rest"
+ },
+ "tables": {
+  "document": "huawei_V300R013C00SPC106B087",
+  "src": "DATA: the model's own firmware"
+ },
+ "policy_src": "the model's own firmware"
+}

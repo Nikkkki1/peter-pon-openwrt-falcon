@@ -1,0 +1,74 @@
+# vendor-files.tsv — the vendor files the GPON packages need (to install, or as a build input) and this tree does not carry (read by fetch-vendor-files.py).
+# SPDX-License-Identifier: GPL-2.0-only
+# Facts only: where each file goes, whether the build needs it, its mode, the sha256 of the bytes the build expects, where it
+# sits in a root file system of the module's firmware, and the rule (fetch-vendor-files.py RULES) that turns the vendor's file
+# into those bytes when they differ. No vendor content is in this file.
+# Columns (TAB-separated):
+#   path      under package/gpon/
+#   need      required (the build stops without it) · optional (installed when present)
+#   mode      the file's mode
+#   sha256    the expected bytes
+#   src       the file's path in a root file system, |-separated candidates (the vendor's place, and this firmware's)
+#   rule      - (the bytes are the vendor's) or a +-joined chain of rules applied to the vendor's file
+#   held_by   the inputs below known to yield the expected bytes (fetch-vendor-files.py output, informative)
+# The inputs held_by names (public firmware images of the module, by file name and sha256; M = a running module with any of
+# them or with this firmware, read over --ssh):
+# input A  huawei-ma5671a_new_busybox_kernel_19.07-squashfs.image (sha256 1a7a582e20d0605c1b1d7159b5473dc77a42b79a2b5ad0ce9a8c7b5356c756f2)
+# input B  OpenWRT_MA5671A.zip (sha256 ad3bf62c4b53e43e730dd8c3f39e6521e2fb1a437444c3d8459a7de1b57f8726), any of its three images
+# input C  huawei-ma5671a_new_busybox-squashfs-rel250925.image (sha256 a3b493fbdadd1be59ab1cd889e4515f8ebbe9a1ca5d76e352742826eba117a5b)
+# input M  a running module (--ssh) with this firmware: every file but the two EEPROM default images (this firmware has no
+#          vendor sfp_i2c program); one running A, B or C supplies what that image does
+gpon-stack-config/files/etc/mibs/alu_data_1g_8q.ini	required	0644	d2e2882e60ee8e4d71002165496b53442b3bfba791d2b7908651abbefbb68b19	etc/mibs/alu_data_1g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/alu_data_2g_8q.ini	required	0644	6c24eef0954dd14c34984f2ed3a5719ea93a68b43315a7c39988e43e5034edba	etc/mibs/alu_data_2g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/alu_data_4g_8q.ini	required	0644	19ea3a54fdc3cb3c3e902cf541e6b9d7ceb7a802566724d73408f77830629cd1	etc/mibs/alu_data_4g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/alu_voice_1g_8q.ini	required	0644	a2370ecd43cd51e1057c3e19465f6ff6c8dbd9c569d0f6d319f595fddb6b2908	etc/mibs/alu_voice_1g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/alu_voice_2g_8q.ini	required	0644	5a943a7b3519597eb42b5575ce13e2741b03dec167f0f224b5e942db01d30f55	etc/mibs/alu_voice_2g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/alu_voice_4g_8q.ini	required	0644	ba769dad5b079d8ec8dd562f3bb7dc358bd96db9d70a401583e30bd8fdd64f77	etc/mibs/alu_voice_4g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1g_4q.ini	required	0644	e78274a0dbc4dc832d9f3cfc21ec8c00e97d2579a01ae1bd096bdb8fd1beaf7f	etc/mibs/data_1g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1g_8q.ini	required	0644	3d60ab9f9dee40cfd9e97fb556e30403cbadc47af1aab305637315173c300817	etc/mibs/data_1g_8q.ini	change-markers	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1g_8q_us1280_ds512.ini	required	0644	046e5b37df9482c9acea43c44c922880d491c7434b81cc6f6116423c6ef1e229	etc/mibs/data_1g_8q_us1280_ds512.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1g_8q_us640_ds512.ini	required	0644	185f7f24c1d202e7356abcfd1218e4ab653b1277732462acff82b0663439b42e	etc/mibs/data_1g_8q_us640_ds512.ini	change-markers	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1v_4q.ini	required	0644	3a3d83d2a189e80819ced729e88aa2ac5ec4d591fc95a888288ed2aaeab16189	etc/mibs/data_1v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_1v_8q.ini	required	0644	9b0c814e09d39548678ea5e22c504659ccebcf2cb2c582568a2ca2d272e746ea	etc/mibs/data_1v_8q.ini	veip-default+me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_2g_4q.ini	required	0644	c6fcef9a90bd264fe31d1527d780a788339cc92af4ea0c8451c1ae06fe44e2ae	etc/mibs/data_2g_4q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_2g_8q.ini	required	0644	3cf675f426dc95dc00de05314c39a5293221e1bb9b107256529c55629d9f154b	etc/mibs/data_2g_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_2v_4q.ini	required	0644	2a3d6b0a0e32ecbdbad77fbead1cbaf36a26e57b4fad21ffe6cb0906cdd5ffc3	etc/mibs/data_2v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_2v_8q.ini	required	0644	c25f3105d51a1ff748cad48305288ba79295a71c950d2b9adce562a368167b2e	etc/mibs/data_2v_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_4g_4q.ini	required	0644	f589071a1da54460b48e4ebde98624ab586933bdd5a142cd6514fcb9827a849b	etc/mibs/data_4g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_4g_8q.ini	required	0644	934ab8791537ecb31ade44031a1387cca380ffc40c294152d3df4a6aeac12155	etc/mibs/data_4g_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_4v_4q.ini	required	0644	432e663a70c816c080352450077edc60c630e46607b176d2ec3a56d692061e7b	etc/mibs/data_4v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_4v_8q.ini	required	0644	0a9f9f89254d4a161a7986340e65e1e99c939cf301279179aa259834208b32b8	etc/mibs/data_4v_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/data_8g_4q.ini	required	0644	3ee6695cfa924055a1f03f3497e6e399dceb23bd9a459536c11827d3c4383a44	etc/mibs/data_8g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/ds_data_1g_8q.ini	required	0644	5ff80dc1475051257a45377552d9e8d09762ad7c83d73435b3a29d1939f80376	etc/mibs/ds_data_1g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/nameless.ini	required	0644	f7e12525d4e176981cd2ece38994914302b4fc8448e47224e94c5033f2b62a81	etc/mibs/nameless.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/trunk_2g_8q.ini	required	0644	d843da792718260916b78ead442e3cd3085a76dbb63433bca15492be1a31fe96	etc/mibs/trunk_2g_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_1g_4q.ini	required	0644	3a105e72e5cea3301144346f7bf55688e3e072cd13b997dc061ccdcac47e1940	etc/mibs/voice_1g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_1g_8q.ini	required	0644	092cfef53633f29793ce220bcf27b99569120a064345f41cf12764828e6f3804	etc/mibs/voice_1g_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_1v_4q.ini	required	0644	f1e1aa902521e6c192abf1e1737187a60b51f49f338ec57b059669ec833426d1	etc/mibs/voice_1v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_1v_8q.ini	required	0644	496980e562dbb45d765f3e655eb050e1fbc76f12445d4043d5a6303d12c37226	etc/mibs/voice_1v_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_2g_4q.ini	required	0644	1d6bc9d6997dfd0f67192d7fee99923f8cd6e7d74c31da82f8002fae3b4f9230	etc/mibs/voice_2g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_2g_8q.ini	required	0644	4120ab472567fac4664f157f3d9e160cbe719419a8fdeb1b7316944b401bea08	etc/mibs/voice_2g_8q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_2v_4q.ini	required	0644	bf44d65a8154473a2737ab5588248a607e1c9ebd61909d88e53de7e1c422510f	etc/mibs/voice_2v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_2v_8q.ini	required	0644	cdcdd3e12b697303c6fc7570893e8d228cf42aa81b8fa285648f62bc81bd158f	etc/mibs/voice_2v_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_4g_4q.ini	required	0644	15cebf3fc3dd4f04e8d28d6a70a6d2ba3f68d5866b2f7bdce1419b6ddf1db9c9	etc/mibs/voice_4g_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_4g_8q.ini	required	0644	a825e520d9d5591e9247c311bc47ad336b3bb8c451b68a96ff15362ebd9e4863	etc/mibs/voice_4g_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_4v_4q.ini	required	0644	fa66da1610c74f5ed1cab5a2ab975a61f0adcccdda281ec212e4f3e4251a6e51	etc/mibs/voice_4v_4q.ini	-	A,B,C,M
+gpon-stack-config/files/etc/mibs/voice_4v_8q.ini	required	0644	4fb7fab84d7406dc919010162b9d1e362fd1b27bcbe23d01cbc3a5b0cadde74c	etc/mibs/voice_4v_8q.ini	me131	A,B,C,M
+gpon-stack-config/files/etc/config/goi_config	required	0755	518935c5f3cba0af617ebae551a1d8668df4444a8e064dc037fd5e6e08d027fa	etc/config/goi_config	-	A,B,C,M
+gpon-stack-config/files/etc/config/goi_defaults	required	0755	1ea5420b06bc995b110a2855daa7fff39193e8ff1f9dd786fc006f0c86079561	etc/config/goi_defaults	goi-rogue	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_age	required	0755	5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9	etc/optic/goi_age	-	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_table_laser_ref.csv	required	0755	312fa5a7ad28973aa8bee29c9a2aa559e720510f8d2c5225c0a210bcad500d35	etc/optic/goi_table_laser_ref.csv	-	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_table_laser_ref_base.csv	required	0755	8a49c77db5558f40dc038afd8c881c15826373177f8b7b9540c3fe72d99e86bf	etc/optic/goi_table_laser_ref_base.csv	-	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_table_rssi1490_corr.csv	required	0755	92f0391fc6e3f10c17530e295d065ca041d5102cd543781cca2cfd68a270a157	etc/optic/goi_table_rssi1490_corr.csv	-	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_table_text_corr.csv	required	0755	af487a61382025bf39e535dc156902ec2f8118ef78a47c28741ccab09b644fa7	etc/optic/goi_table_text_corr.csv	-	A,B,C,M
+gpon-stack-config/files/etc/optic/goi_table_vapd_bd.csv	required	0755	fba3ae0d6dfe8d9a9f6b31b206026206294f15f7b4b7d4e6f11df2f28dcf919e	etc/optic/goi_table_vapd_bd.csv	-	A,B,C,M
+gpon-stack-config/files/etc/goiupgrade.conf	required	0644	aa3d7e4de84d9c9a3e169ae5159f7ca6535d087b87850037c37f061e1c3aff99	etc/goiupgrade.conf	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/falcon_gpe_fw.bin	required	0644	3fcd99ad78181609033ebcc63028d1ba64a228d2b5fc5aabb3469b6985fc60a2	lib/firmware/sfu/falcon_gpe_fw.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse0.bin	required	0644	6a7c9e5ea6f61db00ab693ea596bc2dcaba2385db299289c9d04b9a3138c995d	lib/firmware/sfu/tse0.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse1.bin	required	0644	20127a6c0a64f3fe639435dbd49961d549e1cd7e46b888952a4909889d9f9e86	lib/firmware/sfu/tse1.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse2.bin	required	0644	4816e767f7668a26cd6ddd33b4321917b3db4f71f02ea98563bc4e3135dbef3d	lib/firmware/sfu/tse2.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse3.bin	required	0644	024eed1725a961316f86441bacfb1ff824395e3b7e4e232582c056af32e7d94e	lib/firmware/sfu/tse3.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse4.bin	required	0644	1d0bb1fddcc482f0adfd37934a75da20ffa06631ca23d1deffa279ab7c72e78a	lib/firmware/sfu/tse4.bin	-	A,B,C,M
+gpon-stack-firmware/files/lib/firmware/sfu/tse5.bin	required	0644	4f28feec86f61079e0400de5fa53d177ef6d8f9960d64b4cefee2f390571d817	lib/firmware/sfu/tse5.bin	-	A,B,C,M
+omci-utils-ng/vendor/sfp_default_a0.bin	required	0644	d843f43b37bfc6f445b322aa3337c14fc598f29d1695c84d6bacd4d4536d441d	opt/lantiq/bin/sfp_i2c	embedded:256	A,B,C
+omci-utils-ng/vendor/sfp_default_a2.bin	required	0644	e0576ddc6682c835c769b9397d8cb3c148e5da7f19f540fe6d4937ba70b969b5	opt/lantiq/bin/sfp_i2c	embedded:384	A,B,C

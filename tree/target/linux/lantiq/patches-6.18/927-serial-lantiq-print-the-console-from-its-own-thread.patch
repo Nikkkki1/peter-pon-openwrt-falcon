@@ -1,0 +1,230 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] serial: lantiq: print the console from its own thread (nbcon)
+
+A legacy console is written by whoever calls printk(): console_emit_next_record() wraps con->write() in
+printk_safe_enter_irqsave(), and lqasc_console_write() also held the port's lock with interrupts off for the
+whole string. At 115,200 baud a 90-character line kept interrupts off for ~9 ms on the printing CPU, and the
+MA5671A's GPON drivers print from CPU0, whose interrupts are the downstream frame path (measured:
+about half the timer interrupts due while printing were lost).
+
+Make the ASC console an nbcon console. A printk() now stores the record and wakes the console's printer thread
+(pr/ttyLTQ0), which writes the line with interrupts enabled: its device lock is the port lock taken WITHOUT
+disabling interrupts (no interrupt handler of this driver takes the port lock: they use ltq_port->lock), and each
+character takes ltq_port->lock only around its one FIFO register write, after waiting for room with interrupts
+on. On a falcon SMP kernel the thread is kept off the GPON drivers' CPU (gpon_island.h). Emergency and panic
+output is written at once by write_atomic(), as nbcon intends. ramoops, a legacy console, is still written in
+the printk() context (a copy into RAM), so it keeps every line as it is printed.
+
+
+diff -urN a/drivers/tty/serial/lantiq.c b/drivers/tty/serial/lantiq.c
+--- a/drivers/tty/serial/lantiq.c
++++ b/drivers/tty/serial/lantiq.c
+@@ -11,6 +11,7 @@
+ #include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/console.h>
++#include <linux/cpumask.h>
+ #include <linux/device.h>
+ #include <linux/init.h>
+ #include <linux/io.h>
+@@ -22,6 +23,9 @@
+ #include <linux/serial.h>
+ #include <linux/serial_core.h>
+ #include <linux/slab.h>
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++#include <gpon_island.h>
++#endif
+ #include <linux/sysrq.h>
+ #include <linux/tty.h>
+ #include <linux/tty_flip.h>
+@@ -116,6 +120,7 @@
+ 	unsigned int		err_irq;
+ 	unsigned int		common_irq;
+ 	spinlock_t		lock; /* exclusive access for multi core */
++	bool			console_line_ended; /* the console's last character was a newline */
+ 
+ 	const struct ltq_soc_data	*soc;
+ };
+@@ -608,22 +613,104 @@
+ 	uart_console_write(port, s, count, lqasc_console_putchar);
+ }
+ 
++/*
++ * The console is an nbcon console (CON_NBCON). printk() only stores a record; the console's printer thread
++ * (pr/ttyLTQ0) writes it through lqasc_console_write_thread() with interrupts ENABLED, and an emergency or a panic
++ * writes it at once through lqasc_console_write_atomic(). The legacy path wrote every line in the printk() caller's
++ * context with interrupts off for the whole line (printk_safe_enter_irqsave() around con->write(), and ltq_port->lock
++ * here): ~87 us a character at 115,200 baud, ~9 ms a 90-character line, on whatever CPU printed - CPU0, the GPON
++ * drivers' CPU, for every line they print.
++ *
++ * device_lock is the port lock taken WITHOUT disabling interrupts. It excludes the tty side (the serial core takes the
++ * port lock - and with it the nbcon ownership - around every hardware operation it asks of the driver), which is what
++ * the printer thread needs so its nbcon acquire never spins. No interrupt handler of this driver takes the port lock:
++ * lqasc_tx_int / lqasc_rx_int / lqasc_err_int / lqasc_irq use ltq_port->lock, so a hard interrupt on the printing CPU
++ * cannot deadlock on it. The hardware itself (the TX FIFO, which the TX interrupt also fills) is shared through
++ * ltq_port->lock, taken per character around ONE register write, after waiting for FIFO room with interrupts on
++ * (the TX interrupt may take the room between the wait and the lock: then it waits again).
++ */
+ static void
+-lqasc_console_write(struct console *co, const char *s, u_int count)
++lqasc_console_putchar_thread(struct uart_port *port, unsigned char ch)
+ {
+-	struct ltq_uart_port *ltq_port;
++	struct ltq_uart_port *ltq_port = to_ltq_uart_port(port);
+ 	unsigned long flags;
++	bool sent = false;
+ 
+-	if (co->index >= MAXPORTS)
++	while (!sent) {
++		while (!lqasc_tx_ready(port))
++			cpu_relax();
++		spin_lock_irqsave(&ltq_port->lock, flags);
++		if (lqasc_tx_ready(port)) {
++			writeb(ch, port->membase + LTQ_ASC_TBUF);
++			sent = true;
++		}
++		spin_unlock_irqrestore(&ltq_port->lock, flags);
++	}
++}
++
++static void
++lqasc_console_device_lock(struct console *co, unsigned long *flags)
++{
++	spin_lock(&lqasc_port[co->index]->port.lock);
++}
++
++static void
++lqasc_console_device_unlock(struct console *co, unsigned long flags)
++{
++	spin_unlock(&lqasc_port[co->index]->port.lock);
++}
++
++static void
++lqasc_console_write_thread(struct console *co, struct nbcon_write_context *wctxt)
++{
++	struct ltq_uart_port *ltq_port = lqasc_port[co->index];
++	unsigned int i, len = READ_ONCE(wctxt->len);
++
++	if (!ltq_port || !ltq_port->port.membase)
+ 		return;
+ 
+-	ltq_port = lqasc_port[co->index];
+-	if (!ltq_port)
++	/*
++	 * One character per unsafe section, and the wait for FIFO room (two places: a newline goes out as CR LF) outside
++	 * it: an emergency on this CPU (a WARN in an interrupt handler) can take the console over between two of them.
++	 */
++	for (i = 0; i < len; i++) {
++		while (FIELD_GET(ASCFSTAT_TXFREEMASK,
++				 __raw_readl(ltq_port->port.membase + LTQ_ASC_FSTAT)) < 2)
++			cpu_relax();
++		if (!nbcon_enter_unsafe(wctxt))
++			return;
++		uart_console_write(&ltq_port->port, wctxt->outbuf + i, 1,
++				   lqasc_console_putchar_thread);
++		ltq_port->console_line_ended = (wctxt->outbuf[i] == '\n');
++		if (!nbcon_exit_unsafe(wctxt))
++			return;
++	}
++}
++
++/*
++ * Any context, interrupts off (nbcon_atomic_flush_pending_con disables them): no lock. A TX interrupt on another CPU
++ * can still put tty bytes between two of ours - cosmetic, and only while a shell is writing at an oops or a panic.
++ */
++static void
++lqasc_console_write_atomic(struct console *co, struct nbcon_write_context *wctxt)
++{
++	struct ltq_uart_port *ltq_port = lqasc_port[co->index];
++	unsigned int len;
++
++	if (!ltq_port || !ltq_port->port.membase)
+ 		return;
+ 
+-	spin_lock_irqsave(&ltq_port->lock, flags);
+-	lqasc_serial_port_write(&ltq_port->port, s, count);
+-	spin_unlock_irqrestore(&ltq_port->lock, flags);
++	if (!nbcon_enter_unsafe(wctxt))
++		return;
++
++	/* a line the printer thread was cut off in is ended first */
++	if (!ltq_port->console_line_ended)
++		uart_console_write(&ltq_port->port, "\n", 1, lqasc_console_putchar);
++	len = wctxt->len;
++	uart_console_write(&ltq_port->port, wctxt->outbuf, len, lqasc_console_putchar);
++	ltq_port->console_line_ended = !len || wctxt->outbuf[len - 1] == '\n';
++
++	nbcon_exit_unsafe(wctxt);
+ }
+ 
+ static int __init
+@@ -644,6 +731,7 @@
+ 		return -ENODEV;
+ 
+ 	port = &ltq_port->port;
++	ltq_port->console_line_ended = true;
+ 
+ 	if (!IS_ERR(ltq_port->clk))
+ 		clk_prepare_enable(ltq_port->clk);
+@@ -657,10 +745,13 @@
+ 
+ static struct console lqasc_console = {
+ 	.name =		"ttyLTQ",
+-	.write =	lqasc_console_write,
++	.write_atomic =	lqasc_console_write_atomic,
++	.write_thread =	lqasc_console_write_thread,
++	.device_lock =	lqasc_console_device_lock,
++	.device_unlock = lqasc_console_device_unlock,
+ 	.device =	uart_console_device,
+ 	.setup =	lqasc_console_setup,
+-	.flags =	CON_PRINTBUFFER,
++	.flags =	CON_PRINTBUFFER | CON_NBCON,
+ 	.index =	-1,
+ 	.data =		&lqasc_reg,
+ };
+@@ -695,10 +786,36 @@
+ OF_EARLYCON_DECLARE(lantiq, "lantiq,asc", lqasc_serial_early_console_setup);
+ OF_EARLYCON_DECLARE(lantiq, "intel,lgm-asc", lqasc_serial_early_console_setup);
+ 
++/*
++ * The printer thread busy-waits for FIFO room through a whole line (interrupts on, but a PREEMPT_NONE kernel does not
++ * preempt it): on a falcon SMP kernel keep it off the GPON drivers' CPU, whose threads it would delay. Called once the
++ * console is registered (register_console() starts the thread when no boot console is left).
++ */
++static void lqasc_console_thread_place(struct uart_port *port)
++{
++#if defined(CONFIG_SOC_FALCON) && defined(CONFIG_SMP)
++	struct cpumask cpus;
++
++	if (!uart_console(port))
++		return;
++	cpumask_andnot(&cpus, cpu_online_mask, cpumask_of(GPON_ISLAND_CPU));
++	if (cpumask_empty(&cpus))
++		return;
++	console_list_lock();
++	if (lqasc_console.kthread)
++		set_cpus_allowed_ptr(lqasc_console.kthread, &cpus);
++	console_list_unlock();
++#endif
++}
++
+ #define LANTIQ_SERIAL_CONSOLE	(&lqasc_console)
+ 
+ #else
+ 
++static void lqasc_console_thread_place(struct uart_port *port)
++{
++}
++
+ #define LANTIQ_SERIAL_CONSOLE	NULL
+ 
+ #endif /* CONFIG_SERIAL_LANTIQ_CONSOLE */
+@@ -894,6 +1011,8 @@
+ 	platform_set_drvdata(pdev, ltq_port);
+ 
+ 	ret = uart_add_one_port(&lqasc_reg, port);
++	if (!ret)
++		lqasc_console_thread_place(port);
+ 
+ 	return ret;
+ }

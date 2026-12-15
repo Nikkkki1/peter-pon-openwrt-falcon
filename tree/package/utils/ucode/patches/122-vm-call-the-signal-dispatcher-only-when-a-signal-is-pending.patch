@@ -1,0 +1,45 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] vm: call the signal dispatcher only when a signal is pending
+
+uc_vm_execute_chunk() called uc_vm_signal_dispatch() after EVERY
+instruction; with nothing raised it returns at once, but the call and its
+loop over the 64-bit raised masks cost ~3 % of all instructions of a LuCI
+request on a 400 MHz MIPS (an icount profile).
+Test the masks inline and call only when one is set; the dispatcher itself
+is unchanged.
+
+
+--- a/vm.c
++++ b/vm.c
+@@ -3455,6 +3455,18 @@
+ 	}
+ }
+ 
++static inline bool
++uc_vm_signal_pending(uc_vm_t *vm)
++{
++	size_t i;
++
++	for (i = 0; i < ARRAY_SIZE(vm->signal.raised); i++)
++		if (vm->signal.raised[i])
++			return true;
++
++	return false;
++}
++
+ static uc_vm_status_t
+ uc_vm_execute_chunk(uc_vm_t *vm)
+ {
+@@ -3775,8 +3787,10 @@
+ 		if (insn == I_EXPORT && frame->ip[0] == I_EXPORT)
+ 			continue;
+ 
+-		/* run handler for signal(s) delivered during previous instruction */
+-		if (uc_vm_signal_dispatch(vm) != EXCEPTION_NONE)
++		/* run handler for signal(s) delivered during previous instruction;
++		 * the call only when one is pending (it ran after every instruction) */
++		if (uc_vm_signal_pending(vm) &&
++		    uc_vm_signal_dispatch(vm) != EXCEPTION_NONE)
+ 			goto exception;
+ 
+ 		/* check for break request */

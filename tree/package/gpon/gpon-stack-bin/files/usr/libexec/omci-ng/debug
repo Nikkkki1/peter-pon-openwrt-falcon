@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# debug — the "one click" state collection. The monitor runs it before it reboots the module (when the reboot log is
+# enabled) and keeps the result as /root/one_click. Each block is a header line followed by one command's standard output;
+# standard error goes wherever the caller's goes.
+
+out=/tmp/log/one_click
+
+# block TITLE COMMAND [ARG...]: the header, then the command's output
+block() {
+	echo "##### $1 #####" >> "$out"
+	shift
+	"$@" >> "$out"
+}
+
+# top_dump TITLE TOOL: the tool's batch mode writes every page to /tmp/gtop.txt, which is appended
+top_dump() {
+	echo "##### $1 #####" >> "$out"
+	"$2" -b
+	cat /tmp/gtop.txt >> "$out"
+}
+
+: > "$out"
+block "omcid log" cat /tmp/log/omcid_debug
+block "omcid version" omcid -v
+block "memory" cat /proc/meminfo
+block "processes" ps
+block "last reset cause (register 0x1f20000c)" onu onurg 32 0x1f20000c
+echo "reset cause values: 1 power-on, 2 reset pin, 3 watchdog, 4 software, 5 PLOAM message, 6 unknown" >> "$out"
+block "uptime" cat /proc/uptime
+block "date" date
+block "interfaces" ifconfig
+block "boot loader environment" fw_printenv
+block "kernel log" dmesg
+top_dump "GPON counters (gtop)" gtop
+top_dump "optic counters (otop)" otop
+block "GPON serial number" onu gtcsng
+block "OMCI managed entities" omci_pipe md
+block "OMCI managed entities, detailed" omci_pipe mda

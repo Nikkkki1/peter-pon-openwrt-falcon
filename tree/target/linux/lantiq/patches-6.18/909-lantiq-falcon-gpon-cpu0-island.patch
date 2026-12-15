@@ -1,0 +1,164 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] lantiq: falcon: the GPON drivers' CPU on an SMP kernel (gpon_island)
+
+The GPON modules implement the vendor's 7.5.1 drivers' concurrency model, which is exact on one CPU without preemption. On an SMP kernel they
+run only on CPU0: gpon_island.h is the contract (pin a user task on its first GPON call, run a kernel-context entry on
+CPU0's kworker, bind their kernel threads, report — never hide — GPON code found running elsewhere); /proc/gpon_island
+shows the counters. A UP kernel compiles none of it.
+
+
+--- a/arch/mips/lantiq/falcon/Makefile
++++ b/arch/mips/lantiq/falcon/Makefile
+@@ -1,2 +1,3 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-y := prom.o reset.o sysctrl.o
++obj-$(CONFIG_SMP) += gpon_island.o
+--- /dev/null
++++ b/arch/mips/lantiq/falcon/gpon_island.c
+@@ -0,0 +1,90 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * gpon_island.c — the GPON drivers' CPU on an SMP kernel: see gpon_island.h.
++ */
++#include <linux/atomic.h>
++#include <linux/cpumask.h>
++#include <linux/export.h>
++#include <linux/init.h>
++#include <linux/kthread.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/workqueue.h>
++#include <gpon_island.h>
++
++static atomic_t island_pinned = ATOMIC_INIT(0);		/* user tasks pinned to the island by their first GPON call */
++static atomic_t island_remote = ATOMIC_INIT(0);		/* gpon_island_call()s run on the island's kworker */
++static atomic_t island_violations = ATOMIC_INIT(0);	/* GPON code found running off the island */
++static atomic_t island_refused = ATOMIC_INIT(0);	/* entries refused: the task could not be placed on the island */
++static char island_last[TASK_COMM_LEN + 48];	/* the last task pinned: comm[pid] and its first call (/proc only) */
++static DEFINE_SPINLOCK(island_last_lock);
++
++void __gpon_island_violation(const char *who)
++{
++	atomic_inc(&island_violations);
++	WARN_ONCE(1, "gpon_island: %s ran on CPU%d, not CPU%d\n", who, raw_smp_processor_id(), GPON_ISLAND_CPU);
++	pr_err_ratelimited("gpon_island: %s ran on CPU%d, not CPU%d (%s[%d])\n", who, raw_smp_processor_id(),
++			   GPON_ISLAND_CPU, current->comm, task_pid_nr(current));
++}
++EXPORT_SYMBOL_GPL(__gpon_island_violation);
++
++int gpon_island_enter(const char *who)
++{
++	might_sleep();
++	if (cpumask_subset(current->cpus_ptr, cpumask_of(GPON_ISLAND_CPU)))
++		return 0;
++	if ((current->flags & PF_KTHREAD) || set_cpus_allowed_ptr(current, cpumask_of(GPON_ISLAND_CPU))) {
++		/* a kernel thread must come through gpon_island_call(); a user task the scheduler will not move (a cpuset):
++		 * refuse the call rather than run the drivers off the island */
++		atomic_inc(&island_refused);
++		pr_err_ratelimited("gpon_island: %s refused for %s[%d]: it cannot be placed on CPU%d\n", who, current->comm,
++				   task_pid_nr(current), GPON_ISLAND_CPU);
++		return -EBUSY;
++	}
++	atomic_inc(&island_pinned);
++	/* counted and named in /proc/gpon_island, not logged: every `onu` / `optic` CLI run is a new task (pon_watch alone
++	   starts some every few seconds), so a line per pin would flood the kernel log */
++	spin_lock(&island_last_lock);
++	snprintf(island_last, sizeof(island_last), "%s[%d] %s", current->comm, task_pid_nr(current), who);
++	spin_unlock(&island_last_lock);
++	pr_debug("gpon_island: %s[%d] now runs on CPU%d only (its first GPON call: %s)\n", current->comm,
++		 task_pid_nr(current), GPON_ISLAND_CPU, who);
++	if (unlikely(raw_smp_processor_id() != GPON_ISLAND_CPU))
++		__gpon_island_violation(who);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(gpon_island_enter);
++
++long gpon_island_call(long (*fn)(void *), void *arg, const char *who)
++{
++	might_sleep();
++	if (cpumask_subset(current->cpus_ptr, cpumask_of(GPON_ISLAND_CPU)))
++		return fn(arg);
++	atomic_inc(&island_remote);
++	return work_on_cpu(GPON_ISLAND_CPU, fn, arg);
++}
++EXPORT_SYMBOL_GPL(gpon_island_call);
++
++void gpon_island_kthread_bind(struct task_struct *t)
++{
++	kthread_bind(t, GPON_ISLAND_CPU);
++}
++EXPORT_SYMBOL_GPL(gpon_island_kthread_bind);
++
++static int gpon_island_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "cpu: %d\npinned_tasks: %d\nremote_calls: %d\nrefused: %d\nviolations: %d\n", GPON_ISLAND_CPU,
++		   atomic_read(&island_pinned), atomic_read(&island_remote), atomic_read(&island_refused),
++		   atomic_read(&island_violations));
++	spin_lock(&island_last_lock);
++	seq_printf(m, "last_pinned: %s\n", island_last[0] ? island_last : "-");
++	spin_unlock(&island_last_lock);
++	return 0;
++}
++
++static int __init gpon_island_init(void)
++{
++	proc_create_single("gpon_island", 0444, NULL, gpon_island_show);
++	return 0;
++}
++device_initcall(gpon_island_init);
+--- /dev/null
++++ b/arch/mips/include/asm/mach-lantiq/falcon/gpon_island.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * gpon_island.h — the CPU the GPON drivers run on.
++ *
++ * The GPON modules (mod_onu, mod_optic, mod_onu_netdev, mod_onu_led_trigger, mod_sfp_i2c) and drv_ifxos implement
++ * the vendor's 7.5.1 concurrency model, which is exact on ONE CPU without preemption: its lock primitive takes no lock in mode 1,
++ * ioctls serialise per file descriptor, and process contexts interleave only where one of them sleeps. On an SMP kernel
++ * they keep that model by running ONLY on GPON_ISLAND_CPU — every interrupt, kernel thread, timer and work item of theirs
++ * is placed there, and every entry from outside (a system call, a netdev operation, a notifier) reaches them there:
++ *   gpon_island_enter()   a user task entering with access to its own memory (ioctl, read, write, poll, proc): the task
++ *                         is pinned to the island from that call on (counted; /proc/gpon_island names the last one)
++ *   gpon_island_call()    any task context that does not need user memory (open/release from a kworker, netdev ops,
++ *                         notifiers): fn runs on the island — directly when the caller already lives there, else on the
++ *                         island's kworker (work_on_cpu); the caller's affinity is never changed
++ *   gpon_island_kthread_bind()  a kernel thread of theirs, before its first wake-up
++ *   gpon_island_assert()  atomic contexts (interrupt handlers, timers, work items, callbacks): placed there by
++ *                         construction; anything else is a defect, reported (WARN once, counted), never hidden
++ * /proc/gpon_island shows the counters. On a UP kernel everything here is a no-op.
++ */
++#ifndef _GPON_ISLAND_H
++#define _GPON_ISLAND_H
++
++#include <linux/sched.h>
++#include <linux/smp.h>
++
++#define GPON_ISLAND_CPU		0
++
++#ifdef CONFIG_SMP
++int gpon_island_enter(const char *who);
++long gpon_island_call(long (*fn)(void *), void *arg, const char *who);
++void gpon_island_kthread_bind(struct task_struct *t);
++void __gpon_island_violation(const char *who);
++
++/* true when the current context cannot run anywhere but the island: on it in a context that cannot move (interrupt, softirq,
++ * bottom halves or interrupts disabled — a netdev xmit, a spinlocked callback; preempt_count tracks the irq/softirq/BH bits even
++ * without PREEMPT_COUNT, and a PREEMPT_NONE task that does not sleep is not migrated), or a task whose affinity is the island */
++static inline bool gpon_island_here(void)
++{
++	if (raw_smp_processor_id() != GPON_ISLAND_CPU)
++		return false;
++	return !in_task() || in_softirq() || irqs_disabled() ||
++	       cpumask_subset(current->cpus_ptr, cpumask_of(GPON_ISLAND_CPU));
++}
++#define gpon_island_assert(who)	do { if (unlikely(raw_smp_processor_id() != GPON_ISLAND_CPU)) __gpon_island_violation(who); } while (0)
++#else
++static inline int gpon_island_enter(const char *who) { return 0; }
++static inline long gpon_island_call(long (*fn)(void *), void *arg, const char *who) { return fn(arg); }
++static inline void gpon_island_kthread_bind(struct task_struct *t) { }
++static inline bool gpon_island_here(void) { return true; }
++#define gpon_island_assert(who)	do { } while (0)
++#endif
++
++#endif

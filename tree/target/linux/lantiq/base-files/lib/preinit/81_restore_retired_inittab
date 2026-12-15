@@ -1,0 +1,18 @@
+
+restore_retired_inittab() {
+	local retired="7e227ed6222044dfcc609e5cefaeea361a1a25093c9e93680a7b414fad22e82f  -"
+
+	[ -f /rom/etc/inittab ] && [ -f /etc/inittab ] || return 0
+	# with the overlay's upper layer at /overlay/upper (mount_root, 80_mount_root) and no inittab in it, /etc/inittab is the
+	# image's own: nothing to compare, no process started
+	[ -d /overlay/upper ] && [ ! -e /overlay/upper/etc/inittab ] && [ ! -L /overlay/upper/etc/inittab ] && return 0
+	[ "$(sha256sum < /etc/inittab)" = "$retired" ] || return 0
+	cp /rom/etc/inittab /etc/inittab.new && mv /etc/inittab.new /etc/inittab || {
+		rm -f /etc/inittab.new
+		return 0
+	}
+	sync
+	echo "<6>preinit: /etc/inittab was the retired lantiq default; the image's own restored" > /dev/kmsg
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main restore_retired_inittab

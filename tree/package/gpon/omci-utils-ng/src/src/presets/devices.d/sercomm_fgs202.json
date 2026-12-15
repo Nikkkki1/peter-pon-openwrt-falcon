@@ -1,0 +1,22 @@
+{
+ "name": "sercomm_fgs202",
+ "label": "Sercomm FGS202 (TIM)",
+ "oem": "Sercomm FGS202 GPON SFP ONT for TIM Italy (FALC ON-SR, eCos, no DRAM), the Lantiq OMCI daemon 7.5.1 in Sercomm's image, firmware SCOMFGS202306",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
+ "match": [
+  {
+   "vendor_id": "SCOM",
+   "equipment_id_prefix": "FGS202",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "sercomm_SCOMFGS202306",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

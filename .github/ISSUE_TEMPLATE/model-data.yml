@@ -1,0 +1,52 @@
+name: Data from my original ONT
+description: Tell the project what you know about getting data from the ONT your operator installed. The data itself goes through the module.
+title: "Model data: <model>"
+labels: ["model-data"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **The data itself goes as a FILE through the module's own form**, never through this one: "Send data from my original
+        ONT…" on GPON > ONT Profile (an expert page), or GPON > PON Logger > "Report to the project".
+        - A file the module reads as OMCI messages is scrubbed of serial numbers, passwords, LOIDs and addresses.
+        - Any other file can be sent sealed: tick "Send it sealed" (at most 2 MB), and only the project can open it.
+
+        Use this form to tell us HOW to get the data from an ONT: a way into its console, a command, a page. It is also the
+        place to start when your ONT is not among the module's models yet: say which ONT it is, and keep the file. **Do not paste
+        or attach command output**: it can show the ONT's serial number, passwords, LOID or MAC address, and anyone can
+        read this issue.
+
+        The known ways for each ONT: `docs/improve-a-model/` in this repository.
+  - type: input
+    id: original
+    attributes:
+      label: Your original ONT
+      description: Maker and model, as printed on it.
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: The module's model for it
+      description: As GPON > ONU Configuration names it, if there is one.
+  - type: textarea
+    id: how
+    attributes:
+      label: How to get the data
+      description: The way in (serial, telnet, web page) and the commands. No passwords, no command output.
+    validations:
+      required: true
+  - type: dropdown
+    id: sent
+    attributes:
+      label: Did you send the data through the module?
+      options:
+        - "Yes"
+        - "Not yet"
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Check
+      options:
+        - label: I pasted no command output, serial number, password, LOID or MAC address here.
+          required: true

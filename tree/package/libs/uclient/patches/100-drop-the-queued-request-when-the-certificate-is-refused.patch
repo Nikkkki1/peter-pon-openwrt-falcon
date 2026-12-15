@@ -1,0 +1,43 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] uclient-http: drop the queued request when the certificate is refused
+
+The request (headers, Authorization, body) is queued on the TLS stream before
+the handshake ends. When the certificate is refused - a verify error, or a
+certificate that does not name the host - mark the stream write_error before
+reporting the error: libubox then refuses every write and drops the queue, so
+the request never reaches that peer, whatever libustream-ssl does after the
+callback. Not inside uclient_http_error(): plain HTTP's notify_state
+re-enters it on write_error.
+
+Measured: with this patch alone (stock libustream-ssl) uclient-fetch no longer
+writes the request to a certificate of the trusted CA issued to another host
+(2048 bytes before, none after).
+---
+--- a/uclient-http.c
++++ b/uclient-http.c
+@@ -987,6 +987,11 @@
+ 
+ 	if (uc->cb->log_msg)
+ 		uc->cb->log_msg(uc, UCLIENT_LOG_SSL_VERIFY_ERROR, str);
++	/* The request may already be queued on the stream: it must never reach
++	 * a peer whose certificate was refused. write_error makes libubox
++	 * refuse every write and drop the queue. Not in uclient_http_error():
++	 * plain HTTP's notify_state re-enters it on write_error. */
++	uh->ussl.stream.write_error = true;
+ 	uclient_http_error(uh, UCLIENT_ERROR_SSL_INVALID_CERT);
+ }
+ 
+@@ -997,8 +1002,12 @@
+ 	if (!uh->ssl_require_validation)
+ 		return;
+ 
+-	if (!uh->ussl.valid_cn)
++	if (!uh->ussl.valid_cn) {
++		/* as in uclient_ssl_notify_verify_error(): the queued request
++		 * must not be written to a certificate for another host */
++		uh->ussl.stream.write_error = true;
+ 		uclient_http_error(uh, UCLIENT_ERROR_SSL_CN_MISMATCH);
++	}
+ }
+ 
+ static int uclient_setup_https(struct uclient_http *uh)

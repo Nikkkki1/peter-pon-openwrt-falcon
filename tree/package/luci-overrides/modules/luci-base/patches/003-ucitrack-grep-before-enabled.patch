@@ -1,0 +1,25 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: ucitrack: test USE_PROCD before running "$init" enabled
+
+register_init() registers a reload trigger only for an ENABLED, NON-procd init
+script. It ran "$init" enabled (a whole rc.common run: functions.sh, jshn.sh,
+procd.sh, the script, procd_lock) before the one-exec grep that rules out every
+procd script, so on this image 7 of its 8 checks paid a full rc.common run for a
+script the grep then rejected. Test the grep first. The conjunction is the same;
+the registered trigger set is byte-identical.
+
+
+--- a/root/etc/init.d/ucitrack
++++ b/root/etc/init.d/ucitrack
+@@ -10,7 +10,10 @@ register_init() {
+ 	local init="$2"
+ 	shift; shift
+ 
+-	if [ -x "$init" ] && "$init" enabled && ! grep -sqE 'USE_PROCD=.' "$init"; then
++	# the grep rules out every procd script at the cost of one exec, so it runs before "$init" enabled (a whole
++	# rc.common run); the conjunction is unchanged, and the only side effect "enabled" has on a procd script
++	# (procd_lock's /var/lock/procd_<name>.lock) is one that script's own start already creates
++	if [ -x "$init" ] && ! grep -sqE 'USE_PROCD=.' "$init" && "$init" enabled; then
+ 		logger -t "ucitrack" "Setting up /etc/config/$config reload trigger for non-procd $init"
+ 		procd_add_config_trigger "config.change" "$config" "$init" "$@"
+ 	fi

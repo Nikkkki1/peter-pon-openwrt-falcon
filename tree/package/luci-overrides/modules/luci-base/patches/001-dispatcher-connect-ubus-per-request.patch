@@ -1,0 +1,34 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: dispatcher: connect to ubus per request, not at module load
+
+Under uhttpd-mod-ucode (uhttpd.main.ucode_prefix, which this package's postinst
+configures on a device) the dispatcher is compiled and its module body run once,
+in the uhttpd process; each request is served by a child forked from it. The
+ubus connection opened at module load is therefore one socket inherited by every
+concurrent request: their ubus replies (session.get/access, ...) are read by
+whichever child polls first, and the others wait until script_timeout (502).
+Connect in dispatch() instead: a CGI still makes one connection per request.
+
+--- a/ucode/dispatcher.uc
++++ b/ucode/dispatcher.uc
+@@ -13,7 +13,11 @@ import { default as LuCIRuntime } from '
+ import { urldecode, urlencode } from 'luci.http';
+ import { get_challenges, verify } from 'luci.authplugins';
+ 
+-let ubus = connect();
++// Connected in dispatch(), once per request, not here at module load: under uhttpd-mod-ucode this module is loaded ONCE,
++// in the uhttpd process, and every request runs in a child forked from it, so a connection opened here would be one
++// socket shared by all concurrent requests — they read each other's replies and hang until uhttpd's script_timeout (502).
++// As a CGI (one process per request) the connection is made once per request either way.
++let ubus;
+ let uci = cursor();
+ 
+ let indexcache = "/tmp/luci-indexcache";
+@@ -910,6 +914,7 @@ function run_action(request_path, lang,
+ 
+ dispatch = function(_http, path) {
+ 	http = _http;
++	ubus = connect();
+ 
+ 	let version = determine_version();
+ 	let lang = determine_request_language();

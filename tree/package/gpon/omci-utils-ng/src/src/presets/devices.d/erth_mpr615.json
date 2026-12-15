@@ -1,0 +1,18 @@
+{
+ "name": "erth_mpr615",
+ "label": "MPR 615 (Dom.ru)",
+ "oem": "MPR 615 router gateway, 4 gigabit ports behind a VEIP (vendor id ERTH, Dom.ru): Realtek RTL9607C, USDK v2.2.0.8 (MIPS), Linux 5.10.70, Realtek omci_app, firmware V4.0.0 (2025-08-06)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware; its identity texts are those one unit holds",
+ "model": "erth_MPR615_V4_0_0",
+ "operators": [
+  "Dom.ru"
+ ],
+ "operators_src": "DATA: the model's own firmware",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

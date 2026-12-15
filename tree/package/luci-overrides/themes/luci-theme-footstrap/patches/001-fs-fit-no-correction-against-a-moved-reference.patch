@@ -1,0 +1,76 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-theme-footstrap: no scroll correction against a reference the page has moved away from
+
+A refill's clamp was inferred against the reference `_rest` whenever the page was not moving by
+the clock. Between the end of the 400 ms idle window and the motion sampler's next frame, which
+re-takes the reference, `_rest` still describes the place the reader left: a refill landing in
+that frame on a browser without engine scroll anchoring measured the reader's own scroll as a
+clamp and wrote him back to where he had started.
+
+Count every movement of the page the theme did not write; a reference keeps the count it was
+taken at, and a clamp is inferred only against a reference with no movement since.
+
+
+--- a/htdocs/luci-static/resources/fs-fit.js
++++ b/htdocs/luci-static/resources/fs-fit.js
+@@ -105,6 +105,11 @@
+ let _deferred = false;
+ function deferMeasurement() { _deferred = true; }
+ let _movingUntil = 0;
++/* Every movement of the page this file did not write, counted. A reference keeps the count it was
++ * taken at, and a clamp is inferred only against a reference with no movement since: between the
++ * end of the idle window and the sampler's next frame `_rest` still describes the place the reader
++ * left, and a refill landing there wrote his own scroll back as a correction. */
++let _moves = 0;
+ let _lastOffset = null;
+ let _sampling = false;
+ let _ownWrite = null;
+@@ -161,7 +166,7 @@
+ 	if (y !== _lastOffset) {
+ 		const own = !sawOwnWrite(y);
+ 		_lastOffset = y;
+-		if (!own) _movingUntil = Date.now() + SCROLL_IDLE;
++		if (!own) { _movingUntil = Date.now() + SCROLL_IDLE; _moves++; }
+ 	}
+ 	if (scrolling()) { requestAnimationFrame(sampleMotion); return; }
+ 	_sampling = false;
+@@ -185,6 +190,7 @@
+ 
+ function noteMotion() {
+ 	if (!sawOwnWrite(scrollTop())) return;
++	_moves++;
+ 	_movingUntil = Date.now() + SCROLL_IDLE;
+ 	if (_sampling) return;
+ 	_sampling = true;
+@@ -255,7 +261,7 @@
+ const ENGINE_ANCHORS = CSS.supports('overflow-anchor', 'auto');
+ 
+ let _rest = null;
+-let _restAt = null, _restPage = null;
++let _restAt = null, _restPage = null, _restMoves = -1;
+ /* Every floored box a tick refilled while the reader scrolled: one tick refills several, and keeping
+  * one lost the lease table's 172px. */
+ const _deferredFloors = new Set();
+@@ -272,6 +278,7 @@
+  * `0, 0, 0` with it. */
+ function rememberRest(force) {
+ 	if (scrolling() && !force) return;
++	_restMoves = _moves;
+ 	if (ENGINE_ANCHORS && scrollTop() <= 0) {
+ 		_rest = null;
+ 		_restAt = 0;
+@@ -283,10 +290,13 @@
+ 	_restPage = pageStamp();
+ 	_rest = ref ? { el: ref.el, top: ref.top, at: _restAt, sec: ref.sec, secTop: ref.secTop, tall: ref.tall } : null;
+ }
++/* -> whether nothing has moved the page since `_restAt` was taken */
++function restHeld() { return _restMoves === _moves; }
+ 
+ function anchorFor() {
+ 	const at = scrollTop();
+-	const clamped = (_restAt != null && at < _restAt && !scrolling() && _restPage === pageStamp());
++	/* a clamp moves the offset in the refill's own task, before any event of it: a movement already counted is the reader */
++	const clamped = (_restAt != null && at < _restAt && !scrolling() && restHeld() && _restPage === pageStamp());
+ 	if (!_rest || !_rest.el.isConnected) {
+ 		if (clamped) return { by: _restAt - at };
+ 		if (_rest && _rest.sec && _rest.sec.isConnected && at === _restAt)

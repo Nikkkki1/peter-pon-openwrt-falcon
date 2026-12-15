@@ -1,0 +1,291 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] gpio: falcon: enable a bank's ICU cascade only while Linux owns a pin on it
+
+WHAT. Three changes to this tree's forward-port of gpio-falcon (the 103 patch):
+
+ 1. Each bank's "gpio_cascade" ICU line (hwirq 44..48) is requested with
+    IRQF_NO_AUTOEN and is enabled only while at least one Linux child IRQ on
+    that bank is requested; it is disabled again when the last one is freed.
+    The owner mask lives in irq_request_resources / irq_release_resources,
+    which the core calls once per child (manage.c __setup_irq "First
+    installed action requests resources", __free_irq "Last action releases
+    resources") with the child's desc->lock NOT held. The cascade is NEVER
+    touched from mask/ack/unmask, which run inside the child flow handler on
+    every interrupt, nor from irq_enable/irq_disable of a child.
+ 2. The cascade handler acks (IRNCR, write-1-to-clear) and dispatches only the
+    pins Linux owns. A pin Linux did not request is left pending for whoever
+    armed it; if only such pins are pending the handler returns IRQ_NONE.
+ 3. The child irq_chip becomes IRQCHIP_IMMUTABLE (gpiochip_enable_irq /
+    gpiochip_disable_irq in unmask/mask, gpiochip_reqres_irq / _relres_irq in
+    the resource hooks). The old mutable chip was ONE static struct shared by
+    all five banks: gpiolib hooked it for the first bank only and logged
+    "detected irqchip that is shared with multiple gpiochips" for the other
+    four, whose gc->irq.irq_mask/irq_unmask stayed NULL -- so a child IRQ on
+    banks 1..4 never reached IRNEN at all (gpiolib.c gpiochip_set_irq_hooks /
+    gpiochip_irq_unmask). Change 1 would have turned that latent bug into a
+    storm on bank 1, so it is fixed here, not separately.
+
+WHY. A GPIO pin may be served by another master than Linux, which arms and
+acks its edge capture itself: on this SoC GPIO bank 1 pin 7 (gpio 39, host-I2C
+SDA) is served by the SFP EEPROM engine on its own thread context (how Linux
+shares that pin with it today is the 107 patch). The problem this patch fixes
+was seen with the vendor's EEPROM firmware on VPE1, which wrote GPIO1 EXINTCR0
+and IRNENSET for that pin, enabled line 45 in ICU1 (its own ICU instance),
+slept in `wait`, and acked by writing GPIO1 IRNCR at the end of its service
+routine. Linux had no child IRQ on bank 1, yet the 103 patch enabled all five
+cascades at probe, so VPE0 took line 45 on every SDA edge (about 210 per second
+on a unit in service) and its handler wrote the whole IRNCR back -- clearing
+edges VPE1 had not yet serviced (a re-arm race). With this patch ICU0 IM1 IER
+bit 5 stays clear on a board with no bank-1 consumer, VPE0 never sees line 45,
+and ICU1 and the GPIO block are left exactly as the other master set them.
+
+PLATFORM DEVIATION FROM THE VENDOR'S KERNEL 3.10. The vendor's kernel enables
+line 45 in ICU0 too (0xBF880230 reads 0x020301f0 under it, bit 5 set) and its
+3.10 gpio-falcon clears IRNCR unconditionally, like the 103 patch did. This is
+a deliberate change of platform (not GPON-driver) behaviour.
+
+A bank shared between Linux and another master cannot be made clean: there is
+one ICU line per bank and IRNCR is shared, so while the other master's pin is
+pending the line stays asserted and VPE0 re-enters the handler. Change 2
+returns IRQ_NONE then, so a line held asserted indefinitely is disabled by the
+core's spurious detector ("irq N: nobody cared") instead of live-locking VPE0;
+both a request-time and a first-occurrence warning name the foreign pins.
+On this board the one shared pin is owner-acked instead (the 107 patch).
+
+
+--- a/drivers/gpio/gpio-falcon.c
++++ b/drivers/gpio/gpio-falcon.c
+@@ -17,6 +17,7 @@
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
++#include <linux/spinlock.h>
+ 
+ #include <lantiq_soc.h>
+ 
+@@ -27,6 +28,7 @@
+ #define GPIO_EXINTCR0	0x18
+ #define GPIO_EXINTCR1	0x1C
+ #define GPIO_IRNCR	0x20	/* irq capture (write-1-to-clear)  */
++#define GPIO_IRNEN	0x28	/* irq enable state (read)         */
+ #define GPIO_IRNCFG	0x2C	/* irq config: 1=level, 0=edge     */
+ #define GPIO_IRNRNSET	0x30	/* irq enable  set                 */
+ #define GPIO_IRNENCLR	0x34	/* irq enable  clear               */
+@@ -48,6 +50,15 @@
+ 	unsigned int	cascade_irq;
+ 	struct clk	*clk;
+ 	char		name[8];
++	/*
++	 * Pins of this bank whose child IRQ Linux has requested (bit = hwirq).
++	 * Written only under irq_lock from irq_request/release_resources;
++	 * read locklessly by the cascade handler.  The cascade is enabled
++	 * exactly while this is non-zero.
++	 */
++	u32		irq_owned;
++	raw_spinlock_t	irq_lock;
++	bool		foreign_warned;
+ };
+ 
+ #define port_r32(p, reg)		ltq_r32((p)->port + (reg))
+@@ -98,20 +109,29 @@
+ }
+ 
+ /* ---------- per-pin irq_chip (child domain) ---------- */
++/*
++ * mask/unmask/ack run inside the child flow handler on EVERY interrupt
++ * (handle_level_irq: mask_ack + cond_unmask).  They touch only this pin's
++ * IRNEN/IRNCR bit and gpiolib's per-line flag -- never the cascade.
++ */
+ static void falcon_gpio_irq_mask(struct irq_data *d)
+ {
+-	struct falcon_gpio_port *p =
+-		gpiochip_get_data(irq_data_get_irq_chip_data(d));
++	struct gpio_chip *gc = irq_data_get_irq_chip_data(d);
++	struct falcon_gpio_port *p = gpiochip_get_data(gc);
++	irq_hw_number_t hwirq = irqd_to_hwirq(d);
+ 
+-	port_w32(p, BIT(irqd_to_hwirq(d)), GPIO_IRNENCLR);
++	port_w32(p, BIT(hwirq), GPIO_IRNENCLR);
++	gpiochip_disable_irq(gc, hwirq);
+ }
+ 
+ static void falcon_gpio_irq_unmask(struct irq_data *d)
+ {
+-	struct falcon_gpio_port *p =
+-		gpiochip_get_data(irq_data_get_irq_chip_data(d));
++	struct gpio_chip *gc = irq_data_get_irq_chip_data(d);
++	struct falcon_gpio_port *p = gpiochip_get_data(gc);
++	irq_hw_number_t hwirq = irqd_to_hwirq(d);
+ 
+-	port_w32(p, BIT(irqd_to_hwirq(d)), GPIO_IRNRNSET);
++	gpiochip_enable_irq(gc, hwirq);
++	port_w32(p, BIT(hwirq), GPIO_IRNRNSET);
+ }
+ 
+ static void falcon_gpio_irq_ack(struct irq_data *d)
+@@ -154,26 +174,113 @@
+ 	return 0;
+ }
+ 
+-static struct irq_chip falcon_gpio_irqchip = {
+-	.name		= "gpio_mux",
+-	.irq_mask	= falcon_gpio_irq_mask,
+-	.irq_unmask	= falcon_gpio_irq_unmask,
+-	.irq_ack	= falcon_gpio_irq_ack,
+-	.irq_set_type	= falcon_gpio_irq_set_type,
++/*
++ * The bank's cascade line is requested IRQF_NO_AUTOEN and enabled only while
++ * Linux holds at least one child IRQ on the bank.  irq_request_resources /
++ * irq_release_resources are called once per child, when its first action is
++ * installed / its last action removed (kernel/irq/manage.c __setup_irq,
++ * __free_irq), with the child's request_mutex held and its desc->lock NOT
++ * held.  They are never reached from the interrupt flow, and they do not
++ * sleep themselves (a caller in this tree requests a GPIO irq from a timer).
++ */
++static int falcon_gpio_irq_reqres(struct irq_data *d)
++{
++	struct gpio_chip *gc = irq_data_get_irq_chip_data(d);
++	struct falcon_gpio_port *p = gpiochip_get_data(gc);
++	irq_hw_number_t hwirq = irqd_to_hwirq(d);
++	unsigned long flags;
++	u32 foreign;
++	int ret;
++
++	ret = gpiochip_reqres_irq(gc, hwirq);
++	if (ret)
++		return ret;
++
++	raw_spin_lock_irqsave(&p->irq_lock, flags);
++	foreign = port_r32(p, GPIO_IRNEN) & ~p->irq_owned;
++	if (foreign)
++		dev_warn(gc->parent,
++			 "%s: pins 0x%08x are armed by another master; their edges will hold the cascade asserted until that master acks them\n",
++			 p->name, foreign);
++	if (!p->irq_owned) {
++		WRITE_ONCE(p->irq_owned, BIT(hwirq));
++		enable_irq(p->cascade_irq);
++	} else {
++		WRITE_ONCE(p->irq_owned, p->irq_owned | BIT(hwirq));
++	}
++	raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++
++	return 0;
++}
++
++static void falcon_gpio_irq_relres(struct irq_data *d)
++{
++	struct gpio_chip *gc = irq_data_get_irq_chip_data(d);
++	struct falcon_gpio_port *p = gpiochip_get_data(gc);
++	irq_hw_number_t hwirq = irqd_to_hwirq(d);
++	unsigned long flags;
++	bool last;
++
++	raw_spin_lock_irqsave(&p->irq_lock, flags);
++	last = p->irq_owned == BIT(hwirq);
++	if (last)
++		disable_irq_nosync(p->cascade_irq);	/* non-lazy: clears ICU0 IER */
++	WRITE_ONCE(p->irq_owned, p->irq_owned & ~BIT(hwirq));
++	/*
++	 * The line was masked by irq_shutdown() before we got here; drop any
++	 * edge it captured first, so a pin nobody owns any more cannot keep
++	 * the cascade asserted for the bank's remaining users.
++	 */
++	port_w32(p, BIT(hwirq), GPIO_IRNCR);
++	raw_spin_unlock_irqrestore(&p->irq_lock, flags);
++
++	/* no cascade handler may still be running once the last child is gone */
++	if (last)
++		synchronize_irq(p->cascade_irq);
++
++	gpiochip_relres_irq(gc, hwirq);
++}
++
++static const struct irq_chip falcon_gpio_irqchip = {
++	.name			= "gpio_mux",
++	.irq_mask		= falcon_gpio_irq_mask,
++	.irq_unmask		= falcon_gpio_irq_unmask,
++	.irq_ack		= falcon_gpio_irq_ack,
++	.irq_set_type		= falcon_gpio_irq_set_type,
++	.irq_request_resources	= falcon_gpio_irq_reqres,
++	.irq_release_resources	= falcon_gpio_irq_relres,
++	.flags			= IRQCHIP_IMMUTABLE,
+ };
+ 
+ /* ---------- ICU cascade demux (the "gpio_cascade" line) ---------- */
++/*
++ * IRNCR is one register shared with every other master on the bus: on this
++ * SoC the SFP EEPROM engine (mod_sfp_i2c's) arms GPIO1 pin 7 (host I2C SDA) and
++ * acks it by writing GPIO1 IRNCR itself.  Ack and dispatch only the pins
++ * Linux owns; a pin nobody in Linux requested is left for its owner.  If
++ * only such pins are pending, return IRQ_NONE so the core's spurious-IRQ
++ * detector, not a silent loop, deals with a line held asserted by someone
++ * else.
++ */
+ static irqreturn_t falcon_gpio_irq_handler(int irq, void *data)
+ {
+ 	struct falcon_gpio_port *p = data;
+-	unsigned long irncr = port_r32(p, GPIO_IRNCR);
++	u32 irncr = port_r32(p, GPIO_IRNCR);
++	unsigned long mine = irncr & READ_ONCE(p->irq_owned);
+ 	int off;
+ 
+-	if (!irncr)
++	if (!mine) {
++		if (irncr && !p->foreign_warned) {
++			p->foreign_warned = true;
++			dev_warn(p->gpio_chip.parent,
++				 "%s: cascade asserted by pins 0x%08x that Linux does not own; not acking them\n",
++				 p->name, irncr);
++		}
+ 		return IRQ_NONE;
++	}
+ 
+-	port_w32(p, irncr, GPIO_IRNCR);	/* ack at source */
+-	for_each_set_bit(off, &irncr, p->gpio_chip.ngpio)
++	port_w32(p, mine, GPIO_IRNCR);	/* ack at source, own pins only */
++	for_each_set_bit(off, &mine, p->gpio_chip.ngpio)
+ 		generic_handle_domain_irq(p->gpio_chip.irq.domain, off);
+ 
+ 	return IRQ_HANDLED;
+@@ -229,7 +336,7 @@
+ 	if (virq > 0) {
+ 		struct gpio_irq_chip *girq = &p->gpio_chip.irq;
+ 
+-		girq->chip		= &falcon_gpio_irqchip;
++		gpio_irq_chip_set_chip(girq, &falcon_gpio_irqchip);
+ 		girq->handler		= handle_simple_irq;
+ 		girq->default_type	= IRQ_TYPE_NONE;
+ 		girq->parent_handler	= NULL;	/* we own the parent line */
+@@ -237,18 +344,26 @@
+ 		girq->parents		= NULL;
+ 	}
+ 
+-	ret = devm_gpiochip_add_data(dev, &p->gpio_chip, p);
+-	if (ret)
+-		return ret;
+-
++	/*
++	 * Request the cascade before the gpiochip (and so the child domain)
++	 * exists, and leave it disabled: falcon_gpio_irq_reqres() enables it
++	 * for the first child and cannot run before p->cascade_irq is set.
++	 * Enabling it unconditionally would put VPE0 on a line whose only
++	 * user may be another master (GPIO1 pin 7 belongs to VPE1).
++	 */
+ 	if (virq > 0) {
++		raw_spin_lock_init(&p->irq_lock);
+ 		p->cascade_irq = virq;
+-		ret = devm_request_irq(dev, virq, falcon_gpio_irq_handler, 0,
+-				       "gpio_cascade", p);
++		ret = devm_request_irq(dev, virq, falcon_gpio_irq_handler,
++				       IRQF_NO_AUTOEN, "gpio_cascade", p);
+ 		if (ret)
+ 			return ret;
+ 	}
+ 
++	ret = devm_gpiochip_add_data(dev, &p->gpio_chip, p);
++	if (ret)
++		return ret;
++
+ 	range->name	= "FALCON GPIO";
+ 	range->id	= bank;
+ 	range->base	= p->gpio_chip.base;

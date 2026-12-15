@@ -1,0 +1,11 @@
+{
+	"admin/status/realtime": {
+		"action": {
+			"type": "view",
+			"path": "gpon/realtime"
+		},
+		"depends": {
+			"acl": [ "luci-mod-status-realtime", "luci-app-gpon" ]
+		}
+	}
+}

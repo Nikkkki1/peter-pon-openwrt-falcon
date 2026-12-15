@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+. /lib/functions.sh
+
+case "$(board_name)" in huawei,ma5671a|lantiq,falcon-sfp) ;; *) exit 0 ;; esac   # both board names
+
+uci -q delete dhcp.lan
+uci -q delete dhcp.wan
+
+_ip=$(uci -q get network.lct.ipaddr)
+case "$_ip" in
+	*/*)
+		uci -q delete network.lct.ipaddr
+		uci -q set network.lct.ipaddr="${_ip%%/*}"
+		uci -q set network.lct.netmask='255.255.255.0'
+		;;
+esac
+
+# The firewall zones' network lists (above). It commits /etc/config/firewall and /etc/config/network itself — with the
+# network changes this script queued — and changes nothing when the lists already hold the module's interfaces.
+/usr/sbin/omng config_onu fw_zones >/dev/null 2>&1
+
+exit 0

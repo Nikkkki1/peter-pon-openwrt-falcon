@@ -1,0 +1,346 @@
+{
+ "format": "oem-model-1",
+ "id": "fhtt_hg6240a",
+ "label": "FiberHome HG6240A (Fiberhome OLT preset), with the WAN its OLT names in vendor classes",
+ "engine": {
+  "family": "fiberhome",
+  "src": "the model's own firmware"
+ },
+ "identity": {
+  "src": "the library label fhtt_hg6240a's cells (a public preset: Nijika mod omci_info.asp 'Fiberhome Mode'), unchanged — the identity the line ran with. The original HGU's (HG6143D) own values are not held: no capture or firmware of it",
+  "256.1": {
+   "text": "FHTT"
+  },
+  "257.1": {
+   "text": "HG6240A"
+  },
+  "257.2": {
+   "v": 128
+  },
+  "7.0.1": {
+   "text": "RP2775"
+  },
+  "256.2": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "256.4": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.1": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: a recording of a line"
+ },
+ "mib": {
+  "not_decoded": "no firmware of the original HGU is held: its MIB shape is unknown; the module's own template is the shape",
+  "src": "the model's own firmware, and a recording of a line"
+ },
+ "classes": [
+  {
+   "class": 65321,
+   "name": "WAN profile",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "WAN count",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "IPv6 WAN count",
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE: the model's own firmware"
+  },
+  {
+   "class": 65322,
+   "name": "WAN configuration",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "WAN index",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "WAN name 1",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "WAN name 2",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "WAN name 3",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "WAN name 4",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "connection mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "WAN connection type",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "VLAN id",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "priority",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "NAT enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "address mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "QoS enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "connection status",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "WAN GEM IW TP pointer",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "DHCP remote id",
+     "size": 10,
+     "access": "RW"
+    }
+   ],
+   "service": {
+    "tp_attr": 14,
+    "vid_attr": 8,
+    "pcp_attr": 9
+   },
+   "src": "INFERENCE: the model's own firmware"
+  },
+  {
+   "class": 65338,
+   "name": "WAN extended VLAN",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "VLAN mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "translation enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "translation VID",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "translation CoS",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "QinQ enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "QinQ TPID",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "S-VLAN id",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "S-VLAN CoS",
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE: the model's own firmware"
+  },
+  {
+   "class": 65349,
+   "name": "strings (content unknown)",
+   "evidence": "provisional",
+   "creatable": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "string 1",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "string 2",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "string 3",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "string 4",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "string 5",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "string 6",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "string 7",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "string 8",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "string 9",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "string 10",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "string 11",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "string 12",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "string 13",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "string 14",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "string 15",
+     "size": 25,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE: the model's own firmware"
+  }
+ ],
+ "classes_src": "the model's own firmware"
+}

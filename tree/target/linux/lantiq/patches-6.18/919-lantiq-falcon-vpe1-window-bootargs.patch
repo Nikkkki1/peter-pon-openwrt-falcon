@@ -1,0 +1,77 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] lantiq: falcon: the vpe1_load_addr= / vpe1_mem= bootargs without the APRP loader
+
+U-Boot passes "vpe1_load_addr=0x83f00000 vpe1_mem=1M" (the vendor's addmisc). mod_sfp_i2c copies its SFP EEPROM engine
+(sfp_i2c_tc.bin, run on thread context 2) to that address and bounds it by that size, through the two calls the vendor's
+7.5.1 module imports: vpe1_get_load_addr() and vpe1_get_max_mem(). Their only provider was the APRP VPE loader's IFX extension
+(arch/mips/kernel/vpe.c, CONFIG_IFX_VPE_EXT, the 152 patch), and the loader's only user was the vendor's VPE1 firmware,
+which this port does not ship (one EEPROM engine). So falcon builds no loader, and the two
+bootarg readers live here: the same parsing and the same defaults (load address 0 when absent: mod_sfp_i2c then starts
+nothing and says so; size P_SIZE, 256 KiB, when absent).
+
+
+--- a/arch/mips/lantiq/falcon/Makefile
++++ b/arch/mips/lantiq/falcon/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-y := prom.o reset.o sysctrl.o
+ obj-$(CONFIG_SMP) += gpon_island.o
++obj-y += vpe1_window.o
+--- /dev/null
++++ b/arch/mips/lantiq/falcon/vpe1_window.c
+@@ -0,0 +1,55 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * The VPE1 window's bootargs for the SFP EEPROM engine.
++ *
++ * U-Boot passes "vpe1_load_addr=0x83f00000 vpe1_mem=1M" (the vendor's addmisc); the kernel's built-in cmdline keeps a 16 KiB hole
++ * at that address hidden from Linux (falcon/config-6.18 CONFIG_CMDLINE). mod_sfp_i2c copies its
++ * engine (sfp_i2c_tc.bin, thread context 2) there and bounds it by the window, through the two calls the vendor's 7.5.1
++ * module imports. The APRP loader's IFX extension (arch/mips/kernel/vpe.c) used to parse them; it existed to start the vendor's
++ * VPE1 firmware, which this port does not ship, so the loader is not built and its two readers live here — same parsing,
++ * same defaults.
++ */
++#include <linux/export.h>
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/string.h>
++#include <asm/vpe.h>
++
++#if IS_ENABLED(CONFIG_IFX_VPE_EXT)
++#error "CONFIG_IFX_VPE_EXT: the APRP loader's extension defines vpe1_get_load_addr too — falcon builds no loader"
++#endif
++
++static unsigned int vpe1_load_addr;	/* 0 = absent: mod_sfp_i2c prints "no memory address" and starts no engine */
++static unsigned int vpe1_mem;		/* 0 = absent: P_SIZE */
++
++static int __init vpe1_load_addr_setup(char *str)
++{
++	int v = vpe1_load_addr;
++
++	get_option(&str, &v);		/* as vpe.c's load_address(): a number in any base, left as it was if none */
++	vpe1_load_addr = v;
++	return 1;
++}
++__setup("vpe1_load_addr=", vpe1_load_addr_setup);
++
++static int __init vpe1_mem_setup(char *str)
++{
++	vpe1_mem = memparse(str, &str);	/* as vpe.c's vpe1mem(): K / M / G suffixes */
++	return 1;
++}
++__setup("vpe1_mem=", vpe1_mem_setup);
++
++/* the address the window starts at (KSEG0), 0 when the bootarg is absent; flags: unused (the vendor's 7.5.1 ABI) */
++uint32_t vpe1_get_load_addr(uint32_t flags)
++{
++	return vpe1_load_addr;
++}
++EXPORT_SYMBOL(vpe1_get_load_addr);
++
++/* the window's size from vpe1_mem=, else P_SIZE (asm/vpe.h, 256 KiB); flags: unused. ⚠ Not the RAM still hidden from
++ * Linux — that is the hole CONFIG_CMDLINE keeps, and mod_sfp_i2c bounds the engine by the smaller (SFP_TC_WINDOW). */
++uint32_t vpe1_get_max_mem(uint32_t flags)
++{
++	return vpe1_mem ? vpe1_mem : P_SIZE;
++}
++EXPORT_SYMBOL(vpe1_get_max_mem);

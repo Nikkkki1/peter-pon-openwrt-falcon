@@ -1,0 +1,60 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: mtd: spi-nor: winbond: w25q128 reads SR2 before setting its quad enable bit
+
+Every Winbond W25Q128 SFDP we have seen (29 units in service) is a
+JESD216A SFDP (rev 1.5, 16 DWORDs) whose BFPT DWORD15 is 0xff4df719: Quad
+Enable Requirements 100b. spi-nor 6.18 parses it for this entry (the
+deprecated path: .size set, no-SFDP flags with DUAL/QUAD reads) and
+sfdp.c maps 100b to SNOR_F_HAS_16BIT_SR | SNOR_F_NO_READ_CR with
+spi_nor_sr2_bit1_quad_enable(). Our board grants four RX lines and
+spi-falcon serves 6Bh 1-1-4 (the 914 patch), so spi-nor selects a quad read
+and spi_nor_init() - at every probe, i.e. every boot, and every resume -
+runs that quad enable. With SNOR_F_NO_READ_CR it does not read SR2: it
+calls spi_nor_write_16bit_cr_and_check(nor, SR2_QUAD_EN_BIT1), which
+reads SR1 and issues WREN + Write Status 01h with [SR1, 0x02] and waits
+for the write cycle - a NON-VOLATILE status-register write at every
+boot, SR2's other bits (CMP, SRL / SRP1) written 0 each time. A power
+cut inside that cycle (tW, up to 15 ms) leaves the status registers
+undefined.
+
+The datasheets of all three parts that read ef4018 define Read Status
+Register-2, 35h: W25Q128BV section 7.2.8, W25Q128FV section 8.2.4, W25Q128JV section 8.2.4.
+So clear SNOR_F_NO_READ_CR in the entry's post_bfpt fixup (it runs after
+the QER is parsed): spi_nor_sr2_bit1_quad_enable() then reads SR2 with
+35h and writes nothing when QE (bit S9) is set - every one of those reads
+SR2 0x02 - and, when QE is clear, writes the same two-byte 01h with
+SR2's other bits kept (BV section 7.2.9, FV / JV section 8.2.5: 01h with 16 data bits
+writes SR1 and SR2) and checks it back with 35h. The BP lock / unlock
+paths (spi_nor_write_16bit_sr_and_check()) likewise read SR2 instead of
+assuming it. SNOR_F_HAS_16BIT_SR, the reads, the erase map, everything
+else of the entry is unchanged; the clone this fixup already handles
+(Zetta ZD25Q128C, a JESD216 rev 0 BFPT: no QER, so the flag was never
+set) is unaffected. The Spansion S25FL128S (no SFDP: the core reads its
+CR with 35h already) and the Macronix / GigaDevice entries are untouched.
+
+
+diff -urN a/drivers/mtd/spi-nor/winbond.c b/drivers/mtd/spi-nor/winbond.c
+--- a/drivers/mtd/spi-nor/winbond.c
++++ b/drivers/mtd/spi-nor/winbond.c
+@@ -42,6 +42,21 @@
+ 		nor->params->erase_map.regions[0].size = SZ_16M;
+ 	}
+ 
++	/*
++	 * A BFPT whose Quad Enable Requirements are 100b (or 001b) leaves
++	 * SNOR_F_NO_READ_CR set, and spi_nor_sr2_bit1_quad_enable() then
++	 * writes SR1 + SR2 (Write Status 01h, two bytes, SR2 = QE alone) at
++	 * every spi_nor_init() - every boot - without reading SR2 first: a
++	 * non-volatile status-register write per boot, and SR2's other bits
++	 * forced to 0. Every part this entry names defines Read Status
++	 * Register-2, 35h (W25Q128BV section 7.2.8, W25Q128FV section 8.2.4, W25Q128JV
++	 * section 8.2.4), so read it: QE (bit S9) already set => nothing is written; QE
++	 * clear => the same two-byte 01h with SR2's other bits kept (BV
++	 * section 7.2.9, FV / JV section 8.2.5 take 01h with 16 data bits), read back with
++	 * 35h. Nothing else of the entry changes (16-bit Write Status stays).
++	 */
++	nor->flags &= ~SNOR_F_NO_READ_CR;
++
+ 	return 0;
+ }
+ 

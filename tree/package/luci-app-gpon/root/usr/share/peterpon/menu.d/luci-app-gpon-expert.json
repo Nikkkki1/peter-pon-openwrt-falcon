@@ -1,0 +1,14 @@
+{
+	"admin/gpon/profile": {
+		"title": "ONT Profile"
+	},
+	"admin/gpon/mib": {
+		"title": "MIB"
+	},
+	"admin/gpon/config_goi": {
+		"title": "Optical Calibration"
+	},
+	"admin/gpon/uboot": {
+		"title": "Boot loader"
+	}
+}
