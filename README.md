@@ -50,8 +50,7 @@ It carries real GPON traffic, and people running it on their own lines have sent
 | Nokia G-010S-A | experimental: a serial adapter for the first install; it has carried a line |
 | Zyxel PMG3000-D20B | experimental: a serial adapter for the first install; it has run off fibre only |
 
-Also experimental: the delivery choice "QinQ, untagged" (not yet seen on a line), and writing the router-facing speed into a
-module's own EEPROM chip (untested on hardware).
+Also experimental: writing the router-facing speed into a module's own EEPROM chip (untested on hardware).
 
 **Still the vendor's:** the packet engine's firmware, the default tables and the default EEPROM contents. This repository ships
 none of them: the build takes them from firmware you already have (your module's original firmware, a community build or a
@@ -194,6 +193,8 @@ not in this repository, and none of these licences covers them.
 - **Anthropic** — for creating Claude, the AI that built this firmware together with us — this project would not have been
   possible without it.
 - **SpaceX AI** — for creating Grok, and for the compute Claude runs on.
+- **Google** — for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release with us.
+- **OpenAI** — for creating Astra, which joined the party late but quickly made decisive contributions.
 - **The OpenWrt project** (https://openwrt.org/) — the operating system and the web interface (LuCI) this firmware is built on.
 - **Anime4000** (https://github.com/Anime4000) — for his fixes and improvements to the Lantiq and Realtek GPON module firmwares,
   when agentic AI was not yet a thing.
