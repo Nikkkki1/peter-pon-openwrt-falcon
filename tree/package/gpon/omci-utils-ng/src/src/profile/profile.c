@@ -93,7 +93,8 @@ static int bad(const char *what, const char *arg)
 	return RC_USAGE;
 }
 
-/* a refusal or a failure: --json one line {ok:false, code, error, …extra}, else the sentence on stderr */
+/* a refusal or a failure: --json one line {ok:false, code, error, …extra}, and the sentence on stderr — a terminal, and the sentence
+ * may quote the file's own words: a control byte of theirs is shown as '?' (the JSON escapes it) */
 static int done_err(int rc, const char *code, const char *extra, const char *fmt, ...) ATTR_PRINTF(4, 5);
 static int done_err(int rc, const char *code, const char *extra, const char *fmt, ...)
 {
@@ -114,6 +115,8 @@ static int done_err(int rc, const char *code, const char *extra, const char *fmt
 		sb_puts(&sb, "}\n");
 		io_write_str(1, sb_str(&sb));
 	}
+	for (char *c = msg; *c; c++)
+		if ((unsigned char)*c < 0x20 || *c == 0x7f) *c = '?';
 	dprintf(2, "profile: %s\n", msg);
 	return rc;
 }

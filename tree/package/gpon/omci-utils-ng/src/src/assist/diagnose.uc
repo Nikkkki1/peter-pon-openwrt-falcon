@@ -3507,12 +3507,19 @@ function rescue_stuck(stages) {
 const SOURCE_BY = { uci: 'you', unit: 'you', profile: 'you', persona: 'model', model: 'model', family: 'model', auto: 'module',
 	module: 'module', line: 'auto' };
 
+function omcc_presented(om) {
+	const p = dig(om, 's', 'omcc_version', 'presented');
+	return (type(p) == 'int') ? p : dig(om, 's', 'omcc_version', 'value');
+}
+
 // the value in force of an option omcid resolves, and whose it is: { value, from } | null (the stored option only)
 function rescue_in_force(inp, key) {
 	const opt = split(key, '.')[2];
 	if (key == 'gpon.onu.omcc_version') {
-		const o = dig(live(inp, 'omcid'), 's', 'omcc_version');
-		return (type(o) == 'object' && type(o.value) == 'int') ? { value: '' + o.value, from: o.source } : null;
+		const om = live(inp, 'omcid'), v = omcc_presented(om), o = dig(om, 's', 'omcc_version');
+		// (`module`: no layer states a version, the OLT reads the one omcid runs — whose that is, `source` says)
+		const from = (o?.presented_from && o.presented_from != 'module') ? o.presented_from : o?.source;
+		return (type(v) == 'int') ? { value: '' + v, from: from } : null;
 	}
 	const f = (substr(key, 0, 9) == 'gpon.onu.') ? in_force(inp, 'shape.' + opt) : null;
 	return f ? { value: (f.value == null) ? null : '' + f.value, from: f.from } : null;
@@ -3685,10 +3692,6 @@ function mark_untested(inp, findings) {
 }
 
 const DEACT_OMCC_WANT = 128;
-function omcc_presented(om) {
-	const p = dig(om, 's', 'omcc_version', 'presented');
-	return (type(p) == 'int') ? p : dig(om, 's', 'omcc_version', 'value');
-}
 function auto_tried(inp) {
 	const r = auto_rec(inp);
 	if (!r || (r.outcome != 'reverted' && r.outcome != 'failed'))

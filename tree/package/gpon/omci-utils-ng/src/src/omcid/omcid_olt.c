@@ -20,6 +20,7 @@ static u8 g_build_act;                     /* … and its event (as g_kept_act /
 static u16 g_build_cls;
 static bool g_epoch;                       /* an OLT MIB reset was seen (the identification it opens) … */
 static bool g_made;                        /* … and an identification has been made since */
+static bool g_kept_said;                   /* … and an OLT-G Set after it, not read, was counted and logged */
 static bool g_rereg_queued;                /* one re-registration per build */
 static u64 g_changed_ms;                   /* the newest change of the record in this process (0 = none) */
 static struct omcid_olt_stats g_stats;
@@ -27,6 +28,9 @@ static const char REREG_LINE[] = "the OLT changed; the module restarts its regis
 static const char OLT_G_AFTER_LINE[] = "[omcid] the OLT named itself in an OLT-G Set after another of its requests had already "
 				       "identified it since its last MIB reset: the module follows the OLT-G Set, where the stock ONT "
 				       "keeps the first identification";
+/* the same moment under a list that reads OLT-G only while the OLT is unidentified: the Set is not read, said once a session */
+static const char OLT_G_KEPT_LINE[] = "[omcid] the OLT named itself in an OLT-G Set after another of its requests had already "
+				      "identified it since its last MIB reset: the module keeps the first identification";
 
 /* omcid.json `olt`: the provider's OLT-G Sets since the start — not cleared by a MIB reset */
 static struct {
@@ -416,6 +420,16 @@ static void record_change(const struct omcid_profile *p, const struct omcid_olt_
 	}
 }
 
+/* p's walk states OLT-G's own Set as a rule: it identifies only while the OLT is unidentified (the Huawei HGUs) */
+static bool olt_g_while_open(const struct omcid_profile *p)
+{
+	const struct omcid_persona *q = omcid_olt_walk(p);
+	for (u8 i = 0; q && i < q->nidentify; i++)
+		if (q->identify[i].action == OMCI_ACT_SET && q->identify[i].cls == 131)
+			return q->identify[i].open_only;
+	return false;
+}
+
 void omcid_olt_set(const struct mib *m)
 {
 	const struct omcid_profile *p = omcid_profile_get();
@@ -431,6 +445,18 @@ void omcid_olt_set(const struct mib *m)
 	(void)omcid_olt_kept();
 	if (g_kept.known && !memcmp(g_kept.vendor, row.vendor, 4) && !memcmp(g_kept.version, row.version, 14))
 		return;   /* the same OLT: the record is not written again */
+	/* Such a list keeps the session's first identification: else an OLT whose requests identify it one way and whose OLT-G
+	 * another would move the record, and re-register the module, in every session. Only an identification made since the OLT's
+	 * last MIB reset keeps OLT-G unread: where none was seen since the start OLT-G is read (the stock ONT starts on its
+	 * saved type there), so an OLT that never resets the MIB identifies a module that has just started */
+	if (after && olt_g_while_open(p)) {
+		if (!g_kept_said) {
+			g_kept_said = true;
+			g_stats.olt_g_after++;
+			omcid_oltreq_log(OMCID_LOG_NOTICE, "%s", OLT_G_KEPT_LINE);
+		}
+		return;
+	}
 	if (after) {
 		g_stats.olt_g_after++;
 		omcid_oltreq_log(OMCID_LOG_NOTICE, "%s", OLT_G_AFTER_LINE);
@@ -455,9 +481,12 @@ void omcid_olt_request(const struct mib *mib, const struct omci_msg *m)
 	if (m->action == OMCI_ACT_MIB_RESET) {
 		g_epoch = true;   /* the stock ONT starts an identification at every MIB reset (omcid_olt.h) */
 		g_made = false;
+		g_kept_said = false;
 		g_stats.opened++;
 		return;
 	}
+	if (m->action == OMCI_ACT_SET && m->class_id == 131)
+		return;   /* (OLT-G's own rule names no vendor: it is read where the Set was learned, omcid_olt_set) */
 	q = omcid_olt_walk(p);
 	for (u8 i = 0; q && i < q->nidentify; i++)
 		if (q->identify[i].action == m->action && q->identify[i].cls == m->class_id) {
@@ -577,6 +606,7 @@ void omcid_olt_reset(void)
 	g_loaded = false;
 	g_epoch = false;
 	g_made = false;
+	g_kept_said = false;
 	g_rereg_queued = false;
 	g_changed_ms = 0;
 }

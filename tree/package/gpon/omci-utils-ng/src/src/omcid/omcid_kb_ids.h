@@ -18,6 +18,7 @@
 #define KB_VENDOR_DSNW "DSNW"   /* DASAN */
 #define KB_VENDOR_DZSI "DZSI"   /* DZS */
 #define KB_VENDOR_ECIT "ECIT"   /* ECI Telecom */
+#define KB_VENDOR_ELTR "ELTR"   /* Electra */
 #define KB_VENDOR_ELTX "ELTX"   /* Eltex */
 #define KB_VENDOR_ENTR "ENTR"   /* Ericsson */
 #define KB_VENDOR_FHTT "FHTT"   /* FiberHome */
@@ -25,6 +26,7 @@
 #define KB_VENDOR_HALN "HALN"   /* Halny */
 #define KB_VENDOR_HWTC "HWTC"   /* Huawei */
 #define KB_VENDOR_ISKT "ISKT"   /* Iskratel */
+#define KB_VENDOR_JUNO "JUNO"   /* Junuo */
 #define KB_VENDOR_LEOX "LEOX"   /* Leox */
 #define KB_VENDOR_MSTC "MSTC"   /* MitraStar */
 #define KB_VENDOR_NOKA "NOKA"   /* Nokia */

@@ -331,6 +331,7 @@ struct me {
 	u32 flags;                    /* ME-private provisioning state (OMCI_ME_F_*); 0 on create (memset) */
 	u8  data[OMCID_ME_DATA_MAX];  /* attribute store, laid out by the class's me_attr offsets */
 	u8  origin;
+	u16 held;                     /* the attributes (mask bits) the MIB build stored but kept from the hardware (omcid_me_hold) */
 };
 enum { OMCID_ORIGIN_ONU = 0, OMCID_ORIGIN_TEMPLATE, OMCID_ORIGIN_OLT, OMCID_ORIGIN_CLI, OMCID_ORIGIN_POLICY, OMCID_ORIGIN_N };
 /* who asked for a MIB rebuild (mib.last_reset_by): the origin of the moment, or the start / a re-registration */
@@ -439,7 +440,7 @@ struct mib {
 	u16 copy_num_ext;
 	u64 copy_expire_ms;
 	bool reset_in_progress;
-	bool copy_failed;
+	bool copy_failed;      /* the last snapshot's copy failed: none is held, and a MIB upload takes one again */
 	struct omci_ctx *ctx;
 	u32 gen, seq;
 	u8  origin;            /* OMCID_ORIGIN_* of the work being done now (each caller sets it around its work) */
@@ -467,6 +468,7 @@ struct omcid_run {
 	u32 mic_bad;
 	int (*tmpl_load)(struct omci_ctx *ctx, struct mib *mib);
 	const char *tmpl_path;
+	/* told of an INACTIVE ('*') ME's init / update / shutdown, which no handler of its class sees. NULL = not called. */
 	void (*hook)(struct omci_ctx *ctx, const char *what, u16 class_id, u16 instance);
 	/* monotonic milliseconds (the MIB-upload snapshot timeout); NULL = no timeout armed */
 	u64 (*now_ms)(void);
@@ -796,6 +798,16 @@ struct me *mib_me_create_ex(struct omci_ctx *ctx, struct mib *m, u16 class_id, u
 			    const u8 *init_data, int *err);
 enum omci_result mib_me_default_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data);
 enum omci_result omcid_me_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me);
+/* A TEMPLATE NEVER TAKES THE MODULE AWAY FROM ITS OWNER. The router's LAN port is also the only way to the module's own pages, and
+ * a template (a shared profile, a file placed by hand, a model of an ONT that ships locked) may state a value that shuts it: an
+ * administrative lock, a loopback, a filter, a frame size nothing fits in. While the MIB is built such a value is STORED — the OLT
+ * reads what the original ONT shows — and the hardware gets the value that leaves the port open, so a lock the OLT had set before
+ * its MIB reset is lifted as by a template that says "unlocked". It stays so until somebody WRITES the attribute: a Set of the
+ * OLT's drives the hardware as ever, one that repeats the stored value too (omcid_me_changed).
+ * Called by the update hook of a class that has such attributes; `shuts` = those whose value in the image would shut the port: a
+ * build's creation holds them. Returns the ME's held attributes (me->held): the hook drives the open value for each. A writer
+ * clears those it writes before the hook runs, and puts them back when the hook fails. */
+u16 omcid_me_hold(const struct mib *mib, struct me *me, u16 shuts);
 int omcid_me_attr_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *out, u32 size);
 int omcid_me_data_read(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 *data);
 enum omci_result omcid_me_getters_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, const struct omci_msg *req,

@@ -389,7 +389,13 @@ static enum omci_result me_update(struct omci_ctx *ctx, struct mib *mib, struct 
 
 enum omci_result omcid_me_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *new_data, u16 attr_mask)
 {
-	enum omci_result r = me_update(ctx, mib, me, new_data, attr_mask);
+	u16 held = me->held;
+	enum omci_result r;
+	if (new_data)
+		me->held &= (u16)~attr_mask;
+	r = me_update(ctx, mib, me, new_data, attr_mask);
+	if (r != OMCI_MR_OK)
+		me->held = held;
 	if (r == OMCI_MR_OK && mib)
 		omcid_mib_touch(mib, OMCID_CHG_NONE, me->class_id, me->instance, attr_mask);
 	return r;
@@ -467,6 +473,13 @@ enum omci_result omcid_me_refresh(struct omci_ctx *ctx, struct mib *mib, struct 
 		return OMCI_MR_OK;
 	}
 	return omcid_me_update(ctx, mib, me, NULL, omcid_me_drive_mask(mib, me->cls));
+}
+
+u16 omcid_me_hold(const struct mib *mib, struct me *me, u16 shuts)
+{
+	if (mib && mib->reset_in_progress && !(me->flags & OMCI_ME_F_INITIALIZED))
+		me->held = shuts;   /* the build's own creation (one from the command line is somebody's word: driven) */
+	return me->held;
 }
 
 static const struct me_attr *cls_attr(const struct me_class *cls, u8 n);
@@ -657,6 +670,7 @@ u16 omcid_me_drive_mask(const struct mib *mib, const struct me_class *cls)
 	return mask;
 }
 
+/* An attribute the hardware does not follow yet (omcid_me_hold) counts too: the stored value written again must reach it */
 u16 omcid_me_changed(const struct me *me, const u8 *data, u16 attr_mask)
 {
 	const struct me_class *cls = me->cls;
@@ -671,7 +685,7 @@ u16 omcid_me_changed(const struct me *me, const u8 *data, u16 attr_mask)
 		u16 bit = (u16)(0x8000u >> (at->number - 1));
 		if (!(attr_mask & bit))
 			continue;
-		if ((ma && (ma->prop & OMCID_AP_TABLE)) || (cls->tbl && (cls->tbl->tbl_mask & bit)) ||
+		if ((ma && (ma->prop & OMCID_AP_TABLE)) || (cls->tbl && (cls->tbl->tbl_mask & bit)) || (me->held & bit) ||
 		    memcmp(data + at->offset, me->data + at->offset, at->size))
 			upd |= bit;
 	}
@@ -995,6 +1009,23 @@ static void copy_trim(struct mib *m)
 		return;
 	omcid_rows_free(&x->copies);
 	mibx_tidy(x);
+}
+
+/* THE END OF A SNAPSHOT'S COPY (rc: 0 = every ME the MIB uploads is in it). A copy that stopped half-way leaves NO snapshot: a part
+ * of the MIB served as the whole would tell the OLT that the rest does not exist. The next upload copies again (copy_failed).
+ * Said once until a copy succeeds: an OLT that gets no answer asks again */
+static int copy_end(struct mib *m, int rc)
+{
+	if (rc) {
+		m->copy_num = 0;
+		m->copy_num_ext = 0;
+		copy_trim(m);
+		if (!m->copy_failed)
+			omcid_oltreq_log(OMCID_LOG_WARNING, "[omcid] The MIB could not be copied for the OLT's upload (%d): MIB uploads "
+					 "are not answered until a copy succeeds.", rc);
+	}
+	m->copy_failed = rc != 0;
+	return rc;
 }
 
 static int copy_new_at(struct mib *m, u16 cls, u16 inst)
@@ -1332,7 +1363,6 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 	m->copy_num = 0;
 	m->copy_num_ext = 0;
 	m->copy_expire_ms = 0;
-	m->copy_failed = false;
 	for (u32 i = 0; i < pl->nrecs && !rc; i++) {   /* the RAW records */
 		const struct omcid_upload_rec *r = &pl->recs[i];
 		int cur;
@@ -1410,10 +1440,8 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 			}
 		}
 	}
-	if (rc) {
-		m->copy_failed = true;
-		return rc;
-	}
+	if (rc)
+		return copy_end(m, rc);
 	for (u32 i = 1; i < m->copy_num; i++)   /* (stable: an ME's entries keep their order) */
 		for (u32 k = i; k > 0 && g_ptag[k - 1u] > g_ptag[k]; k--) {
 			struct mib_copy_entry t = *cp(m, k - 1u);
@@ -1424,7 +1452,7 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 			g_ptag[k] = tt;
 		}
 	copy_ext_count(m);
-	return 0;
+	return copy_end(m, 0);
 }
 
 int mib_copy_ex(struct omci_ctx *ctx, struct mib *m)
@@ -1441,14 +1469,11 @@ int mib_copy_ex(struct omci_ctx *ctx, struct mib *m)
 	m->copy_num = 0;
 	m->copy_num_ext = 0;
 	m->copy_expire_ms = 0;
-	m->copy_failed = false;
 	rc = walk_classes(ctx, m, &rem);
-	if (rc)
-		m->copy_failed = true;
-	else if (omcid_present_active())
+	if (!rc && omcid_present_active())
 		copy_ext_count(m);
 	omcid_present_upload_end();
-	return rc;
+	return copy_end(m, rc);
 }
 
 u32 mib_copy_latch(struct mib *m)

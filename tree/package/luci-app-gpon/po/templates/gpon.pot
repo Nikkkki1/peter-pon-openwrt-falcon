@@ -2846,6 +2846,10 @@ msgid "Chip: %s, with its own error correction."
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+msgid "Chip: %s, without error correction of its own."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid ""
 "Chip: %s. It has no error correction or error latch of its own to read; its "
 "status registers are below."
@@ -9081,7 +9085,9 @@ msgid "Recent agent actions"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "Recognised by the fingerprint of its bytes."
+msgid ""
+"Recognised by the fingerprint of its bytes. A boot loader that is not in the "
+"list works as well: it started this module."
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
@@ -17504,8 +17510,8 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "for his careful review of the first public release — two reports that made "
-"the firmware safer, and the fixes he sent with them; and for testing Peter-"
-"Pon on his own fibre."
+"the firmware safer, and the project's first pull requests, six fixes, all "
+"merged; and for testing Peter-Pon on his own fibre."
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
@@ -18338,6 +18344,10 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "not in the chip"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid "not in the list"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
@@ -19747,10 +19757,6 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid "unreadable: %s"
-msgstr ""
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "unrecognised"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js

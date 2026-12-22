@@ -9,6 +9,7 @@
 #define UE_SNAP_MAGIC "# omng unit_env snapshot 1"
 #define UE_SNAP_MAX (96u * 1024)        /* the env's data area is < 64 KiB; + the header and a blank per line */
 #define UE_SNAP_VARS_MAX 512u           /* a module's environment holds about 80 */
+#define UE_SNAP_KEPT_MAX 3u
 #define UE_SALT_LEN 16u
 
 enum ue_class {
@@ -47,8 +48,18 @@ int ue_chip_match(const struct ue_chip *stored, const char *uid_hex);
 
 /* ---------------------------------------------------------------------------------------------- build / parse */
 /* The snapshot text of an env data area (the bytes after the 5-byte header: "name=value\0…\0\0"). image: the revision ("" or
- * NULL = "?"); chip NULL or !known = "# chip none". 0, or -ENOBUFS / -E2BIG (more than UE_SNAP_VARS_MAX variables). */
-int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *chip, const char *image);
+ * NULL = "?"); chip NULL or !known = "# chip none"; kept: ue_snap_calib's answer, or NULL. 0, or -ENOBUFS / -E2BIG (more than
+ * UE_SNAP_VARS_MAX variables). */
+struct ue_snap_calib {
+	const char *carry;                           /* "goi_config=<value>" for the body: the environment has none (else NULL) */
+	u32 n;
+	const char *kept[UE_SNAP_KEPT_MAX];          /* the "# kept" lines, the oldest first */
+};
+int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *chip, const char *image,
+		  const struct ue_snap_calib *kept);
+/* What the snapshot written next keeps of the calibrations on file. text: the file as it is, edited in place (k points into
+ * it; NULL = no file); now: the environment's goi_config (NULL = none); same_chip: the file's chip line stays. 0 or -ENOMEM */
+int ue_snap_calib(struct ue_snap_calib *k, char *text, u32 len, const char *now, bool same_chip);
 struct ue_snap_var { const char *name, *value; };
 struct ue_snap {
 	char image[40];

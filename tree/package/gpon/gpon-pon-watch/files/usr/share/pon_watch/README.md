@@ -49,7 +49,9 @@ below about the files is exact; the hints in sections 8-9 come from earlier repo
 - **Personal data only with consent.** Each run's `CONSENT` file names its mode:
   - `personal data: masked (no consent)` (the default): GPON serial → its 4-letter vendor code + `********`; MAC →
     `OUI:xx:xx:xx`; IP addresses → a role such as `<lct-ip>` or `<ip-N>` / `<ip6-N>` (one per address); LOID, DUID, host names, user names, DHCP client names, the SFP vendor serial → `<loid>`, `<duid>`,
-    `<hostname>`, `<username>`, `<client-name>`, `<vendor-sn>`; `gtcpig` `pon_id` and `lanpmcg` `mac_addr` →
+    `<hostname>`, `<username>`, `<client-name>`, `<vendor-sn>`; an SSH key's fingerprint in a login line → `<ssh-key-N>` (one per
+    key); names and notes the owner typed in `uci show system / network / dhcp / firewall` (descriptions, leases, domains, rules,
+    client ids) → `<owner-text>` (OpenWrt's own names stay); `gtcpig` `pon_id` and `lanpmcg` `mac_addr` →
     `<withheld>`; packet-buffer words in `/proc/driver/onu/ssb` → `****`; the address tables `gpe_shortfwdmac`,
     `gpe_shortfwdmacalt`, `gpe_shortfwdmacmc`, `gpe_shortfwdipv4`, `gpe_ipv6reduct`,
     `gpe_ipv6reducthash`, `gpe_dsmcipv4`, `gpe_macfilter` and `/proc/net/route`, `ipv6_route`, `if_inet6` are not read;
@@ -134,8 +136,8 @@ driver's PLOAM state change stamp moved between two ticks in O5 — an exit undo
 `memory` (only when a count is non-zero): `yield_kb`,
 `trims`/`trimmed_kb` (files deleted for memory alone), `first_trim_up`/`last_trim_up`, `low_reads`, `min_avail_kb`,
 `pack_deferred`, `older_run_files`/`older_runs_removed`, `requests`/`given_kb`. `previous_boot` — how the boot before this one ended (what
-`/sys/fs/pstore` kept): `requested` (`requested=` the `omci-ng: reboot requested by <who>: <why>` line) · `panic` (an oops /
-panic record) · `unrequested` (a warm reset nobody asked for: the watchdog after a hang or after the thrash of very low memory)
+`/sys/fs/pstore` kept): `requested` (`requested=` the `omci-ng: reboot requested by <who>: <why>` line and / or procd's
+`… requested by …`: an upgrade, SSH) · `panic` (an oops / panic record) · `unrequested` (a warm reset nobody asked for: the watchdog after a hang or after the thrash of very low memory)
 · `no_console` (power-up: nothing kept); `rebootcause=` the monitor's code (1 not in O5, 2 OMCI FIFO overflow, 3 omcid
 restart, 4 packet-engine error), `oom_kills=`, `memory_low=` the logger's last low-memory line, `last_line=` the console's last. `assist` (`assist.json bytes=…`, or
 `not collected:` and why — `not run, the unit is short of memory (MemAvailable N kB)`: tried again at the next pack). `service_map`, `profile`, `library`, `agent`, `drops`, `flash`, `model` (likewise).
@@ -266,7 +268,8 @@ kept without consent); `presented[]`, `shape`, `accept`, `dying_gasp` = the same
 (`base.by` `owner` chose it · `identity` found by vendor / equipment ID · `none`; `base.profile` = the user's custom profile).
 `owner.json` `owner.changes[]` = every item the user set of what the OLT sees, one row each: `uci` (+ `n`, its place in a
 list), `field`, `class`, `value` (null = a text the validator refused, never quoted; without consent a personal one goes),
-`state` `applied` · `same` (= the base) · `refused` · `unused`, `why`; `changes_n` applied. Evidence, two axes:
+`state` `applied` · `same` (= the base) · `refused` (a `mib_file` with no such file too: the automatic template runs, the rest
+applies) · `unused`, `why`; `changes_n` applied. Evidence, two axes:
 `evidence.match` (`model` = matches the original's recording · `maker` = its family · `provisional` = unproven, used only
 when chosen by name) and `lines` (works on N lines). `family` = the OMCI software family. `facts[]` = answer rules (`applied`,
 `why`). A request it cannot carry out is answered by `cells[id=unsupported]` (`default`: done and kept, listed in `accepted[]` ·
@@ -299,7 +302,8 @@ delivered); `requests` = the OLT's requests by class and action; `ready.ok` fals
 delivered (`why`).
 
 **`flash_health.json` (archive root).** The flash chip, read once per run: `part`, `jedec`, `registers`, `err_latch`
-(`p_err`/`e_err` true = a program/erase failed), `sfdp` (Macronix: which model). Quad reads measured on
+(`p_err`/`e_err` true = a program/erase failed; with `U-Boot environment write failed` in `syslog.log` = a block does not erase:
+the settings stand in their other copy, new ones are not stored), `sfdp` (Macronix: which model). Quad reads measured on
 `s25fl128s1`/`w25q128` only: name any other part. `sfdp.quad_enable.set` false on a GD25Q64 / GD25Q128 / S25FL129P = the
 kernel never writes that bit there and reads with two lines (not a fault); a W25Q128's bit is read first, written only if clear.
 
@@ -528,7 +532,8 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
   `basis`): among the requests after the cycle's last write, the one refused or re-sent (often a vendor ME:
   350, 373 on Huawei), else a refused last write, else a maker-specific read. NOT the last request before the reset: a Get
   ONU2-G (257) OMCC version read starts EVERY set-up, looping or not. Fixed when a new report's `restarts` stops growing.
-- **OMCI stall or silence**: in O5 but no OMCI after a MIB upload, or the OLT reads ONU-G (256) / ONU2-G (257) / software
+- **OMCI stall or silence**: `The MIB could not be copied for the OLT's upload` = memory was short: uploads go unanswered until a
+  copy succeeds. In O5 but no OMCI after a MIB upload, or the OLT reads ONU-G (256) / ONU2-G (257) / software
   image (7) and stops → it expects its own device's identity (vendor id, equipment id, versions): in `persona` (§5)
   the label rows of `cells[]` `in_force.from: module` = no base in force; a change `refused` / `unused`; `evidence.match` `provisional`.
 - **The router sees no link until the module is re-seated**: `/proc/driver/onu/host_lane` (slow ticks). `an=off in_sync=yes
@@ -609,7 +614,8 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
   power cut); a `pon_watch: memory is low` line there = memory ran out before it (the run that recorded the growth is gone with
   that boot's /tmp: `system.log` of the run since shows whether it grows again).
 - **Slow web pages** (timeouts, `502`): `system.log` `rpcd_ms` (rpcd blocked), `avail` / `refault` (thrash), `web=` (each
-  login holds ~40 KB in rpcd for an hour). A kernel
+  login holds ~40 KB in rpcd for an hour; the `<fds>` of rpcd and ubusd rising together, line after line = a page leaves bus
+  connections open: at about 1,000 the pages stop; `/etc/init.d/rpcd restart` frees them). A kernel
   line costs microseconds and none goes to the serial pins with the console off.
 - **Logger gaps**: `NOT COLLECTED` with `exit 2` for omci-trace = omcid is not running (or recorded nothing yet).
 - **A board's pin that does not do its job** (RX_LOS, the chip's write protect, module-present, tx_fault): BUILD.txt

@@ -59,7 +59,8 @@ void su_state_json(const struct su_state *s, struct buf *out);
 
 /* check, store, apply, read back (the transport may be replaced by the connection at the new address): RC_OK, RC_REFUSED
  * (a value refused: NOTHING stored; result {"refused": [{key, option, reason}]}, the reason with every value masked out),
- * RC_FAIL (err says what is stored and how to reach the module) */
+ * RC_FAIL (err says what is stored and how to reach the module; result {"password_set": true} when the module password was
+ * set before the step that failed: root logs in with the new one) */
 int su_apply(struct transport *t, const char *address, const char *login, const char *password, const struct su_values *v,
 	     const struct progress *p, struct buf *result, char *err, size_t errlen);
 

@@ -368,7 +368,10 @@ enum omci_result omcid_onu_g_update(struct omci_ctx *ctx, struct mib *mib, struc
 {
 	if (g_set_mask & 0x0200u) {
 		u8 admin = me->data[29];
-		enum omci_result r = uni_walk(ctx, mib, 11, admin, false);
+		enum omci_result r;
+		if (omcid_me_hold(mib, me, admin == 1 ? 0x0200u : 0) & 0x0200u)
+			admin = 0;   /* the template's lock: stored, not driven */
+		r = uni_walk(ctx, mib, 11, admin, false);
 		if (r != OMCI_MR_OK)
 			return r;
 	}
@@ -588,6 +591,8 @@ static enum omci_result circuit_pack_update(struct omci_ctx *ctx, struct mib *mi
 	if (!(g_set_mask & 0x0400u))
 		return OMCI_MR_OK;
 	admin = me->data[28];
+	if (omcid_me_hold(mib, me, admin == 1 ? 0x0400u : 0) & 0x0400u)
+		admin = 0;   /* the template's lock: stored, not driven */
 	type = me->data[0];
 	if (type == 22 || type == 23 || type == 47)
 		cls = 11;

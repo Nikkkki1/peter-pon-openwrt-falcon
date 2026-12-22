@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r705\n"
+"Project-Id-Version: Peter-Pon r706\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-10-01 00:27+0100\n"
-"PO-Revision-Date: 2026-12-20 18:58+0000\n"
+"PO-Revision-Date: 2026-12-22 14:50+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ru\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: a6898161835dd464\n"
+"X-Peterpon-Template: f7de21dc52427510\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -3419,6 +3419,11 @@ msgstr "Температура чипа"
 #, python-format
 msgid "Chip: %s, with its own error correction."
 msgstr "Микросхема: %s, со своей коррекцией ошибок."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+#, python-format
+msgid "Chip: %s, without error correction of its own."
+msgstr "Микросхема: %s, без собственной коррекции ошибок."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #, python-format
@@ -10525,8 +10530,12 @@ msgid "Recent agent actions"
 msgstr "Последние действия агента"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "Recognised by the fingerprint of its bytes."
-msgstr "Распознаётся по отпечатку его байтов."
+msgid ""
+"Recognised by the fingerprint of its bytes. A boot loader that is not in the "
+"list works as well: it started this module."
+msgstr ""
+"Распознаётся по отпечатку содержимого. Загрузчик, которого нет в списке, "
+"тоже подходит: этот модуль запущен именно им."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Record OMCI messages"
@@ -20572,12 +20581,12 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "for his careful review of the first public release — two reports that made "
-"the firmware safer, and the fixes he sent with them; and for testing Peter-"
-"Pon on his own fibre."
+"the firmware safer, and the project's first pull requests, six fixes, all "
+"merged; and for testing Peter-Pon on his own fibre."
 msgstr ""
 "за внимательную проверку первого публичного выпуска — два отчёта, сделавшие "
-"прошивку безопаснее, и исправления, присланные вместе с ними; а также за "
-"тестирование Peter-Pon на собственном оптоволокне."
+"прошивку безопаснее, и первые в проекте pull request'ы: шесть исправлений, "
+"все приняты; а также за тестирование Peter-Pon на собственном оптоволокне."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
@@ -21475,6 +21484,10 @@ msgstr "нет в MIB: %s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "not in the chip"
 msgstr "нет в чипе"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid "not in the list"
+msgstr "нет в списке"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 msgid "not in the recording"
@@ -22975,10 +22988,6 @@ msgstr "не читается"
 #, python-format
 msgid "unreadable: %s"
 msgstr "не читается: %s"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "unrecognised"
-msgstr "нераспознанная"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js

@@ -1,5 +1,5 @@
 diff --git a/include/image.mk b/include/image.mk
-index 3ab4e5e7aee5e47466ff4e5c99ef50429279bad3..31566c980586b73f48c5350d8c90453b8de266fa 100644
+index 6f110650a0afb7a094cde9cca23f12f8d214ef58..8751d69028a6582da85c09f8afa57843f5f5317a 100644
 --- a/include/image.mk
 +++ b/include/image.mk
 @@ -110,7 +110,7 @@ endif
@@ -37,10 +37,10 @@ index 1568e7d4768ddc96ed44b219863e539442ea65de..915c763eb0d92ab7232afd9766bf3e5d
      endef
    $(if $(CONFIG_PACKAGE_kmod-$(1)),
 diff --git a/include/package-pack.mk b/include/package-pack.mk
-index 399b06be42b8fe3202d719cdc1f66c46cf157b72..0292dca6b33f8387d8d92769f522dda3b5358bf2 100644
+index 6aaa0aec3c4a1f7cb4e3b22f48d12f66ff822e40..cf4e14fe64f3d249586b3f26cad2600dbf7b76c3 100644
 --- a/include/package-pack.mk
 +++ b/include/package-pack.mk
-@@ -148,6 +148,10 @@ $(strip
+@@ -148,6 +148,12 @@ $(strip
  )
  endef
  
@@ -48,10 +48,12 @@ index 399b06be42b8fe3202d719cdc1f66c46cf157b72..0292dca6b33f8387d8d92769f522dda3
 +# package names, never a version) — the packages whose FILES it may take over: apk's `replaces` (opkg's Replaces), which upstream
 +# never emits. It is read when the package is PACKED, so a package can compute it at build time with a recursive (=) variable
 +# (luci-i18n-peterpon: the stock luci-i18n-<app>-<lang> packages whose catalogues it carries). Unset = no field, as before.
++# COMPRESSION: Package/<name>/COMPRESSION names the package file's compression (apk mkpkg --compression: none, deflate:9).
++# Unset = apk's default, as before.
  # Remove virtual provides prefix and self. apk doesn't like it when packages
  # specify a redundant provide pointing to self.
  #
-@@ -395,12 +399,17 @@ endif
+@@ -395,12 +401,17 @@ endif
  	$(call Package/$(1)/install_lib,$(PKG_BUILD_DIR)/.pkgdir/$(1))
  	touch $$@
  
@@ -70,7 +72,7 @@ index 399b06be42b8fe3202d719cdc1f66c46cf157b72..0292dca6b33f8387d8d92769f522dda3
  			cp $(PKG_INFO_DIR)/$(1).version $(PKG_INFO_DIR)/$(pkg).version; \
  		) \
  	} )
-@@ -433,6 +442,7 @@ Version: $(VERSION)
+@@ -433,6 +444,7 @@ Version: $(VERSION)
  $$(call addfield,Depends,$$(Package/$(1)/DEPENDS)
  )$$(call addfield,Conflicts,$$(call mergelist,$(CONFLICTS))
  )$$(call addfield,Provides,$$(call mergelist,$$(Package/$(1)/PROVIDES))
@@ -78,14 +80,17 @@ index 399b06be42b8fe3202d719cdc1f66c46cf157b72..0292dca6b33f8387d8d92769f522dda3
  )$$(call addfield,Alternatives,$$(call mergelist,$(ALTERNATIVES))
  )$$(call addfield,Source,$(SOURCE)
  )$$(call addfield,SourceName,$(PKG_NAME)
-@@ -620,6 +630,7 @@ else
+@@ -621,8 +633,10 @@ else
  	  --info "maintainer:$(MAINTAINER)" \
  	  $$(if $$(Package/$(1)/PROVIDES),--info "provides:$$(Package/$(1)/PROVIDES)") \
  	  $$(if $$(Package/$(1)/PRIORITY),--info "provider-priority:$$(Package/$(1)/PRIORITY)") \
 +	  $$(if $$(strip $$(Package/$(1)/REPLACES)),--info "replaces:$$(strip $$(Package/$(1)/REPLACES))") \
  	  $$(APK_SCRIPTS_$(1)) \
  	  --info "depends:$$(foreach depends,$$(subst $$(comma),$$(space),$$(subst $$(space),,$$(subst $$(paren_right),,$$(subst $$(paren_left),,$$(Package/$(1)/DEPENDS))))),$$(depends))" \
++	  $$(if $$(Package/$(1)/COMPRESSION),--compression "$$(Package/$(1)/COMPRESSION)") \
  	  --files "$$(IDIR_$(1))" \
+ 	  $(if $(CONFIG_SIGN_EACH_PACKAGE),--sign $(BUILD_KEY_APK_SEC),) \
+ 	  --output "$$(PACK_$(1))"
 diff --git a/include/package.mk b/include/package.mk
 index a73699cc71d7bc798ab3bdb5591b05c6d17cb573..2dc1105a8d3911d97acc49b3727fb42a5f1baaed 100644
 --- a/include/package.mk

@@ -1,0 +1,94 @@
+{
+ "format": "oem-model-1",
+ "id": "electra_G22_V4_0_0_231020",
+ "label": "Electra G22 (V4.0.0-231020)",
+ "engine": {
+  "family": "realtek",
+  "takes": [
+   "unknown_class",
+   "absent_instance",
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "ELTR",
+   "src": "DATA: the model's own firmware"
+  },
+  "256.2": {
+   "text": "G22",
+   "src": "DATA: the model's own firmware"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "text": "G22",
+   "src": "DATA: the model's own firmware"
+  },
+  "257.2": {
+   "v": 160,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "V4.0.0-231020",
+   "inferred": "The setting OMCI_SW_VER1. The image's own default is an older text; V4.0.0-231020, this release, is what one unit of the model holds.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.1": {
+   "text": "V4.0.0-231020",
+   "inferred": "The setting OMCI_SW_VER2, as image 0's.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "INFERENCE: the model's own firmware"
+ },
+ "mib": {
+  "not_decoded": "The firmware's own MIB at reset is a router gateway's: PPTP Ethernet UNIs and a VEIP at once, which this module cannot present (it has one Ethernet port and presents one UNI kind). Not pinned as rows; the module presents its own VEIP layout",
+  "src": "DATA: the model's own firmware"
+ },
+ "tables": {
+  "document": "electra_G22_V4_0_0_231020",
+  "src": "DATA: the model's own firmware"
+ },
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "answers_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "9_masks"
+ },
+ "policy_src": "DATA: the model's own firmware"
+}

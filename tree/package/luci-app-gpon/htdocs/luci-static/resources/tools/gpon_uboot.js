@@ -503,6 +503,8 @@ const CATALOGUE = {
 	sfp_i2c_addr_eeprom_0: C('firmware', 'firmware', 'nothing on this image (in the vendor firmware: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	sfp_i2c_addr_eeprom_1: C('firmware', 'firmware', 'nothing on this image (in the vendor firmware: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	nDyingGaspEnable: C('firmware', 'firmware', 'config_onu boot writes 0 at boot (/etc/init.d/gpon) · sfp_i2c (the EEPROM daemon)'),
+	nOntVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.ont_version while that is not set)'),
+	nOmcidVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.omcid_version while that is not set)'),
 	image0_version: C('firmware', 'firmware', 'omcid'),
 	image1_version: C('firmware', 'firmware', 'omcid'),
 	image_name: C('maint', 'maint', 'U-Boot load_kernel / update_image0 / update_image1'),

@@ -1,0 +1,95 @@
+{
+ "format": "oem-model-1",
+ "id": "ubiquiti_UF_ONU_v4_9_1_rc6_221_058",
+ "label": "Ubiquiti Wave Fiber ONU (v4.9.1-rc6.221-058)",
+ "engine": {
+  "family": "realtek",
+  "takes": [
+   "unknown_class",
+   "absent_instance",
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "UBNT",
+   "inferred": "The program takes the vendor id from the unit's own serial number. UBNT is the maker's code in the firmware's defaults.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "256.2": {
+   "not_known": "the program builds it as \"R\" and the chip's revision number, read from the silicon at start: a MIB display or a recording of this ONT settles it",
+   "src": "the model's own firmware"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "not_known": "the program presents the name of its own chip, chosen from the chip id read at start, not the product's name: a MIB display or a recording of this ONT settles it",
+   "src": "the model's own firmware"
+  },
+  "257.2": {
+   "v": 128,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "v4.9.1-rc6.221",
+   "inferred": "The first 14 characters of the release one unit's boot environment names for the bank.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.1": {
+   "text": "v4.9.1-rc6.221",
+   "inferred": "The first 14 characters of the release one unit's boot environment names for the bank.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  }
+ },
+ "service_point": {
+  "not_known": "the firmware presents an Ethernet UNI the OLT and the owner may both manage and a VEIP the OLT alone manages: a line, or an OMCI recording of this ONT, shows which one the OLT provisions",
+  "src": "the model's own firmware"
+ },
+ "mib": {
+  "not_decoded": "The firmware's own MIB at reset has a PPTP Ethernet UNI and a VEIP at once, which this module cannot present (it presents one UNI kind). Not pinned as rows; the module presents its own layout",
+  "src": "DATA: the model's own firmware"
+ },
+ "tables": {
+  "document": "ubiquiti_UF_ONU_v4_9_1_rc6_221_058",
+  "src": "DATA: the model's own firmware"
+ },
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "answers_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "9_masks"
+ },
+ "policy_src": "DATA: the model's own firmware"
+}

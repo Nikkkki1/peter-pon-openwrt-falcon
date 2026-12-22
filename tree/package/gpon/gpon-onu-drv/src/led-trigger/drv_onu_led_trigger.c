@@ -161,7 +161,8 @@ static ssize_t led_device_name_store(struct device *dev,
 
 /* A sysfs write runs on any CPU; the three stores reach mod_onu and arm the poll timer, and mod_timer() homes a timer
    on the CPU that arms it. So each store runs on the GPON CPU through gpon_island_call(): the timer then lives there
-   and its callback runs there too. The buffer is the kernel's copy, not user memory. */
+   and its callback runs there too (the timer is TIMER_PINNED: on a kernel whose idle CPUs stop their tick, another CPU
+   may run the callback of a timer that is not). The buffer is the kernel's copy, not user memory. */
 struct led_island_store {
 	ssize_t (*store)(struct device *, struct device_attribute *, const char *, size_t);
 	struct device *dev;
@@ -382,7 +383,7 @@ static int onudev_trig_activate(struct led_classdev *led_cdev)
 
 	rwlock_init(&trigger_data->lock);
 
-	timer_setup(&trigger_data->timer, onudev_trig_timer, 0);
+	timer_setup(&trigger_data->timer, onudev_trig_timer, TIMER_PINNED);	/* expires only on the CPU that arms it */
 
 	trigger_data->led_cdev = led_cdev;
 	trigger_data->onu_dev = NULL;

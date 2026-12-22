@@ -119,7 +119,8 @@ struct omcid_mode {
 /* ONE RULE of a layer document's `identify` list — an OLT request other than OLT-G that
  * identifies the OLT as the stock ONT does (the Huawei HGUs: a Set of ME 350 -> a Huawei OLT, a Set of ME 262 -> a third
  * party's). The list is read by THE WALK (omcid_olt.h: the first layer of the profile that states modes gives it), the first
- * rule the OLT's request matches identifies; the OLT-G rule is every model's own (omcid_olt.h) and no list states it */
+ * rule the OLT's request matches identifies; the OLT-G rule is every model's own (omcid_olt.h), and a list states OLT-G's Set
+ * (no vendor: the one the Set names) only to read it while unidentified alone */
 #define OMCID_IDENT_MAX 8u
 struct omcid_ident_rule {
 	u16  cls;                              /* the class the request names */

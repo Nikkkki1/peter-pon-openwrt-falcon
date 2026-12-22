@@ -72,6 +72,7 @@ struct inst {
 	char running[16], revision[32], board[16];
 	struct buf backup;          /* the backup's document, when one was made */
 	struct buf facts, plan, refused, end, steps, text;
+	char boot_id[40];           /* the start the module runs in, as its kernel names it (inst_boot_id; "" it does not say) */
 	char last_step[96];
 	char restart_by[8];         /* plan.restart: script | user | none */
 	char restart_cmd[200];      /* plan.restart_command, when restart_by is user */
@@ -115,8 +116,11 @@ int seq_after(struct inst *in, const char *addr, const struct progress *p, struc
 	      size_t errlen);
 int seq_switch_plan(struct inst *in, const char *image, const struct progress *p, struct buf *doc, char *err, size_t errlen);
 int seq_switch_run(struct inst *in, const struct progress *p, struct buf *doc, char *err, size_t errlen);
+/* install.c — the open connection's module names the start it runs in: into in->boot_id (every new connection of a run) */
+void inst_boot_id(struct inst *in);
 /* install.c — wait for the module at addr after a restart (bounded): 0 and its probe document in after (empty_pw: it answered
- * only to root with no password), -1 it did not answer */
+ * only to root with no password), -1 it did not answer. A module that still shows in->boot_id has not restarted yet: it is asked
+ * again; one that does not name its start is taken as it answers */
 int inst_wait(struct inst *in, const char *addr, const struct progress *p, struct buf *after, bool *empty_pw);
 
 /* everything up to the confirmation: RC_OK (in->plan holds the plan to confirm; with dry_run that is the end), RC_REFUSED

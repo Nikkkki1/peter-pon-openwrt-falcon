@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "trace_dec.h"
 #include "str/str.h"
+#include "crc32/crc32.h"
 #include <string.h>
 
 /* ------------------------------------------------------------------------------------------------ reader */
@@ -351,6 +352,104 @@ static void layout(const struct trc_rec *r, struct trc_lay *L)
 	}
 	if (L->v1 > n) L->v1 = n;
 	if (L->v0 > L->v1) L->v0 = L->v1;
+}
+
+/* ------------------------------------------------------------------------------------------------ a message to give away */
+/* the attributes of cls that may stay (trace_dec.h trc_mask_but's list); 0 = none */
+static u32 keep_of(const char *p, u32 cls)
+{
+	while (p && *p) {
+		u32 c = 0, m = 0;
+		for (; *p >= '0' && *p <= '9'; p++) c = c * 10u + (u32)(*p - '0');
+		if (*p++ != ':') return 0;
+		for (;; p++) {
+			if (*p >= '0' && *p <= '9') m = m << 4 | (u32)(*p - '0');
+			else if (*p >= 'a' && *p <= 'f') m = m << 4 | (u32)(*p - 'a' + 10);
+			else break;
+		}
+		if (c == cls) return m & 0xffffu;
+		if (*p == ',') p++;
+		else if (*p) return 0;
+	}
+	return 0;
+}
+
+static void mark(struct trc_rec *r, u32 lo, u32 hi)
+{
+	for (; lo < hi && lo < r->n; lo++) r->smap[lo] = 1;
+}
+
+/* bytes that should be padding: zero ones stay, anything else is of nobody knows what */
+static void mark_rest(struct trc_rec *r, u32 lo, u32 hi)
+{
+	for (u32 i = lo; i < hi && i < r->n; i++)
+		if (r->msg[i]) { mark(r, lo, hi); return; }
+}
+
+/* the attributes of msg[off..end) that keep does not name. A position is only known while every attribute before it has a
+ * known size, so from the first one without a size on, all of it goes when a private one is still to come; so does what
+ * follows a kept attribute of more than 8 bytes (a table: a Get answers its size, not a row) */
+static void mark_attrs(struct trc_rec *r, const struct trc_attr *tab, u32 na, u32 mask, u32 keep, u32 off, u32 end)
+{
+	for (u32 a = 0; a < 16u; a++) {
+		u32 bit = 0x8000u >> a, priv = mask & ~keep & (bit | (bit - 1u)), size;
+		if (!(mask & bit)) continue;
+		size = tab && a < na ? tab[a].size : 0;
+		if (!size || off + size > end || (priv && !(priv & bit) && size > 8u)) {
+			if (priv) mark(r, off, end);
+			return;
+		}
+		if (priv & bit) mark(r, off, off + size);
+		off += size;
+	}
+	mark_rest(r, off, end);
+}
+
+void trc_mask_but(struct trc_rec *r, const char *list)
+{
+	/* message types without a value, requests and answers: numbers, masks and results in the first bytes of the content */
+	const u32 noval_ar = 1u << 6 | 1u << 9 | 1u << 11 | 1u << 12 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 25 | 1u << 26 | 1u << 28;
+	const u32 noval_ak = 1u << 4 | 1u << 6 | 1u << 8 | 1u << 13 | 1u << 15 | 1u << 25 | 1u << 29;
+	struct trc_lay L;
+	u32 len = r->len < r->n ? r->len : r->n, c0, end, keep, na, any = 0, mask;
+	const struct trc_attr *tab;
+	layout(r, &L);
+	if (len < 8u || (L.dev != OMIO_DEV_BASE && L.dev != OMIO_DEV_EXT)) {
+		mark(r, len < 8u ? 0u : 8u, r->n);
+		for (u32 i = 0; i < r->n; i++) if (r->smap[i]) r->msg[i] = 'x';
+		r->masked = 1;
+		return;
+	}
+	c0 = L.ext ? 10u : 8u;
+	end = L.ext ? (len >= 10u ? 10u + get_be16(r->msg + 8) : len) : 40u;
+	if (end > len) end = len;
+	keep = keep_of(list, L.cls);
+	if ((L.ar && !L.ak && ((noval_ar >> L.action) & 1u)) || (L.ak && !L.ar && ((noval_ak >> L.action) & 1u))) {
+		mark_rest(r, c0 + 5u, end);
+	} else if (L.create) {
+		tab = trc_sbc_table(L.cls, &na, &mask);
+		if (tab) mark_attrs(r, tab, na, mask, keep, L.v0, L.v1);
+		else if (keep != 0xffffu) mark(r, L.v0, L.v1);
+	} else if (L.has_mask && L.has_values && L.action != 29u) {
+		tab = trc_attr_table(L.cls, &na);
+		mark_attrs(r, tab, na, L.mask, keep, L.v0, L.v1);
+	} else if (keep != 0xffffu) {
+		mark(r, c0, end);                                /* values this reader has no layout for */
+	}
+	mark_rest(r, L.ext ? end + 4u : 48u, r->n);              /* past the message's own checksum */
+	for (u32 i = 0; i < r->n; i++) {
+		if (!r->smap[i]) continue;
+		r->msg[i] = 'x';
+		any = 1;
+	}
+	r->masked = 1;
+	if (!any) return;
+	/* the checksum of the real bytes would give a short value away: this one is of the bytes that are left */
+	if (!L.ext) {
+		if (r->n >= 48u) set_be32(r->msg + 44, r->len >= 48u ? crc32_aal5(r->msg, 44) : 0u);
+	} else if (end + 4u <= len) {
+		set_be32(r->msg + end, crc32_aal5(r->msg, end));
+	}
 }
 
 /* ------------------------------------------------------------------------------------------------ value text */

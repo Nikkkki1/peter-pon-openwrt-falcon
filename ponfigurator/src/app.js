@@ -420,6 +420,9 @@ R.setupResult = function (job, h) {
 	return v;
 };
 
+// the password this login has after a set-up: the new one once the module took it, whatever a later step did; else null (as before)
+R.newPassword = (job, login, values) => login === "root" && (((job.result || {}).apply || {}).password_set) ? values.root_password : null;
+
 // what the session did -> the Done panel
 R.done = function (s, h) {
 	const v = {};
@@ -885,8 +888,9 @@ function boot(doc, offline) {
 				S.address = a.address;
 				$("#c-address").value = a.address;
 			}
-			if (values.root_password && job.rc === 0)
-				$("#c-password").value = values.root_password;
+			const pw = R.newPassword(job, creds().login, values);
+			if (pw !== null)
+				$("#c-password").value = pw;
 			if (job.rc === 0) {
 				S.setupChanged = a.changed || [];
 				for (const el of $$("[data-panel=setup] input")) {

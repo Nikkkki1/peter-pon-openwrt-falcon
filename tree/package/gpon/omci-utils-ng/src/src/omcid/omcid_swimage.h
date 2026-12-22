@@ -87,5 +87,7 @@ void omcid_swimage_config_reset(void);
 /* the daemon's file seams + the OLT-requests record's hooks (omcid_sys_swdl.c, MIPS only): fills h's dl_window, mem_kb,
  * cap_*, pretend_* and sets the record's log / publish / wall-clock hooks */
 void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid);
+/* the last write of olt_requests.json failed: the daemon's document tick publishes it again (omcid_oltreq_publish) */
+bool omcid_sys_oltreq_due(void);
 
 #endif /* OMCID_SWIMAGE_H */

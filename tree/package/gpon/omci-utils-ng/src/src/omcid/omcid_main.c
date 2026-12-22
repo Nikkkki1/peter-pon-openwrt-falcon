@@ -127,6 +127,10 @@ static const char *mib_base(void)
 /* ======================================================================= the status document */
 static char g_facts_doc[3072];       /* the facts the document on disk holds (what doc_tick compares with) */
 static u64 g_doc_ms;                 /* when it was written, or last found unchanged (doc_tick) */
+/* a file a write left behind (no space, …) is written again by doc_tick, once a second until it succeeds; the failure is logged
+ * once: g_doc_due = one of the configuration documents (doc_write), g_lib_due = the library's (lib_doc_write) */
+static bool g_doc_due, g_doc_said, g_lib_due;
+static void lib_doc_write(const struct omcid_library *lib);
 
 static void facts_text(char *buf, u32 cap)
 {
@@ -153,7 +157,9 @@ static int doc_put(void *u, const char *path, const char *text, u32 len)
 	(void)u;
 	if (omng_status_write(path, text, len) == 0)
 		return 0;
-	say("[omcid] cannot write %s", path);
+	g_doc_due = true;
+	if (!g_doc_said)
+		say("[omcid] cannot write %s", path);
 	return -1;
 }
 
@@ -178,11 +184,15 @@ static void doc_write(void)
 	u64 now = mono_ms();
 	struct omcid_doc_env e = doc_env(now);
 	g_fid_set = omcid_profile_fid_reads(&g_cfg, &g_fid_sum);
+	g_doc_due = false;
 	(void)omcid_docs_publish(&pub, &g_cfg, &g_opts, &g_doc, &e);
+	g_doc_said = g_doc_due;
 	g_doc_ms = g_doc_wrote_ms = now;
 	facts_text(g_facts_doc, sizeof g_facts_doc);
 }
 
+/* A document whose last write failed is written again here, the library's and olt_requests.json (which no change of theirs would
+ * bring back) among them */
 static u64 doc_tick(u64 now)
 {
 	static char cur[sizeof g_facts_doc];
@@ -190,9 +200,13 @@ static u64 doc_tick(u64 now)
 	u64 set;
 	if (now - g_doc_ms < 1000u)
 		return g_doc_ms + 1000u;
+	if (g_lib_due)
+		lib_doc_write(omcid_library_current());
+	if (omcid_sys_oltreq_due())
+		omcid_oltreq_publish();
 	facts_text(cur, sizeof cur);
 	set = omcid_profile_fid_reads(&g_cfg, &sum);
-	if (strcmp(cur, g_facts_doc) || set != g_fid_set ||
+	if (g_doc_due || strcmp(cur, g_facts_doc) || set != g_fid_set ||
 	    (sum != g_fid_sum && now - g_doc_wrote_ms >= OMCID_FID_COUNT_WRITE_MS))
 		doc_write();
 	else
@@ -208,6 +222,7 @@ static void cfg_say(void *user, const char *line)
 
 static void env_phase_begin(void);   /* one env open per phase (hook_env_get_raw below) */
 static void env_phase_end(void);
+static void hook_rest(void);           /* the lines of the template's inactive entities summed up (hook below) */
 
 static int tmpl_load(struct omci_ctx *ctx, struct mib *mib)
 {
@@ -248,6 +263,7 @@ static int tmpl_load(struct omci_ctx *ctx, struct mib *mib)
 	rc = omcid_mibfile_load_x(ctx, mib, g_tmpl, (u32)n, &res, xf);
 	env_phase_end();
 	g_envrec_on = false;
+	hook_rest();
 	if (rc || res.msg[0])
 		say("%s (load rc %d at line %u; %u MEs, %u skipped)", res.msg, rc, res.err_line, res.created,
 		    res.unsupported);
@@ -683,18 +699,22 @@ static u32 swimage_mode_at_start(void)
 	return OMCID_SWDL_PRETEND;
 }
 
+/* what is done to an entity the MIB template marks inactive ('*'): omcid drives nothing for it and says so, a line each for the
+ * first few and one line for the rest at the end of the MIB build (hook_rest) — a template may hold thousands */
+#define HOOK_SAID 4u
+static u32 g_hooked;                /* since the last MIB build ended */
 static void hook(struct omci_ctx *ctx, const char *what, u16 class_id, u16 instance)
 {
-	char c[8], i[8];
-	const char *argv[] = { OMNG_BIN_OMCI_HOOK, what, c, i, NULL };
-	struct proc_io io = { PROC_NULL, PROC_INHERIT, PROC_INHERIT };
-	int pid;
 	(void)ctx;
-	snprintf(c, sizeof c, "%u", class_id);
-	snprintf(i, sizeof i, "%u", instance);
-	pid = proc_spawn(argv, NULL, &io, NULL);
-	if (pid > 0)
-		(void)proc_wait(pid, 5000);
+	if (g_hooked++ < HOOK_SAID)
+		say("[omcid-hook] cmd %s class %u instance %u", what, class_id, instance);
+}
+
+static void hook_rest(void)
+{
+	if (g_hooked > HOOK_SAID)
+		say("[omcid-hook] and %u more for the template's inactive managed entities", (unsigned)(g_hooked - HOOK_SAID));
+	g_hooked = 0;
 }
 
 static void owner_fw_version(void)
@@ -1329,6 +1349,7 @@ static void rq_run(const struct rq *r)
 		(void)omcid_svc_intent_set(&g_ctx, &g_cfg.intent);
 		owner_fw_version();
 		omcid_power_saving_apply(&g_ctx, &g_mib, g_cfg.ps_olt);   /* gpon.onu.power_saving, LIVE: a switch tells the driver now */
+		omcid_soe_owner(g_cfg.soe_owner);         /* gpon.onu.start_offset, LIVE: the driver has it from config_onu, the keeper here */
 		/* the profile of the configuration in force now — what a reload changes LIVE (the owner's answer rows, the
 		 * Dying Gasp rule) answers the next OLT request; a change of anything else re-registered above (the plan), and the
 		 * record is kept while the base is the same one */
@@ -1494,8 +1515,11 @@ static void lib_doc_write(const struct omcid_library *lib)
 	char *buf = malloc(CAP);
 	struct omcid_rbjson j;
 	strbuf sb;
+	bool said = g_lib_due;
+	g_lib_due = !buf;
 	if (!buf) {
-		say("[omcid] cannot write %s (no memory)", OMCID_LIB_DOC);
+		if (!said)
+			say("[omcid] cannot write %s (no memory)", OMCID_LIB_DOC);
 		return;
 	}
 	sb_init(&sb, buf, CAP);
@@ -1504,8 +1528,11 @@ static void lib_doc_write(const struct omcid_library *lib)
 	sb_puts(&sb, "}\n");
 	if (sb.overflow)
 		say("[omcid] library document overflow (not written)");
-	else if (omng_status_write(OMCID_LIB_DOC, buf, (u32)sb.len) < 0)
-		say("[omcid] cannot write %s", OMCID_LIB_DOC);
+	else if (omng_status_write(OMCID_LIB_DOC, buf, (u32)sb.len) < 0) {
+		g_lib_due = true;
+		if (!said)
+			say("[omcid] cannot write %s", OMCID_LIB_DOC);
+	}
 	free(buf);
 }
 

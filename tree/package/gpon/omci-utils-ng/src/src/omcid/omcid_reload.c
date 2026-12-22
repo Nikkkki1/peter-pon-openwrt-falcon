@@ -301,6 +301,8 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 		snprintf(why, sizeof why, "it is not an OMCC version omcid knows: ignored, as if empty (" CO_OMCC_STOCK_ELSE ")");
 		omcid_rl_refuse(p, "omcc_version", why);
 	}
+	if (b->mib_gone && (!a->mib_gone || sdiff(a->mib_uci, b->mib_uci)))
+		omcid_rl_refuse(p, "mib_file", OMCID_MIB_GONE_WHY);
 	if (a->prof.omcc_run != b->prof.omcc_run)
 		omcid_rl_add(p, (a->omcc_src == OMCID_SRC_LINE || b->omcc_src == OMCID_SRC_LINE) ? "omcc_learned" : "omcc_version");
 	if (ao->iop_mask != bo->iop_mask) {   /* (R3: the base's mask, where the custom profile's item gives none) */

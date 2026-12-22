@@ -882,6 +882,14 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	/* a name THE validator refuses (a path, a text past the field) is no value: named, the automatic choice */
 	c->mib_bad = c->mib_uci[0] && gk_check("gpon.onu.mib_file", c->mib_uci, NULL, NULL, NULL, 0) != GK_OK;
 	named = c->mib_uci[0] && !c->mib_bad && !str_eq(c->mib_uci, "auto.ini");
+	/* a name with no file behind it costs the template only: what the OLT is told of the unit is not in that file. Told apart
+	 * here, before the build, because the build's fallback (omcid_cfg_resolve_fallback) cannot know which setting failed it and
+	 * drops them all, the identity included */
+	if (named && io->is_file) {
+		snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, c->mib_uci);
+		c->mib_gone = !io->is_file(io->user, c->tmpl);
+		named = !c->mib_gone;
+	}
 	/* THE SHAPE STEP KEEPS BOTH HALVES OF EVERY ROW (struct omcid_prof_shape). The port type first: `keep` — his
 	 * port type is the one of the base's own shape — is that row's comparison, made once, here */
 	{
@@ -1242,6 +1250,11 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 	if (c->mib_bad) {
 		snprintf(l, sizeof l, "[omcid] gpon.onu.mib_file is not the name of a file of /etc/mibs: not applied, the template is "
 			 "chosen automatically");
+		say(user, l);
+	}
+	if (c->mib_gone) {
+		snprintf(l, sizeof l, "[omcid] gpon.onu.mib_file names %s, and there is no such file in /etc/mibs: the template is chosen "
+			 "automatically, every other setting is applied", c->mib_uci);
 		say(user, l);
 	}
 	if (c->slot_bad) {

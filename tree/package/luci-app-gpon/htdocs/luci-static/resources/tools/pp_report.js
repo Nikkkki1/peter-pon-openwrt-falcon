@@ -135,7 +135,7 @@ function form(o) {
 	/* the form's own validation messages, each under its control */
 	const err = { comment: null, file: null, seal: null, consent: null, works: null };
 	Object.keys(err).forEach(function(k) { err[k] = E('div', { 'class': 'ppr-err', 'data-err': k, 'aria-live': 'assertive' }); });
-	const say = function(k, text) { ppt.content(err[k], text || ''); return false; };
+	const say = function(k, text) { ppt.content(err[k], text ? [ text ] : []); return false; };
 	const quiet = function() { Object.keys(err).forEach(function(k) { say(k, ''); }); };
 	const st = { device: o.device || null, label: o.label || null, doc: null, x: null, bytes: null, name: null };
 	const row = function(box, text) { return E('label', { 'class': 'ppr-row' }, [ box, ' ', text ]); };

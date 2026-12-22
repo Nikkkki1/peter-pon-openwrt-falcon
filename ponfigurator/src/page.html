@@ -70,7 +70,7 @@
 	<dl class="kv">
 		<dt>Board</dt><dd data-f="board">—</dd>               <!-- "Huawei MA5671A" + the confidence when not certain: "(likely)" -->
 		<dt>Flash</dt><dd data-f="flash">—</dd>               <!-- "16 MB · Winbond W25Q128" -->
-		<dt>Firmware</dt><dd data-f="firmware">—</dd>         <!-- "Peter-Pon r705" · "the vendor's firmware" · "a community OpenWrt build" -->
+		<dt>Firmware</dt><dd data-f="firmware">—</dd>         <!-- "Peter-Pon rNNN" · "the vendor's firmware" · "a community OpenWrt build" -->
 		<dt>Identity values</dt><dd data-f="identity">—</dd>  <!-- "serial set · PLOAM password set · LOID not set" — states only -->
 		<dt>SSH host key</dt><dd class="mono" data-f="hostkey">—</dd>
 	</dl>
@@ -102,7 +102,7 @@
 		<div data-start-block hidden><h3>Start next</h3><div class="choices" data-start-choices></div></div>
 		<label class="confirm" data-carry-row hidden><input type="checkbox" data-carry checked> <span>Carry this image's settings into the new one</span></label>
 		<div class="field"><label for="i-release">Release</label><input type="file" id="i-release" accept=".7z,.zip">
-			<span class="hint" data-release-state>The release as you received it (.7z or .zip).</span></div>   <!-- after the check: "Peter-Pon r705 — every file matches its checksum" -->
+			<span class="hint" data-release-state>The release as you received it (.7z or .zip).</span></div>   <!-- after the check: "Peter-Pon rNNN — every file matches its checksum" -->
 		<div class="field" data-backup-row><label for="i-backup">Backup folder</label><input type="text" id="i-backup" autocomplete="off" spellcheck="false">
 			<span class="hint" data-backup-hint>A new, empty folder on this computer. The backup is the only copy of this module's calibration and identity: keep it, and do not share it.</span></div>
 		<div class="notice" data-install-refused hidden></div>   <!-- a refusal: the script's sentence + <code class="cmd"> its one command -->
@@ -177,7 +177,7 @@
 <!-- 5 ─────────────────────────────────────────────────────────── done -->
 <section class="panel" data-panel="done" hidden>
 	<h2>Done</h2>
-	<p class="lead" data-done-lead>—</p>                           <!-- "The module runs Peter-Pon r705 and answers on 192.168.1.1." -->
+	<p class="lead" data-done-lead>—</p>                           <!-- "The module runs Peter-Pon rNNN and answers on 192.168.1.1." -->
 	<dl class="kv">
 		<dt>Written</dt><dd data-done="written">—</dd>
 		<dt>Backup</dt><dd data-done="backup">—</dd>

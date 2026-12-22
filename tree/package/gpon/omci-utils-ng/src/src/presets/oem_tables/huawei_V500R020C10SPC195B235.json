@@ -20,6 +20,7 @@
   "identify": [{"on": {"set": 350}, "while": "unidentified", "as": {"vendor": "HWTC"},
    "src": "the model's own firmware"}, {"on": {"set": 262}, "while": "unidentified", "as": {"vendor": ""},
    "src": "the model's own firmware"}, {"on": {"create": 266}, "while": "unidentified", "as": {"vendor": ""},
+   "src": "the model's own firmware"}, {"on": {"set": 131}, "while": "unidentified",
    "src": "the model's own firmware"}],
   "olt_type_src": "DATA: the model's own firmware",
   "upload_src": "the model's own firmware",

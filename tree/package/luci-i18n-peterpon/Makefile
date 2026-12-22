@@ -67,6 +67,8 @@ define PeterponTranslation
   endef
 
   Package/luci-i18n-peterpon-$(2)/REPLACES = $$(call pp_replaces,$(1))
+  # stored, not compressed: the release archive compresses every language together, and once with the copy add-languages carries
+  Package/luci-i18n-peterpon-$(2)/COMPRESSION := none
 
   define Package/luci-i18n-peterpon-$(2)/install
 	$$(INSTALL_DIR) $$(1)/etc/uci-defaults $$(1)/usr/lib/lua/luci/i18n

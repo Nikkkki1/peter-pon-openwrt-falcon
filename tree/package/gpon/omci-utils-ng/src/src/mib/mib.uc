@@ -114,12 +114,18 @@ function api_dump(api, args) {
 	return { error: sprintf('omcid mib.dump: the MIB changed during the dump %d times in a row', API_RESTARTS + 1), changed: true };
 }
 
-function me_from_dump(me, classes, lean) {
-	let cl = classes[me.class] ?? {}, meta = {};
-	for (let d in (cl.attrs ?? [])) meta[d.n] = d;
+// memo: the caller's, one object per dump: the class of the ME before this one and its attributes by number (a dump lists a
+// class's instances together, so one class is all it holds)
+function me_from_dump(me, classes, memo) {
+	let cl = classes[me.class] ?? {};
+	if (memo.cls !== me.class) {
+		memo.cls = me.class;
+		memo.meta = {};
+		for (let d in (cl.attrs ?? [])) memo.meta[d.n] = d;
+	}
 	let r = { cls: me.class, inst: me.inst, name: cl.name, attrs: {}, api: true, upload: me.upload, alarms: me.alarms };
 	for (let n, v in (me.attrs ?? {})) {
-		let d = meta[n], a = lean ? {} : { raw: v.raw, rows_hex: v.rows };
+		let d = memo.meta[n], a = { raw: v.raw, rows_hex: v.rows };
 		if (d) { a.name = d.name; a.size = d.size; a.type = d.fmt; a.props = d.props; }
 		if (!d || d.size == null) a.bad = sprintf('attribute %s: no class metadata in the dump', n);
 		else if (v.error != null) a.bad = v.error;
@@ -679,10 +685,11 @@ function write_doc(path, text) {
 	let tmp = path + '.tmp', f = fs.open(tmp, 'w', 0600);
 	if (!f) return false;
 	if (!fs.chmod(tmp, 0600)) { f.close(); fs.unlink(tmp); return false; }
-	let ok = f.write(text) != null && f.write('\n') != null;
-	f.close();
-	if (!ok) { fs.unlink(tmp); return false; }
-	return !!fs.rename(tmp, path);
+	// (the close is part of the write: what is still in the stream's buffer reaches the file system there)
+	let ok = f.write(text) == length(text) && f.write('\n') == 1;
+	ok = f.close() && ok;
+	if (!ok || !fs.rename(tmp, path)) { fs.unlink(tmp); return false; }
+	return true;
 }
 
 // the cache file's document SPLIT (doc_parts), or null
@@ -816,7 +823,7 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 	let T = table(opts), tbl = {};
 	for (let c, v in T.classes) tbl[c] = v;
 	// one dumped ME -> its record (model.uc's adapter)
-	let rec_of = (r) => m.me_from_dump(json(r.dump), dclasses);
+	let meta_memo = {}, rec_of = (r) => m.me_from_dump(json(r.dump), dclasses, meta_memo);
 	let own = {}, added = {};
 	for (let c, v in dclasses) {
 		let t = tbl[c];

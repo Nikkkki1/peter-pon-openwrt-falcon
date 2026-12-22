@@ -168,6 +168,8 @@ struct omcid_cfg {
 	char mib_uci[GK_MIB_FILE_MAX + 2];   /* gpon.onu.mib_file as read ("" = unset): one byte past THE validator's longest, so a
 					      * longer text reads long enough to be refused, never loaded cut */
 	bool mib_bad;                /* mib_file set but no name THE validator takes: not loaded, the automatic choice (logged) */
+	bool mib_gone;               /* mib_file names no file of /etc/mibs: the template chosen as if it were unset, every other
+				      * setting applied (logged) — a file that exists and cannot be used is the build's to refuse */
 	char uni_type[24];           /* gpon.onu.uni_type as read */
 	char veip_layout[24];        /* gpon.onu.veip_layout as read */
 	char pon_slot[24];           /* gpon.onu.pon_slot as read */
@@ -223,6 +225,9 @@ struct omcid_cfg {
 	char prof_rows[OMNG_PROW__N][OMCID_CFG_ROWS_TEXT];
 	struct omcid_profile prof;
 };
+
+/* struct omcid_cfg.mib_gone in the words the documents and a reload's answer give it */
+#define OMCID_MIB_GONE_WHY "there is no file of that name in /etc/mibs: the template is chosen automatically"
 
 /* Resolve the UCI start's configuration: c->argv[0 .. argc) are the option words for the keys NOT in `given`
  * (OMCID_OPT_* of the real command line). With OMCID_OPT_P in given nothing is read (c->from_uci = false). */

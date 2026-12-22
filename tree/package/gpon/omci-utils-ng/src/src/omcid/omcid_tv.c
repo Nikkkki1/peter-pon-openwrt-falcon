@@ -911,24 +911,27 @@ u32 omcid_tv_doc(char *buf, u32 cap)
 	return sb.overflow ? 0u : sb.len;
 }
 
-static void doc_write(void)
+/* false = the write failed: the caller tries again. (A document over its bound is no failed write: it would not fit the next time) */
+static bool doc_write(void)
 {
+	bool ok = true;
 	T.updated_s = omcid_oltreq_mono();
 #if defined(__mips__)
 	_Static_assert(OMCID_TV_DOC_CAP <= OMCID_DOC_SCRATCH_MAX, "the TV document's bound fits the documents' array");
 	char *const buf = omcid_doc_scratch;   /* (omcid_rbjson.h: shared with the other status files' writers) */
 	u32 n;
 	if (!T.doc)
-		return;
+		return true;
 	n = omcid_tv_doc(buf, OMCID_TV_DOC_CAP);
 	if (n) {
-		(void)omng_status_write(T.doc, buf, n);
+		ok = omng_status_write(T.doc, buf, n) == 0;
 	} else {
 		(void)unlink(T.doc);
 		slog(LOG_ERR, "[omcid] the TV document is larger than %u bytes: not written, %s removed", (unsigned)OMCID_TV_DOC_CAP,
 		     T.doc);
 	}
 #endif
+	return ok;
 }
 
 void omcid_tv_tick(struct omci_ctx *ctx, u32 now_ms)
@@ -969,9 +972,8 @@ void omcid_tv_tick(struct omci_ctx *ctx, u32 now_ms)
 		T.dirty = true;
 	}
 	if (T.dirty && (!T.wrote || (u32)(now_ms - T.last_write_ms) >= TV_WRITE_MIN_MS)) {
-		T.dirty = false;
 		T.wrote = true;
 		T.last_write_ms = now_ms;
-		doc_write();
+		T.dirty = !doc_write();   /* (a write that failed: again when the interval ends) */
 	}
 }

@@ -1,0 +1,14 @@
+{
+ "name": "junuo_gp87",
+ "label": "Junuo GP87",
+ "oem": "Junuo GP87 bridge ONT (vendor id JUNO): Realtek RTL9601D, luna SDK V1.9.0 (MIPS), Linux 2.6.30.9, Realtek omci_app, firmware V1.9.0-251030 (2025-10-30)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "model": "junuo_GP87_V1_9_0_251030",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

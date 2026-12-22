@@ -75,6 +75,10 @@
     "AVMG": { "name": "AVM",
      "src": "DATA: the maker's own firmware" },
     "ELTX": { "name": "Eltex",
+     "src": "DATA: the maker's own firmware" },
+    "ELTR": { "name": "Electra",
+     "src": "DATA: the maker's own firmware" },
+    "JUNO": { "name": "Junuo",
      "src": "DATA: the maker's own firmware" }
   },
   "olt_keyed_from": 65280,

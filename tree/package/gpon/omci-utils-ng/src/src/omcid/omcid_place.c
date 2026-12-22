@@ -30,7 +30,10 @@
 #define PL_FILTER_MAX 12u       /* G.988 9.3.11: a VLAN tagging filter (ME 84) lists 12 TCIs at most */
 #define PL_ADM_MAX    (PL_PORTS * PL_FILTER_MAX)   /* the exit rule's set: every unicast port's list, whole */
 
-struct pl_port { u16 me, bridge, ptr, svid; u8 pn, tp, own; };
+/* the rest is what the compile read behind the port, ONCE (port_read, ports_unread): 0 not read yet, else 1 + the answer — bcast a
+ * downstream broadcast GEM port, gems a GEM port, f84 a ME 84, with its list, count and forward operation. The rules ask them for
+ * every VLAN of every port */
+struct pl_port { u16 me, bridge, ptr, svid; u8 pn, tp, own; u8 bcast, gems, f84, f_cnt, f_op, f_list[24]; };
 struct pl_ev { u16 me, ptr; u8 assoc; };
 /* one of the OLT's UNI-side bridge ports — a point of the plan. kind: AT = on a point of the module that is realised
  * on the LAN P0 is (R1 can bind it as it is) · RE = on another point the module has (another LAN, or a VEIP id the MIB lacks
@@ -136,6 +139,7 @@ static struct {
 	bool held;                         /* the choice was kept: traffic has passed on it */
 	u32 nport;
 	struct pl_port port[PL_PORTS];
+	bool reading;                      /* a compile runs: what its ports hold is kept in port[] (outside one the MIB moves) */
 	u32 nev;
 	struct pl_ev ev[PL_EVS];
 	/* decisions */
@@ -173,6 +177,35 @@ static struct {
 	u32 nadm;
 	struct pl_adm { u16 vid, port, ani; u8 kept; bool owner; } adm[PL_ADM_MAX];
 } M;
+
+/* the entry of bridge port `me47` that keeps what this compile reads of it, NULL = none (no compile, a port not in the model). The
+ * rules walk the ports in order, ask several things of each and compare it with the router's: the search starts at the last one
+ * found, the router's port has its own start */
+static struct pl_port *port_read(u16 me47)
+{
+	static u32 at[2];
+	u32 *a = &at[me47 == M.lan_me];
+	if (!M.reading)
+		return NULL;
+	if (*a >= M.nport)
+		*a = 0;
+	for (u32 i = 0, k = *a; i < M.nport; i++) {
+		if (M.port[k].me == me47) {
+			*a = k;
+			return &M.port[k];
+		}
+		if (++k == M.nport)
+			k = 0;
+	}
+	return NULL;
+}
+
+/* the overlay was written: read every port again */
+static void ports_unread(void)
+{
+	for (u32 i = 0; i < M.nport; i++)
+		M.port[i].bcast = M.port[i].gems = M.port[i].f84 = 0;
+}
 
 static void conflict(u8 rule, const char *fmt, ...) ATTR_PRINTF(2, 3);
 static void conflict(u8 rule, const char *fmt, ...)
@@ -233,6 +266,9 @@ static struct omcid_ov *want_add(u8 op, u8 rule, u16 cls, u16 inst, u8 attr, con
 static void want_attr(u8 rule, u16 cls, u16 inst, u8 attr, const u8 *val, u8 len, const char *note)
 {
 	struct omcid_ov *e = want_same(OMCID_OV_ATTR, cls, inst, attr, NULL);
+	struct pl_port *p = cls == 84 ? port_read(inst) : NULL;
+	if (p)
+		p->f84 = 0;   /* (filter_now lays this want over the OLT's) */
 	if (e) {
 		e->rule = rule;
 		snprintf(e->note, sizeof e->note, "%s", note ? note : "");
@@ -536,8 +572,16 @@ static bool point_lan(u16 cls, u16 inst, u32 *lan)
 /* is a downstream broadcast GEM port behind an ANI-side port (GEM IW TP interworking option 6)? */
 static bool port_bcast(const struct pl_port *q)
 {
-	struct me *gi = q->tp == 5 ? olt_find(M.mib, 266, q->ptr) : NULL;
-	return gi && olt_num(gi, 2) == 6;
+	struct pl_port *p = port_read(q->me);
+	struct me *gi;
+	bool is;
+	if (p && p->bcast)
+		return p->bcast == 2;
+	gi = q->tp == 5 ? olt_find(M.mib, 266, q->ptr) : NULL;
+	is = gi && olt_num(gi, 2) == 6;
+	if (p)
+		p->bcast = is ? 2 : 1;
+	return is;
 }
 
 /* the OLT's unicast services on a bridge: its ANI-side ports on a mapper or a GEM IW TP with a GEM port behind them (a downstream
@@ -1532,8 +1576,17 @@ static s32 row_out(int r, s32 vid)
 static bool unicast_port(const struct pl_port *q)
 {
 	struct omcid_pl_gem g[OMCID_PL_GEMS];
-	return q->bridge == M.lan_bridge && (q->tp == 3 || q->tp == 5) && (q->own || !omcid_overlay_is_local(47, q->me)) &&
-	       !port_bcast(q) && gems_of(q, g, OMCID_PL_GEMS) > 0;
+	struct pl_port *p;
+	bool has;
+	if (q->bridge != M.lan_bridge || (q->tp != 3 && q->tp != 5) || (!q->own && omcid_overlay_is_local(47, q->me)) || port_bcast(q))
+		return false;
+	p = port_read(q->me);
+	if (p && p->gems)
+		return p->gems == 2;
+	has = gems_of(q, g, OMCID_PL_GEMS) > 0;
+	if (p)
+		p->gems = has ? 2 : 1;
+	return has;
 }
 
 /* does what the router point sends (ov: a VID, or untagged) reach a unicast service of P's bridge (P's own port admits it —
@@ -2580,7 +2633,19 @@ static void tconts_outside(void)
  * already wants for them in — false = no ME 84 */
 static bool filter_now(u16 me47, u8 list[24], u8 *cnt, u8 *op)
 {
-	struct me *f = mib_me_find(M.mib, 84, me47);
+	struct pl_port *p = port_read(me47);
+	struct me *f;
+	if (p && p->f84) {
+		if (p->f84 == 1)
+			return false;
+		memcpy(list, p->f_list, 24);
+		*cnt = p->f_cnt;
+		*op = p->f_op;
+		return true;
+	}
+	f = mib_me_find(M.mib, 84, me47);
+	if (p)
+		p->f84 = f ? 2 : 1;
 	if (!f)
 		return false;
 	olt_bytes(f, 1, list, 24);
@@ -2595,6 +2660,11 @@ static bool filter_now(u16 me47, u8 list[24], u8 *cnt, u8 *op)
 			else if (g_want.e[i].attr == 2)
 				*op = g_want.e[i].val[0];
 		}
+	if (p) {
+		memcpy(p->f_list, list, 24);
+		p->f_cnt = *cnt;
+		p->f_op = *op;
+	}
 	return true;
 }
 
@@ -2632,13 +2702,7 @@ static u32 r6_takers(u16 t)
 	u32 takers = 0;
 	for (u32 i = 0; i < M.nport; i++) {
 		const struct pl_port *q = &M.port[i];
-		struct me *gi;
-		if (q->bridge != M.lan_bridge || (q->tp != 3 && q->tp != 5))
-			continue;
-		gi = q->tp == 5 ? olt_find(M.mib, 266, q->ptr) : NULL;
-		if (gi && olt_num(gi, 2) == 6)
-			continue;   /* a downstream broadcast GEM */
-		if (port_takes(q->me, t))
+		if (q->bridge == M.lan_bridge && (q->tp == 3 || q->tp == 5) && !port_bcast(q) && port_takes(q->me, t))
 			takers++;
 	}
 	return takers;
@@ -5863,6 +5927,7 @@ int omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32
 	(void)omcid_bridge_pmapper_resolve(ctx, mib);
 	model_read(mib);
 	M.ctx = ctx;
+	M.reading = true;
 	if (g_dec.valid && g_dec.gen != mib->gen)
 		memset(&g_dec, 0, sizeof g_dec);   /* a MIB rebuilt: nothing of the last choice is there */
 	/* nothing to place before the OLT made a bridge: the overlay is empty then (what was in force is undone) */
@@ -5924,6 +5989,7 @@ int omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32
 		g_dec.traffic = traffic;
 	}
 	rc = omcid_overlay_apply(ctx, mib, &g_want);
+	ports_unread();
 	if (rc < 0) {
 		struct omcid_ov_refusal rf;
 		if (omcid_overlay_refusal(&rf))
@@ -5972,5 +6038,6 @@ int omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32
 	g_map.mgmt_delivered = g_map.mgmt_placed ? (mgmt_carried(in->mgmt_vid) ? 1 : 0) : -1;
 	local_judge(in);
 	svc_columns(in);
+	M.reading = false;
 	return rc < 0 ? rc : (int)omcid_overlay_count();
 }

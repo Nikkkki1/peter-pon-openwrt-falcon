@@ -94,8 +94,9 @@ struct omcid_olt_stats {
 	u32 reregs;                            /* re-registrations queued */
 	u32 opened;                            /* identifications opened (OLT MIB resets) */
 	u32 rule_fires;                        /* identifications made by an `identify` rule */
-	u32 olt_g_after;                       /* OLT-G Sets that CHANGED the record after an identification since the last MIB
-						* reset: where the mechanism and the stock ONT differ — each one logged */
+	u32 olt_g_after;                       /* OLT-G Sets naming another OLT than the record after an identification since the
+						* last MIB reset: each that changed the record, or — under a list that reads OLT-G only
+						* while unidentified — the first a session that was not read; each one logged */
 };
 const struct omcid_olt_stats *omcid_olt_stats(void);
 /* the tests: forget the record, the build's copy, the identification, the counters and the facts (as a new process) */

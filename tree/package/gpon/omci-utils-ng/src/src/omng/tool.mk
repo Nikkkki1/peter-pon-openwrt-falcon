@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := all
 
 OMNG_DIR     := src/omng
-OMNG_APPLETS := config_onu monitor sfp_i2c omci_pipe ocal_pipe omci_hook omci_trace
+OMNG_APPLETS := config_onu monitor sfp_i2c omci_pipe ocal_pipe omci_trace
 OMNG_INC     := -Isrc/common -Isrc/pipes -Isrc/config_onu -Isrc/monitor -Isrc/sfp_i2c -Isrc/trace \
                 -Isrc/omci_ngd -Isrc/top
 OMNG_GOI_ENGINE := src/optic/optic_cal.c src/goi_decode/gd_core.c src/goi_decode/gd_fields.c \

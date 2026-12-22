@@ -318,15 +318,16 @@ function mkdir_p(path, mode) {
 	return fs.stat(path) != null;
 }
 
+// path replaced by text WHOLE, or left as it was (false: the caller's to say). The close is part of the write: a short text is
+// still in the stream's buffer, so on a full flash f.write answers its length and the close is what fails
 function write_atomic(path, text, mode) {
 	const tmp = sprintf('%s.tmp.%d', path, time());
 	const f = fs.open(tmp, 'w');
 	if (!f)
 		return false;
 	fs.chmod(tmp, mode ?? 0600);
-	const n = f.write(text);
-	f.close();
-	if (n != length(text) || !fs.rename(tmp, path)) {
+	const n = f.write(text), closed = f.close();
+	if (n != length(text) || !closed || !fs.rename(tmp, path)) {
 		fs.unlink(tmp);
 		return false;
 	}
@@ -612,7 +613,10 @@ function secs(v, name, max) {
 
 // ---------------------------------------------------------------------------------------------- the journal
 function next_id() {
-	const n = int(trim(fs.readfile(A.seq) ?? '0')) + 1;
+	let n = int(trim(fs.readfile(A.seq) ?? '0')) + 1;
+	// (a counter a full flash kept from being written: never the id of a record that is still there to be reverted)
+	while (fs.stat(A.old + '/E' + n + '.json'))
+		n++;
 	mkdir_p(A.dir, 0700);
 	write_atomic(A.seq, sprintf('%d\n', n), 0600);
 	return 'E' + n;
@@ -632,10 +636,9 @@ function history_append(entry) {
 	mkdir_p(A.dir, 0700);
 	let cur = fs.readfile(A.hist) ?? '';
 	const line = sprintf('%J\n', entry);
-	if (length(cur) + length(line) > HISTORY_MAX) {
-		write_atomic(A.hist1, cur, 0600);
+	// (the older half set aside, or kept where it is when that cannot be written: no line is dropped for the room of a new one)
+	if (length(cur) + length(line) > HISTORY_MAX && write_atomic(A.hist1, cur, 0600))
 		cur = '';
-	}
 	return write_atomic(A.hist, cur + line, 0600);
 }
 
@@ -2090,12 +2093,20 @@ function restore_all(e, by, force) {
 	return res;
 }
 
+// the open journal closed with its history line h: the line first (a stop between the two leaves the journal, resolved again), and
+// once more after it when a full flash refused it — the journal's own room is free then
+function journal_close(h) {
+	const written = history_append(h);
+	fs.unlink(A.open);
+	fs.unlink(A.verdict);
+	if (!written && !history_append(h))
+		logline(sprintf('experiment %s closed (%s): the history could not be written (flash full?)', h.id, h.outcome));
+}
+
 // -> the OLT report the history line got (olt_report), for the closing reply. extra: more members of the history line
 function close_open(e, outcome, why, by, extra) {
 	const rep = olt_report(e, by);
-	history_append(entry_of(e, outcome, why, { by_close: by, olt: rep, ...(extra ?? {}) }));
-	fs.unlink(A.open);
-	fs.unlink(A.verdict);
+	journal_close(entry_of(e, outcome, why, { by_close: by, olt: rep, ...(extra ?? {}) }));
 	return rep;
 }
 
@@ -2234,6 +2245,8 @@ function revert_core(e, by, why, force, from_old) {
 	// a bounded trial's collector first — killed, never waited for
 	const bnd = !from_old && type(e.bounded) == 'object';
 	const was_running = bnd ? collector_stop(e) : false;
+	// (this write and `revert-failed` below are not waited on: the restore goes on whatever the flash takes, and the journal left as
+	// it was restores the same values at the next boot)
 	if (!from_old) {
 		e.state = 'reverting';
 		jwrite(A.open, e);
@@ -2296,6 +2309,16 @@ function attempt_by(e) {
 function attempt_apply(id, rec) {
 	const st = D.read_state(P);
 	if (F.attempt_apply(P, st, 'agent:' + id, rec, attempt_by(rec)))
+		F.state_save(P, st);
+}
+
+// the attempts a revert spends — THE attempt rule's undo (fixes.uc attempt_undo): only where the OLT sees it, after an apply it
+// did not see. Never refused by a count; the cool-down is undo_gate's
+function count_undo(e) {
+	if (!length(filter(e.changes ?? [], rereg)))
+		return;
+	const st = D.read_state(P);
+	if (F.attempt_undo(P, st, 'agent:' + e.id, e, attempt_by(e)))
 		F.state_save(P, st);
 }
 
@@ -2543,6 +2566,29 @@ function cmd_try(args) {
 			}
 		// apply, in order; a failure undoes this call's changes (reverse) and closes it
 		const base = length(e.changes) - length(changes);
+		// n: how many of this call's changes are made, err: why the call ends. A change that could not be put back leaves the
+		// journal open as it is on flash (`applying`): a revert, else the boot step, restores the rest
+		const undo_call = (n, err) => {
+			const back = restore_all({ id: e.id, changes: slice(e.changes, base, base + n), before: e.before }, 'person', true);
+			const failed = back.failed[0];
+			if (!failed && base == 0) {
+				e.changes = slice(e.changes, 0, n);
+				journal_close(entry_of(e, 'apply-failed', err));
+			}
+			else if (!failed) {
+				e.changes = slice(e.changes, 0, base);
+				e.state = 'trial';
+				// (a trial whose journal cannot be written has no timer after a start of the service: reverted whole)
+				if (jwrite(A.open, e))
+					timer('start');
+				else
+					revert_core(e, 'person', 'the journal could not be written', true, false);
+			}
+			render_doc();
+			return { ok: false, code: 'failed', rc: 6, error: err + (failed ? sprintf('; %s could not be put back (%s): omng agent ' +
+				'revert %s tries it again, and so does the next start of the module', failed.target, failed.why, e.id) :
+				'; the changes of this call were undone') };
+		};
 		const ann = {};                                     // (this call's packages, announced once each after the last change)
 		for (let i = 0; i < length(changes); i++) {
 			const c = e.changes[base + i];
@@ -2550,33 +2596,26 @@ function cmd_try(args) {
 			const err = put(c, c.new, ann);
 			if (!err)
 				test_stop('after-change-' + (i + 1));
-			if (err) {
-				const sub = { id: e.id, changes: slice(e.changes, base, base + i + 1), before: e.before };
-				restore_all(sub, 'person', true);
-				if (base == 0) {
-					e.changes = slice(e.changes, 0, base + i + 1);
-					history_append(entry_of(e, 'apply-failed', err));
-					fs.unlink(A.open);
-				}
-				else {
-					e.changes = slice(e.changes, 0, base);
-					e.state = 'trial';
-					jwrite(A.open, e);
-					timer('start');
-				}
-				render_doc();
-				return { ok: false, code: 'failed', error: sprintf('%s: %s; the changes of this call were undone', c.target, err), rc: 6 };
-			}
+			if (err)
+				return undo_call(i + 1, sprintf('%s: %s', c.target, err));
 		}
 		announce(ann);
 		// (an apply the OLT cannot see — O1 — is marked on the journal and counted at the close if the line came back)
 		if (costs.reregistrations)
 			attempt_apply(e.id, e);
 		const view2 = map(changes, view_of);
+		// THE SECOND WRITE of the journal is what the promise of this call rests on — the revert's deadline (a trial), the
+		// values a later revert restores (a permanent change). On a flash too full for it the call fails as one whose change
+		// could not be made: what it changed is undone
+		const undo_unrecorded = () => {
+			count_undo({ id: e.id, via: e.via, note: e.note, apply_uncounted: e.apply_uncounted, changes: slice(e.changes, base) });
+			return undo_call(length(changes), 'cannot write the journal ' + A.open + ' (flash full?)');
+		};
 		if (e.permanent) {
 			e.state = 'kept';
 			mkdir_p(A.old, 0700);
-			jwrite(A.old + '/' + e.id + '.json', e);
+			if (!jwrite(A.old + '/' + e.id + '.json', e))
+				return undo_unrecorded();
 			close_open(e, 'kept', 'permanent', e.by);
 			prune_old(e.id);
 			render_doc();
@@ -2590,7 +2629,8 @@ function cmd_try(args) {
 		if (hb != null) e.heartbeat_s = hb;
 		if (o.keep_if_held) e.keep_if_held = true;
 		if (bounded) e.bounded.armed_up_ms = now2;
-		jwrite(A.open, e);
+		if (!jwrite(A.open, e))
+			return undo_unrecorded();
 		test_stop('after-trial');
 		// (the syslog line FIRST for a bounded trial: its collector takes the system log from it on — e.bounded.mark)
 		logline(sprintf('experiment %s %s: %s', e.id, open ? 'joined' : 'started', join(', ', map(changes, (c) => c.target))));
@@ -2641,22 +2681,15 @@ function keep_open(want, by) {
 		return { ok: false, code: 'refused', error: bounded_busy(e, 'it cannot be kept'), rc: 6 };
 	e.state = 'kept';
 	mkdir_p(A.old, 0700);
-	jwrite(A.old + '/' + e.id + '.json', e);
+	// (kept = revertible later: without its record the trial stays open and reverts at its deadline)
+	if (!jwrite(A.old + '/' + e.id + '.json', e))
+		return { ok: false, code: 'failed', id: e.id, error: sprintf('cannot write the record of %s (flash full?), so it was not kept: ' +
+			'the trial goes on and reverts at its deadline', e.id), rc: 6 };
 	const rep = close_open(e, 'kept', (by == 'timer') ? 'kept-by-verifier' : null, by);
 	prune_old(e.id);
 	if (by != 'timer') timer('stop');
 	render_doc();
 	return { ok: true, code: 'kept', id: e.id, olt: rep, rc: 0 };
-}
-
-// the attempts a revert spends — THE attempt rule's undo (fixes.uc attempt_undo): only where the OLT sees it, after an apply it
-// did not see. Never refused by a count; the cool-down is undo_gate's
-function count_undo(e) {
-	if (!length(filter(e.changes ?? [], rereg)))
-		return;
-	const st = D.read_state(P);
-	if (F.attempt_undo(P, st, 'agent:' + e.id, e, attempt_by(e)))
-		F.state_save(P, st);
 }
 
 function undo_gate(e, by, trigger, ack) {
@@ -2804,7 +2837,9 @@ function cmd_extend(args) {
 			warning = sprintf('a trial runs at most %d s from now', max_s);
 		}
 		p.open.deadline_up_ms = dl;
-		jwrite(A.open, p.open);
+		if (!jwrite(A.open, p.open))
+			return { ok: false, code: 'failed', id: p.open.id, error: 'cannot write the journal ' + A.open + ' (flash full?): the ' +
+				'trial keeps the deadline it had', rc: 6 };
 		render_doc();
 		return { ok: true, code: 'extended', id: p.open.id, revert_in_s: int((dl - now + 999) / 1000), warning: warning, rc: 0 };
 	});
@@ -2859,13 +2894,16 @@ function cmd_do(args) {
 				return { ok: false, code: 'refused', error: sprintf('there is no service %s', s), rc: 6 };
 			rc = sh(argv_cmd([ ROOT + '/etc/init.d/' + s, 'restart' ]), 120).rc;
 		}
-		if (counted) attempt_apply(id, null);
+		if (counted && act != 'reboot') attempt_apply(id, null);
 		if (act == 'reboot') {
 			const open = readjson(A.open);
 			if (type(open) == 'object' && open.state == 'trial' && open.across_reboot) {
 				open.reboot_announced = true;
-				jwrite(A.open, open);
+				if (!jwrite(A.open, open))
+					return { ok: false, code: 'failed', id: id, action: act, rc: 6, attempts_24h: at.n, error: sprintf('cannot write ' +
+						'the journal %s (flash full?): the reboot was not made, it would have reverted experiment %s', A.open, open.id) };
 			}
+			attempt_apply(id, null);
 			history_append(action_entry('action', id, 'person', o.why, { action: act, rc: 0 }, start));
 			render_doc();
 			const rr = sh(argv_cmd([ A.reboot_unit, 'reboot_unit', '--why', 'the agent API (omng agent do reboot, ' + id + ')' ]), 30);
@@ -2884,13 +2922,13 @@ function cmd_do(args) {
 }
 
 // the shared lock kept FRESH while a long command runs (fixes.uc's lock() takes over a lock older than 60 s, so a `run` holding it
-// longer would lose it to the next caller): a background shell touches the lock directory every 20 s while this process lives
-// and the directory exists, then ends by itself
+// longer would lose it to the next caller): a background shell renews the lock's stamp every 20 s while this process lives
+// and the lock exists, then ends by itself
 function lock_keeper() {
 	const pid = int(split(trim(fs.readfile('/proc/self/stat') ?? '0'), ' ')[0] ?? '0');
 	if (pid > 0)
-		sh(sprintf('(while [ -d %s ] && kill -0 %d 2>/dev/null; do touch -c %s 2>/dev/null; sleep 20; done) >/dev/null 2>&1 ' +
-			'</dev/null &', q(P.lock), pid, q(P.lock)), 5);
+		sh(sprintf('(while [ -d %s ] && kill -0 %d 2>/dev/null; do cut -d. -f1 /proc/uptime >%s; sleep 20; done) >/dev/null 2>&1 ' +
+			'</dev/null &', q(P.lock), pid, q(P.lock + '/up')), 5);
 }
 
 function cmd_run(args) {
@@ -3021,8 +3059,11 @@ function cmd_boot(args) {
 			e.applied_up_ms = now;
 			e.deadline_up_ms = now + (e.revert_after_s ?? DEFAULT_REVERT_S) * 1000;
 			e.before = snapshot();
-			jwrite(A.open, e);
-			logline(sprintf('experiment %s kept for the boot it announced; it reverts in %d s unless confirmed', e.id, e.revert_after_s));
+			// (its deadline on this boot's clock is what reverts it: not on flash, reverted now)
+			if (jwrite(A.open, e))
+				logline(sprintf('experiment %s kept for the boot it announced; it reverts in %d s unless confirmed', e.id, e.revert_after_s));
+			else
+				revert_core(e, 'boot', 'the journal could not be written for the boot it announced', false, false);
 		}
 		else {
 			const why = (e.state == 'trial') ? 'the module restarted without an announced reboot' :

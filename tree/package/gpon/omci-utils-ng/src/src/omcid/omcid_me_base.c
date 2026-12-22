@@ -333,11 +333,12 @@ static enum omci_result onu_data_mib_reset(struct omci_ctx *ctx, struct mib *mib
 	return rc ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
+/* a snapshot whose copy failed (at the MIB reset or at the last upload) is taken again, whatever the data sync */
 static enum omci_result onu_data_mib_upload(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 					    const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	(void)me;
-	if (mib->mib_data_sync != 0 && mib_copy_ex(ctx, mib) != 0)
+	if ((mib->mib_data_sync != 0 || mib->copy_failed) && mib_copy_ex(ctx, mib) != 0)
 		rsp->mt = (u8)(rsp->mt & ~OMCI_MT_AK);   /* no reply (main sends only AK responses) */
 	omcid_present_upload_seen();
 	omci_rsp_put_be16(rsp, req->extended ? mib->copy_num_ext : (u16)mib->copy_num);

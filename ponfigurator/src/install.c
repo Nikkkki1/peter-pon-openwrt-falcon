@@ -446,6 +446,7 @@ static int plan_inner(struct inst *in, const char *address, const char *login, c
 	if (rc)
 		return rc;
 	in->open = true;
+	inst_boot_id(in);
 	snprintf(in->running, sizeof in->running, "%s", v.running);
 	snprintf(in->revision, sizeof in->revision, "%s", v.revision);
 	snprintf(in->board, sizeof in->board, "%s", v.board);
@@ -734,8 +735,21 @@ int install_plan(struct inst *in, const char *address, const char *login, const 
 }
 
 /* ---------------------------------------------------------------------------------------------------- the run */
+void inst_boot_id(struct inst *in)
+{
+	struct tr_res r;
+	int k = tr_run(&in->t, "cat /proc/sys/kernel/random/boot_id 2>/dev/null", NULL, 0, T_SMALL, &r);
+	in->boot_id[0] = 0;
+	if (!k && !r.timed_out && r.rc == 0)
+		snprintf(in->boot_id, sizeof in->boot_id, "%.*s", (int)strcspn(buf_str(&r.out), "\r\n"), buf_str(&r.out));
+	tr_res_free(&r);
+}
+
 int inst_wait(struct inst *in, const char *addr, const struct progress *p, struct buf *after, bool *empty_pw)
 {
+	char before[sizeof in->boot_id];
+	bool still = false;
+	snprintf(before, sizeof before, "%s", in->boot_id);
 	struct buf w = { 0 }, atext = { 0 };
 	tr_close(&in->t);
 	in->open = false;
@@ -757,11 +771,19 @@ int inst_wait(struct inst *in, const char *addr, const struct progress *p, struc
 		bool same = !engine_open(&in->t, &f, addr, in->login, in->password, after, &atext, NULL, e2, sizeof e2);
 		if (same || (!strcmp(in->login, "root") && in->password[0] &&
 			     !engine_open(&in->t, &f, addr, "root", "", after, &atext, NULL, e2, sizeof e2))) {
-			*empty_pw = !same;
-			in->open = true;
 			facts_free(&f);
-			rc = 0;
-			break;
+			inst_boot_id(in);
+			/* (no answer to the question is no new start either: the old one may be going down) */
+			if (!before[0] || (in->boot_id[0] && strcmp(before, in->boot_id))) {
+				*empty_pw = !same;
+				in->open = true;
+				rc = 0;
+				break;
+			}
+			tr_close(&in->t);                 /* the start before the restart still answers */
+			if (!still)
+				progress_say(p, "  the module has not restarted yet");
+			still = true;
 		}
 		sleep_ms(5000);
 	}

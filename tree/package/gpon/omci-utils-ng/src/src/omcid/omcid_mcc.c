@@ -1697,6 +1697,8 @@ static int pkt_parse(const u8 *frame, u32 len)
 	}
 	if ((l3[0] & 0xf0u) == 0x40) {
 		u32 ihl4 = (l3[0] & 15u) * 4u, sum = 0, tot;
+		if (ihl4 < 20u)
+			return PK_BAD(OMCI_MCC_BAD_SHORT);
 		memcpy(pk.ip4, l3, 20);
 		pk.is4 = true;
 		for (u32 i = 0; i + 1 < ihl4; i += 2)
@@ -1722,8 +1724,8 @@ static int pkt_parse(const u8 *frame, u32 len)
 		nh = pk.ip6[6];
 		if (nh == 0) {                           /* hop-by-hop: a router alert 0 (MLD) points at the next header */
 			u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;
-			if (off + xl > len)
-				return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame */
+			if (off + xl > len || xl > plen)
+				return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame or the IPv6 payload */
 			plen -= xl;
 			if (get_be32(pk.d + off + 2) == 0x05020000u && pk.d[off] == 58) {
 				mo = off + xl;
@@ -1735,8 +1737,8 @@ static int pkt_parse(const u8 *frame, u32 len)
 		while (!mo && off < 40u + 114u) {        /* stock's bound: the header walk ends 154 B into the frame */
 			if (nh == 43 || nh == 60) {
 				u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;
-				if (off + xl > len)
-					return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame */
+				if (off + xl > len || xl > plen)
+					return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame or the IPv6 payload */
 				nh = pk.d[off];
 				plen -= xl;
 				off += xl;
@@ -1763,6 +1765,10 @@ static int pkt_parse(const u8 *frame, u32 len)
 		g_mcc_st.last_type = msg()[0];
 		return PK_BAD(OMCI_MCC_BAD_TYPE);        /* "packet info update failed" */
 	}
+	/* a message cut short: IGMP and the MLDv2 report have 8 bytes before anything optional, every other MLD message 24 (its
+	 * group the last 16) — the group would be read from past the message */
+	if (pk.plen < (pk.igmp || pk.type == PT_MLD_V2 ? 8u : 24u))
+		return PK_BAD(OMCI_MCC_BAD_SHORT);
 	if (!p_accept())
 		return PK_BAD(OMCI_MCC_BAD_DIRECTION);   /* "packet is not supported and will be dropped" */
 	return 0;

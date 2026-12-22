@@ -819,16 +819,24 @@ function tools(o) {
 			const unread = (d.errors || []).indexOf('part_unknown') >= 0;
 			const name = HL.label || (unread ? d.sysfs_part : d.part) || _('unknown');
 			const el = d.err_latch || {};
-			if (d.supported) {
-				kids.push(E('p', {}, [ _('Chip: %s, with its own error correction.').format(name) ]));
+			/* the chip's memory of a write or an erase that failed: not every part that has one also has error correction */
+			const latch = function() {
 				if (el.p_err === true || el.e_err === true)
 					kids.push(E('p', { 'class': 'ppf-warn' }, [ (el.p_err === true && el.e_err === true) ? _('A failed write and a failed erase are latched in the chip.')
 						: (el.p_err === true ? _('A failed write is latched in the chip.') : _('A failed erase is latched in the chip.')),
-						' ', _('The system clears this after its own failures, so this one came from elsewhere (for example the boot loader).') ]));
+						' ', d.supported ? _('The system clears this after its own failures, so this one came from elsewhere (for example the boot loader).') : '' ]));
 				else if (el.p_err === false && el.e_err === false)
 					kids.push(E('p', { 'class': 'ppf-ok' }, [ _('No failed write or erase is latched in the chip.') ]));
+			};
+			if (d.supported) {
+				kids.push(E('p', {}, [ _('Chip: %s, with its own error correction.').format(name) ]));
+				latch();
 				if (d.scan)
 					kids.push.apply(kids, hlScan(d.scan));
+			}
+			else if (el.supported === true) {
+				kids.push(E('p', {}, [ _('Chip: %s, without error correction of its own.').format(name) ]));
+				latch();
 			}
 			else if (unread)
 				kids.push(E('p', {}, [ _('Chip: %s. Its status registers were not read: the kernel\'s health reader does not know this chip.').format(name) ]));

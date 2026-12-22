@@ -15,7 +15,7 @@ writes the request to a certificate of the trusted CA issued to another host
 ---
 --- a/uclient-http.c
 +++ b/uclient-http.c
-@@ -987,6 +987,11 @@
+@@ -1005,6 +1005,11 @@ static void uclient_ssl_notify_verify_er
  
  	if (uc->cb->log_msg)
  		uc->cb->log_msg(uc, UCLIENT_LOG_SSL_VERIFY_ERROR, str);
@@ -27,7 +27,7 @@ writes the request to a certificate of the trusted CA issued to another host
  	uclient_http_error(uh, UCLIENT_ERROR_SSL_INVALID_CERT);
  }
  
-@@ -997,8 +1002,12 @@
+@@ -1015,8 +1020,12 @@ static void uclient_ssl_notify_connected
  	if (!uh->ssl_require_validation)
  		return;
  

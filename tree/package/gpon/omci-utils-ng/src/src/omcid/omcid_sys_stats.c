@@ -19,7 +19,7 @@ static char g_doc[NGD_JSON_CAP + 64], g_last[NGD_JSON_CAP];
 static struct omng_pub g_pub = { .path = OMCID_STATS_DOC, .last = g_last, .cap = sizeof g_last };
 static struct ngd_tally g_tally;
 static struct omio_stats g_snap, g_key;    /* the snapshot rendered / the inputs of the document on disk */
-static bool g_have_key, g_maybe;           /* g_maybe: written lately — look again when the rate limit ends */
+static bool g_have_key, g_maybe;           /* g_maybe: written or tried lately — look again when the rate limit ends */
 static u32 g_key_gen;
 static u64 g_next_ok;
 static bool g_init;
@@ -56,7 +56,8 @@ void omcid_stats_note(void)
 		ngd_tally_sync(&g_tally, omio_counters());
 }
 
-static void render(const struct omio_stats *live)
+/* the document rendered and written: < 0 = it was not (the file holds an older state) */
+static int render(const struct omio_stats *live)
 {
 	static struct ngd_err errs[OMIO_ERR_SLOTS];
 	strbuf sb;
@@ -70,6 +71,7 @@ static void render(const struct omio_stats *live)
 	r = omng_publish(&g_pub, &sb, false);
 	if (r < 0 && g_pub.failures == 1)
 		slog(LOG_DAEMON | LOG_ERR, "[omcid] cannot write %s (%d)", OMCID_STATS_DOC, r);
+	return r;
 }
 
 /* the document when what it shows moved; force = now, whatever the rate limit (the flush at omcid's end) */
@@ -78,8 +80,8 @@ static u64 stats_write(u64 now, bool force)
 	const struct omio_stats *live;
 	if (!g_init)
 		return 0;
-	if (!force && g_have_key && now < g_next_ok)
-		return g_maybe ? g_next_ok : 0;  /* rate-limited: a write happened lately */
+	if (!force && now < g_next_ok)
+		return g_maybe ? g_next_ok : 0;  /* rate-limited: a write was made or tried lately */
 	live = omio_counters();
 	ngd_tally_sync(&g_tally, live);          /* the ring up to now */
 	memcpy(&g_snap, live, sizeof g_snap);    /* one thread: the hook counts between the loop's passes, never during this */
@@ -88,12 +90,13 @@ static u64 stats_write(u64 now, bool force)
 		g_maybe = false;                 /* nothing the document shows moved since it was written */
 		return 0;
 	}
-	render(live);
+	g_maybe = true;
+	g_next_ok = now + NGD_PUB_MIN_MS;
+	if (render(live) < 0)
+		return g_next_ok;                /* the key stays what the file holds: tried again then */
 	g_key = g_snap;
 	g_key_gen = g_tally.gen;
 	g_have_key = true;
-	g_maybe = true;
-	g_next_ok = now + NGD_PUB_MIN_MS;
 	return g_next_ok;
 }
 

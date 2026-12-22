@@ -3,6 +3,7 @@
 #include "omng_unitsnap.h"
 #include "uenv/uenv.h"
 #include "sha256/sha256.h"
+#include "co_goi.h"
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -160,7 +161,58 @@ static int ent_cmp(const void *a, const void *b)
 	return r ? r : (x->nlen < y->nlen ? -1 : x->nlen > y->nlen ? 1 : 0);
 }
 
-int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *chip, const char *image)
+#define GOI "goi_config"
+#define KEPT_LINE "# kept " GOI " "
+
+/* v is a calibration archive that unpacks; its etc/config/goi_config in *m (inside g) */
+static bool goi_open(struct co_goi *g, const char *v, const struct co_goi_member **m)
+{
+	char wb[120];
+	strbuf why;
+	sb_init(&why, wb, sizeof wb);
+	if (!v || co_goi_unpack(g, v, &why)) return false;
+	*m = co_goi_find(g, CO_GOI_REQUIRED);
+	return *m != NULL;
+}
+
+int ue_snap_calib(struct ue_snap_calib *k, char *text, u32 len, const char *now, bool same_chip)
+{
+	const char *cand[UE_SNAP_KEPT_MAX + 1];
+	char *last = NULL;
+	const u32 kl = sizeof KEPT_LINE - 1, bl = sizeof GOI;        /* (bl: the name and the blank after it) */
+	u32 nc = 0;
+	memset(k, 0, sizeof *k);
+	if (!text) return 0;
+	for (char *p = text, *end = text + len, *e; p < end && (e = memchr(p, '\n', (size_t)(end - p))) != NULL; p = e + 1) {
+		*e = 0;
+		if (nc < UE_SNAP_KEPT_MAX && !strncmp(p, KEPT_LINE, kl)) cand[nc++] = p + kl;
+		else if (!strncmp(p, GOI " ", bl)) last = p + bl;
+	}
+	if (now && !now[0]) now = NULL;
+	if (last && !str_eq(last, now)) cand[nc++] = last;
+	if (!nc) return 0;
+	struct co_goi *g = malloc(2 * sizeof *g);
+	if (!g) return -ENOMEM;
+	for (u32 i = 0; i < nc; i++) {
+		const struct co_goi_member *a, *b;
+		if (!goi_open(&g[0], cand[i], &a)) continue;
+		if (!now && same_chip && cand[i] == last) {
+			last[-1] = '=';
+			k->carry = last - bl;
+			continue;
+		}
+		bool known = goi_open(&g[1], now, &b) && a->size == b->size && !memcmp(a->data, b->data, a->size);
+		for (u32 j = 0; j < k->n && !known; j++)
+			known = goi_open(&g[1], k->kept[j], &b) && a->size == b->size && !memcmp(a->data, b->data, a->size);
+		if (!known && k->n < UE_SNAP_KEPT_MAX) k->kept[k->n++] = cand[i];
+	}
+	explicit_bzero(g, 2 * sizeof *g);
+	free(g);
+	return 0;
+}
+
+int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *chip, const char *image,
+		  const struct ue_snap_calib *kept)
 {
 	/* heap, not static: a long-lived writer (the sfp_i2c daemon runs the write-through) must not keep ~100 KiB resident */
 	struct ent *ents = malloc(UE_SNAP_VARS_MAX * sizeof *ents);
@@ -194,6 +246,10 @@ int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *c
 		ents[n].e = e;
 		ents[n++].nlen = nl;
 	}
+	if (kept && kept->carry && n < UE_SNAP_VARS_MAX) {
+		ents[n].e = kept->carry;
+		ents[n++].nlen = sizeof GOI - 1;
+	}
 	qsort(ents, n, sizeof ents[0], ent_cmp);
 	/* the body first (its hash goes into the header) */
 	strbuf b;
@@ -223,6 +279,7 @@ int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *c
 		sb_puts(out, "# chip none\n");
 	}
 	for (u32 i = 0; i < ns; i++) sb_printf(out, "# skipped %s\n", skipped[i]);
+	for (u32 i = 0; kept && i < kept->n; i++) sb_printf(out, KEPT_LINE "%s\n", kept->kept[i]);
 	sb_printf(out, "# vars %u\n# sha256 ", n);
 	sb_puthex(out, h, sizeof h);
 	sb_putc(out, '\n');
@@ -408,15 +465,22 @@ int omng_unitsnap_write(const char *path, const u8 *data, u32 dlen, const struct
 	if (written) *written = false;
 	if (!path) return -EINVAL;
 	/* heap, freed (and wiped: credentials) before returning — see ue_snap_build */
-	char *cur = malloc(UE_SNAP_MAX + 1), *neu = malloc(UE_SNAP_MAX);
+	char *cur = malloc(UE_SNAP_MAX + 1), *neu = malloc(UE_SNAP_MAX), *old = NULL;
+	struct ue_snap_calib calib;
 	int r;
 	if (!cur || !neu) { r = -ENOMEM; goto out; }
 	long cl = io_read_file(path, cur, UE_SNAP_MAX + 1);
-	if (!chip) chip = cl > 0 && ue_snap_chip_line(cur, (u32)cl, &keep) ? &keep : NULL;
+	bool line = cl > 0 && ue_snap_chip_line(cur, (u32)cl, &keep);
+	bool same = !chip || (line && !memcmp(keep.salt, chip->salt, sizeof keep.salt) && !memcmp(keep.hash, chip->hash, sizeof keep.hash));
+	if (!chip) chip = line ? &keep : NULL;
+	if (cl > 0 && !(old = malloc((size_t)cl))) { r = -ENOMEM; goto out; }
+	if (old) memcpy(old, cur, (size_t)cl);
+	r = ue_snap_calib(&calib, old, old ? (u32)cl : 0, ue_env_get(data, dlen, GOI), same);
+	if (r) goto out;                                                     /* (the file stays: it may hold the only copy) */
 	omng_unitsnap_image(image, sizeof image);
 	strbuf sb;
 	sb_init(&sb, neu, UE_SNAP_MAX);
-	r = ue_snap_build(&sb, data, dlen, chip, image);
+	r = ue_snap_build(&sb, data, dlen, chip, image, &calib);
 	if (r) goto out;
 	if (cl == (long)sb.len && !memcmp(cur, neu, sb.len)) goto out;      /* compare-first: no overlay write */
 	mkdir_parent(path);
@@ -425,6 +489,8 @@ int omng_unitsnap_write(const char *path, const u8 *data, u32 dlen, const struct
 out:
 	if (cur) explicit_bzero(cur, UE_SNAP_MAX + 1);
 	if (neu) explicit_bzero(neu, UE_SNAP_MAX);
+	if (old) explicit_bzero(old, (size_t)cl);
+	free(old);
 	free(cur);
 	free(neu);
 	return r;

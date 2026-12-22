@@ -2266,7 +2266,8 @@ function dlgEnd(top, focus) {
 }
 
 function dlgShow(rec, focusEl) {
-	const dlg = ui.showModal(rec.title, rec.kids, ...rec.cls);
+	/* (the title in a list: LuCI writes a bare string as HTML) */
+	const dlg = ui.showModal([ rec.title ], rec.kids, ...rec.cls);
 	rec.node = dlg;
 	rec.head = dlg.firstElementChild;
 	if (rec.head)

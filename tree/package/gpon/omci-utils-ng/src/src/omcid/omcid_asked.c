@@ -538,40 +538,40 @@ u32 omcid_asked_doc(char *buf, u32 cap, u32 uptime_s, u32 mono_s)
 	return sb.overflow ? 0u : sb.len;
 }
 
-static void doc_write(void)
+/* false = the write failed: the caller tries again. (A document over its bound is no failed write: it would not fit the next time) */
+static bool doc_write(void)
 {
+	bool ok = true;
 #if defined(__mips__)
 	_Static_assert(OMCID_ASKED_DOC_CAP <= OMCID_DOC_SCRATCH_MAX, "the ledger's bound fits the documents' array");
 	char *const buf = omcid_doc_scratch;   /* (omcid_rbjson.h: shared with the other status files' writers) */
 	u64 us = 0;
 	u32 n;
 	if (!D.path)
-		return;
+		return true;
 	(void)omcid_equip_uptime_us(&us);
 	n = omcid_asked_doc(buf, OMCID_ASKED_DOC_CAP, (u32)(us / 1000000u), omcid_oltreq_mono());
 	if (n)
-		(void)omng_status_write(D.path, buf, n);
+		ok = omng_status_write(D.path, buf, n) == 0;
 	else
 		slog(LOG_ERR, "[omcid] %s not written: larger than %u bytes", D.path, (unsigned)OMCID_ASKED_DOC_CAP);
 #endif
+	return ok;
 }
 
 void omcid_asked_tick(u64 now_ms)
 {
 	if (!D.dirty || (D.wrote && now_ms - D.last_write_ms < OMCID_ASKED_WRITE_MS))
 		return;
-	D.dirty = false;
 	D.wrote = true;
 	D.last_write_ms = now_ms;
-	doc_write();
+	D.dirty = !doc_write();   /* (a write that failed: again when the interval ends) */
 }
 
 void omcid_asked_flush(void)
 {
-	if (D.dirty) {
-		D.dirty = false;
-		doc_write();
-	}
+	if (D.dirty)
+		D.dirty = !doc_write();
 }
 
 u32 omcid_asked_reads(u16 cls, u8 attr)

@@ -1,0 +1,94 @@
+{
+ "format": "oem-model-1",
+ "id": "junuo_GP87_V1_9_0_251030",
+ "label": "Junuo GP87 (V1.9.0-251030)",
+ "engine": {
+  "family": "realtek",
+  "takes": [
+   "unknown_class",
+   "absent_instance",
+   "answers"
+  ],
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "text": "JUNO",
+   "src": "DATA: the model's own firmware"
+  },
+  "256.2": {
+   "text": "RTL960x",
+   "src": "DATA: the model's own firmware"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "text": "GP87",
+   "src": "DATA: the model's own firmware"
+  },
+  "257.2": {
+   "v": 128,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "V1.9.0-250612",
+   "inferred": "The setting OMCI_SW_VER1: the release of the unit's first bank. The ONT this model was read from holds the older release there and runs the newer one from its second bank.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.1": {
+   "text": "V1.9.0-251030",
+   "inferred": "The setting OMCI_SW_VER2: the release of the unit's second bank, the one this model was read from.",
+   "src": "INFERENCE: the model's own firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model",
+   "src": "the model's own firmware"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "INFERENCE: the model's own firmware"
+ },
+ "mib": {
+  "not_decoded": "The firmware's own MIB at reset has a PPTP Ethernet UNI and a VEIP at once, which this module cannot present (it presents one UNI kind). Not pinned as rows; the module presents its own layout",
+  "src": "DATA: the model's own firmware"
+ },
+ "tables": {
+  "document": "junuo_GP87_V1_9_0_251030",
+  "src": "DATA: the model's own firmware"
+ },
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "answers_src": "DATA: the model's own firmware",
+ "policy": {
+  "get_undefined": "9_masks"
+ },
+ "policy_src": "DATA: the model's own firmware"
+}

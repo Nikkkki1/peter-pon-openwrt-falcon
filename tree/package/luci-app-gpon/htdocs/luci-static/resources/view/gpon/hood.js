@@ -789,11 +789,12 @@ return view.extend({
 				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
 			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
 				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
-			: ppg.box(_('Identity reported by the EEPROM'), [ ppg.kv([
+			: ppg.box(listening ? E('span', {}, [ _('Identity reported by the EEPROM'), ' ', gpon.tipBadge(
+				_('The router has not read the module yet. If the board has its own EEPROM chip, the router gets that chip\'s identity, not this one.')) ])
+				: _('Identity reported by the EEPROM'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
-			]) ].concat(listening ? [ E('p', { 'class': 'ppg-note' }, [
-				_('The router has not read the module yet. If the board has its own EEPROM chip, the router gets that chip\'s identity, not this one.') ]) ] : [])),
+			]) ]),
 			ppg.box(_('Writes by the router'), [ ppg.kv([
 				[ _('Writes'), typeof hw.count === 'number' ? String(hw.count) : null ], [ _('Last written'), hw.last || null ]
 			]), cmds.length ? E('ol', { 'class': 'pph-tl' }, cmds.map(function(c) {
@@ -1143,7 +1144,8 @@ return view.extend({
 			[ _('Built'), b.built || null ],
 			[ _('Board'), [ u.board, u.build ].filter(function(x) { return x; }).join(' · ') || null ],
 			[ _('Size'), typeof u.used_bytes === 'number' && typeof u.dev_bytes === 'number' ? _('%s used of %s').format(mib(u.used_bytes), mib(u.dev_bytes)) : null ],
-			[ _('Known build'), known === true ? _('yes') : known || (known === false ? _('unrecognised') : _('unknown')), _('Recognised by the fingerprint of its bytes.') ],
+			[ _('Known build'), known === true ? _('yes') : known || (known === false ? _('not in the list') : _('unknown')),
+				_('Recognised by the fingerprint of its bytes. A boot loader that is not in the list works as well: it started this module.') ],
 			[ 'MD5', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.md5) ]) : null, _('Of the bytes U-Boot uses (the rest of the partition is empty).') ],
 			[ 'SHA-256', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.sha256) ]) : null ],
 			[ _('Compiler'), u.compiler || null ],

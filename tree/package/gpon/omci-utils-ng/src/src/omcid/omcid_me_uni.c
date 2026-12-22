@@ -169,21 +169,13 @@ static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 {
 	const struct uni_ops *ops = ops_of(me->class_id);
 	const struct me_class *cls = me->cls;
+	u16 held = me->held;
 	int rc = 0;
 	*exec = 0;
 	if (!ops || !cls)
 		return -1;
-	if (!initializing) {
-		bool changed = false;
-		for (u8 i = 0; i < cls->nattr; i++) {
-			const struct me_attr *at = &cls->attrs[i];
-			if ((mask & (0x8000u >> (at->number - 1))) &&
-			    memcmp(nd + at->offset, me->data + at->offset, at->size) != 0)
-				changed = true;
-		}
-		if (!changed)
-			return 0;   /* is_data_updated false: no update, nothing stored */
-	}
+	if (!initializing && omcid_me_changed(me, nd, mask) == 0)
+		return 0;   /* is_data_updated false: no update, nothing stored */
 	if (!ops->no_validate) {
 		u16 bad = vrules_check(cls, ops->rules, ops->nrules, nd) & mask;
 		if (bad) {
@@ -191,10 +183,13 @@ static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 			return -7;
 		}
 	}
+	me->held &= (u16)~mask;
 	if (ops->update)
 		rc = ops->update(ctx, mib, me, nd, mask, initializing);
-	if (rc != 0)
+	if (rc != 0) {
+		me->held = held;
 		return rc;
+	}
 	memcpy(me->data, nd, cls->data_size);
 	return 0;
 }
@@ -276,20 +271,29 @@ static bool circuit_pack_admin(struct omci_ctx *ctx, struct mib *mib, u8 type, u
 	}
 	if (!hit)
 		return false;
-	return omcid_me_attr_get(ctx, mib, hit, 6, admin, 1) == 0;
+	if (omcid_me_attr_get(ctx, mib, hit, 6, admin, 1) != 0)
+		return false;
+	if (hit->held & 0x0400u)
+		*admin = 0;
+	return true;
 }
 
 /* ============================================================================ 11 PPTP Ethernet UNI ========= */
+#define PPTP_FRAME_FULL 1518u
 static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
+	u16 frame = get_be16(nd + 7), held;
 	(void)initializing;
 	if ((mask & 0xb9ffu) == 0)
 		return 0;
-	if (omci_api_pptp_ethernet_uni_update(ctx, me->instance, nd[0], nd[2], nd[3], get_be16(nd + 7), nd[9], get_be16(nd + 10),
-					      nd[12], nd[15], nd[16]) != 0)
+	held = omcid_me_hold(mib, me, (u16)((nd[3] ? 0x1000u : 0) | (nd[4] == 1 ? 0x0800u : 0) | (frame < PPTP_FRAME_FULL ? 0x0100u : 0) |
+					    (nd[15] ? 0x0004u : 0)));
+	if (omci_api_pptp_ethernet_uni_update(ctx, me->instance, nd[0], nd[2], held & 0x1000u ? 0 : nd[3],
+					      held & 0x0100u ? PPTP_FRAME_FULL : frame, nd[9], get_be16(nd + 10), nd[12],
+					      held & 0x0004u ? 0 : nd[15], nd[16]) != 0)
 		return -13;
 	if (mask & 0x0800u) {
-		if (nd[4] == 1) {
+		if (nd[4] == 1 && !(held & 0x0800u)) {
 			if (omci_api_pptp_ethernet_uni_disabled(ctx, me->instance) != 0)
 				return -13;   /* "Can't lock port" */
 		} else {
@@ -297,6 +301,8 @@ static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 			struct me *g = mib_me_find(mib, 264, me->instance);
 			if (g)
 				(void)omcid_me_attr_get(ctx, mib, g, 2, &unig_admin, 1);
+			if (g && (g->held & 0x4000u))
+				unig_admin = 0;
 			(void)circuit_pack_admin(ctx, mib, 47, &cp_admin);
 			if (unig_admin == 0 && cp_admin == 0 &&
 			    omci_api_pptp_ethernet_uni_enabled(ctx, me->instance) != 0)
@@ -352,13 +358,15 @@ static void pptp_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 static int unig_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
 	struct me *p;
+	u16 held;
 	(void)initializing;
 	if (!(mask & 0x4000u))
 		return 0;
+	held = omcid_me_hold(mib, me, nd[2] == 1 ? 0x4000u : 0);
 	me->data[2] = nd[2];
 	p = mib_me_find(mib, 11, me->instance);
 	if (p) {
-		if (nd[2] == 1) {
+		if (nd[2] == 1 && !held) {
 			if (omci_api_pptp_ethernet_uni_disabled(ctx, p->instance) != 0)
 				return -13;
 		} else {
@@ -389,7 +397,7 @@ static int veip_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	(void)initializing;
 	if (!(mask & 0x8000u))
 		return 0;
-	if (nd[0] == 1)
+	if (!omcid_me_hold(mib, me, nd[0] == 1 ? 0x8000u : 0) && nd[0] == 1)   /* (a template's lock: not driven) */
 		return omci_api_pptp_ethernet_uni_disabled(ctx, me->instance) != 0 ? -13 : 0;
 	{
 		u8 cp_admin = 0;

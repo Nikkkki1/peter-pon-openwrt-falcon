@@ -105,7 +105,7 @@ enum omci_mcc_bad {
 	OMCI_MCC_BAD_CHECKSUM,        /* an IPv4 header checksum error */
 	OMCI_MCC_BAD_NOT_IGMP,        /* not IGMP / MLD: an IP version other than 4 / 6, an IPv4 protocol other than IGMP, an IPv6
 				       * packet without an MLD message (another next header, an extension header the walk ends on) */
-	OMCI_MCC_BAD_SHORT,           /* a header runs past the frame */
+	OMCI_MCC_BAD_SHORT,           /* a header runs past the frame or its packet, or a message is cut short */
 	OMCI_MCC_BAD_TYPE,            /* an IGMP / ICMPv6 message type the core does not take (stats.last_type) */
 	OMCI_MCC_BAD_DIRECTION,       /* the wrong way: a query from the router's side, a report or leave from the OLT's, an IGMPv1
 				       * report (blocked everywhere) */

@@ -1,33 +1,39 @@
 From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
-Subject: [PATCH] ustream-ssl: fd mode resumes the write queue when the socket drains
+Subject: [PATCH] ustream-ssl: fd mode holds what the socket refused
 
-In fd mode (init_fd) nothing resumed the write queue after a short write:
-the fd callback only reads, and ustream_write_pending() ran once, when the
-handshake ended. An upload larger than the socket buffer stalled until the
-caller's timeout (measured: 2 MB to a slow reader, nothing delivered in 90 s).
+In fd mode (init_fd) an upload larger than the socket buffer stalls: 2 MB to
+a slow reader, nothing delivered in 90 s (measured with this version, mbedtls).
 
-A bare flush on the write event is not enough with mbedtls: after
-WANT_WRITE it keeps the record and expects the SAME mbedtls_ssl_write()
-again, while the ustream queue retries with its own buffers, so the bytes of
-that record would be sent twice. In fd mode the mbedtls send callback
-therefore never answers WANT_WRITE: what the socket refuses is held, in
-order, in the session; __ustream_ssl_write() takes nothing while something is
-held (which bounds the hold to one record); the fd's write event sends the
-held bytes and then resumes the queue. The stacked mode (init) is unchanged.
-The OpenSSL / wolfSSL back ends get a stub that keeps fd mode as it was.
+After WANT_WRITE an SSL library expects the same write again, but the ustream
+queue retries from its own buffers, so ustream_ssl_write() caps a retry to
+what the failed call left. A capped write is a short write while the socket
+may have room, and an edge-triggered fd gives no write event then: nothing
+resumes the queue. A retry shorter than the record mbedtls kept is not
+covered either.
 
-Measured: the same 2 MB upload completes byte for byte.
+In fd mode the mbedtls send callback therefore never answers WANT_WRITE: what
+the socket refuses is held, in order, in the session, and no retry has to
+repeat anything. __ustream_ssl_write() takes nothing while something is held
+(which bounds the hold to one record); the fd's write event sends the held
+bytes and then resumes the queue. The stacked mode (init) is unchanged, and
+so are the OpenSSL / wolfSSL back ends, which hold nothing.
+
+Measured: the same 2 MB upload completes byte for byte in 14 s, the time the
+reader takes.
 ---
 --- a/ustream-internal.h
 +++ b/ustream-internal.h
-@@ -47,5 +47,9 @@
+@@ -47,5 +47,12 @@
  int __ustream_ssl_read(struct ustream_ssl *us, char *buf, int len);
  int __ustream_ssl_write(struct ustream_ssl *us, const char *buf, int len);
  void __ustream_ssl_session_free(struct ustream_ssl *us);
 +/* fd mode, the socket is writable: send what the backend holds of the
 + * ciphertext; true when nothing is held any more and the write queue may be
-+ * written. A backend without a hold answers false (no resumption). */
++ * written (always so for a backend that holds nothing). */
 +bool __ustream_ssl_fd_resume(struct ustream_ssl *us);
++/* the backend holds what the socket refused, so a write that follows need not
++ * repeat the one that was cut short */
++bool __ustream_ssl_fd_hold(struct ustream_ssl *us);
  
  #endif
 --- a/ustream-mbedtls.c
@@ -40,7 +46,7 @@ Measured: the same 2 MB upload completes byte for byte.
  #include <fcntl.h>
  #include <unistd.h>
  #include <stdlib.h>
-@@ -95,14 +96,110 @@
+@@ -123,14 +124,115 @@
  	return mbedtls_net_recv(&net, buf, len);
  }
  
@@ -97,8 +103,7 @@ Measured: the same 2 MB upload completes byte for byte.
 +		if (sent < 0)
 +			return sent;
 +	}
- 
--	return mbedtls_net_send(&net, buf, len);
++
 +	rest = len - sent;
 +	if (!rest)
 +		return len;
@@ -125,12 +130,18 @@ Measured: the same 2 MB upload completes byte for byte.
 +
 +	return len;
 +}
-+
+ 
+-	return mbedtls_net_send(&net, buf, len);
 +static bool ustream_ssl_held(struct ustream_ssl *us)
 +{
 +	struct ustream_mbedtls_session *sess = us->ssl;
 +
 +	return !us->conn && sess->held_len;
++}
++
++__hidden bool __ustream_ssl_fd_hold(struct ustream_ssl *us)
++{
++	return !us->conn;
 +}
 +
 +__hidden bool __ustream_ssl_fd_resume(struct ustream_ssl *us)
@@ -156,7 +167,7 @@ Measured: the same 2 MB upload completes byte for byte.
  }
  
  __hidden void ustream_set_io(struct ustream_ssl *us)
-@@ -505,6 +602,10 @@
+@@ -565,6 +667,10 @@
  	void *ssl = us->ssl;
  	int done = 0, ret = 0;
  
@@ -167,7 +178,7 @@ Measured: the same 2 MB upload completes byte for byte.
  	while (done != len) {
  		ret = mbedtls_ssl_write(ssl, (const unsigned char *) buf + done, len - done);
  		if (ret < 0) {
-@@ -519,6 +620,10 @@
+@@ -579,6 +685,10 @@
  		}
  
  		done += ret;
@@ -178,7 +189,7 @@ Measured: the same 2 MB upload completes byte for byte.
  	}
  
  	return done;
-@@ -552,17 +657,20 @@
+@@ -612,17 +722,20 @@
  
  __hidden void *__ustream_ssl_session_new(struct ustream_ssl_ctx *ctx)
  {
@@ -202,22 +213,24 @@ Measured: the same 2 MB upload completes byte for byte.
  		return NULL;
  	}
  
-@@ -578,6 +686,9 @@
+@@ -638,7 +751,10 @@
  
  __hidden void __ustream_ssl_session_free(struct ustream_ssl *us)
  {
+-	mbedtls_ssl_close_notify(us->ssl);
 -	mbedtls_ssl_free(us->ssl);
 -	free(us->ssl);
 +	struct ustream_mbedtls_session *sess = us->ssl;
 +
++	mbedtls_ssl_close_notify(&sess->ssl);
 +	mbedtls_ssl_free(&sess->ssl);
 +	free(sess->held);
 +	free(sess);
  }
 --- a/ustream-mbedtls.h
 +++ b/ustream-mbedtls.h
-@@ -64,6 +64,14 @@
- 	mbedtls_ssl_set_hostname(us->ssl, us->peer_cn);
+@@ -71,6 +71,14 @@
+ 	return 0;
  }
  
 +/* us->ssl: the mbedtls context first (us->ssl is used as one throughout), then
@@ -233,16 +246,19 @@ Measured: the same 2 MB upload completes byte for byte.
  #endif
 --- a/ustream-openssl.c
 +++ b/ustream-openssl.c
-@@ -384,6 +384,14 @@
+@@ -428,6 +428,17 @@
  	return U_SSL_ERROR;
  }
  
-+/* No fd-mode hold here: SSL_write() after WANT_WRITE must be repeated with the
-+ * same arguments, which the ustream write queue does not do, so resuming the
-+ * queue on a write event could send a record twice. fd mode is unchanged. */
-+__hidden bool __ustream_ssl_fd_resume(struct ustream_ssl *us)
++__hidden bool __ustream_ssl_fd_hold(struct ustream_ssl *us)
 +{
 +	return false;
++}
++
++/* nothing is held here: the write queue resumes on every write event */
++__hidden bool __ustream_ssl_fd_resume(struct ustream_ssl *us)
++{
++	return true;
 +}
 +
  __hidden int __ustream_ssl_write(struct ustream_ssl *us, const char *buf, int len)
@@ -250,7 +266,18 @@ Measured: the same 2 MB upload completes byte for byte.
  	void *ssl = us->ssl;
 --- a/ustream-ssl.c
 +++ b/ustream-ssl.c
-@@ -213,8 +213,22 @@
+@@ -202,7 +202,9 @@
+ 		return ret;
+ 	}
+ 
+-	us->pending_write = len - ret;
++	/* A capped retry is a short write although the socket may have room, and
++	 * then no write event follows: no cap where none is needed. */
++	us->pending_write = __ustream_ssl_fd_hold(us) ? 0 : len - ret;
+ 
+ 	return ret;
+ }
+@@ -270,13 +272,21 @@
  static void ustream_ssl_fd_cb(struct uloop_fd *fd, unsigned int events)
  {
  	struct ustream_ssl *us = container_of(fd, struct ustream_ssl, fd);
@@ -260,16 +287,17 @@ Measured: the same 2 MB upload completes byte for byte.
  	__ustream_ssl_poll(us);
 +	if (ustream_free_guard_check(&us->stream, &guard))
 +		return;
-+
+ 
+-	if (!(events & ULOOP_WRITE))
 +	/* The socket took bytes again: send what the backend still holds of
-+	 * the ciphertext, then resume the write queue (in fd mode nothing else
-+	 * resumes it after a short write; the stacked mode resumes it from the
-+	 * lower stream's notify_write). */
++	 * the ciphertext, then resume the write queue, an empty one too: its
++	 * notify_write tells a caller that waits for room to go on (the stacked
++	 * mode resumes it from the lower stream's notify_write). */
 +	if (!(events & ULOOP_WRITE) || !us->connected || us->error)
-+		return;
-+
+ 		return;
+ 
+-	if (us->connected && !us->error && us->stream.w.data_bytes)
 +	if (__ustream_ssl_fd_resume(us))
-+		ustream_write_pending(&us->stream);
+ 		ustream_write_pending(&us->stream);
  }
  
- static void ustream_ssl_stream_init(struct ustream_ssl *us)

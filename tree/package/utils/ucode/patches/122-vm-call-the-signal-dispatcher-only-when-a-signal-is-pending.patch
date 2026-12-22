@@ -11,7 +11,7 @@ is unchanged.
 
 --- a/vm.c
 +++ b/vm.c
-@@ -3455,6 +3455,18 @@
+@@ -3669,6 +3669,18 @@
  	}
  }
  
@@ -30,16 +30,16 @@ is unchanged.
  static uc_vm_status_t
  uc_vm_execute_chunk(uc_vm_t *vm)
  {
-@@ -3775,8 +3787,10 @@
- 		if (insn == I_EXPORT && frame->ip[0] == I_EXPORT)
- 			continue;
+@@ -3999,8 +4011,10 @@
+ 		if (vm->callframes.count <= caller)
+ 			break;
  
 -		/* run handler for signal(s) delivered during previous instruction */
--		if (uc_vm_signal_dispatch(vm) != EXCEPTION_NONE)
+-		if (uc_vm_signal_dispatch(vm) != EXCEPTION_NONE) {
 +		/* run handler for signal(s) delivered during previous instruction;
 +		 * the call only when one is pending (it ran after every instruction) */
 +		if (uc_vm_signal_pending(vm) &&
-+		    uc_vm_signal_dispatch(vm) != EXCEPTION_NONE)
- 			goto exception;
++		    uc_vm_signal_dispatch(vm) != EXCEPTION_NONE) {
+ 			between = true;
  
- 		/* check for break request */
+ 			goto exception;

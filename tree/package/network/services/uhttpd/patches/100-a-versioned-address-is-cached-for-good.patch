@@ -1,0 +1,97 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] uhttpd: a versioned address is cached for good
+
+A page can name its scripts and styles as file.js?v=<version>, where the
+version changes with every build whose files differ. uhttpd sends no
+Cache-Control, so a browser asks for each of them again at every page it
+opens, a request and a 304 each.
+
+With -V <identifier>, a file asked for with a version that ends in
+"-<identifier>" is answered with Cache-Control: max-age=31536000, immutable.
+Every other address is answered as before: one without a version, one whose
+version is another build's (a page still open over an upgrade would else
+have this build's file kept under the other's address), and one whose
+version does not follow the file's content (luci-theme-bootstrap gives
+luci-base's cbi.js the theme's own version). Without -V nothing changes.
+
+--- a/file.c
++++ b/file.c
+@@ -628,6 +628,28 @@ static void uh_file_free(struct client *cl)
+ 	close(cl->dispatch.file.fd);
+ }
+ 
++/*
++ * An address with ?v=<version>, the version ending in "-" and the identifier
++ * given with -V: the pages name the file that way in this build and in no
++ * other whose files differ, so a browser can keep it without asking again.
++ * Any other version (one that does not follow the file's content, or the
++ * address of another build, asked for by a page still open over an upgrade)
++ * says nothing about the file served here.
++ */
++static bool uh_file_versioned(struct path_info *pi)
++{
++	size_t len, id_len;
++
++	if (!conf.asset_version || !pi->query || strncmp(pi->query, "v=", 2))
++		return false;
++
++	len = strlen(pi->query);
++	id_len = strlen(conf.asset_version);
++
++	return id_len && len > id_len + 2 && pi->query[len - id_len - 1] == '-' &&
++	       !strcmp(pi->query + len - id_len, conf.asset_version);
++}
++
+ static void uh_file_data(struct client *cl, struct path_info *pi, int fd)
+ {
+ 	/* test preconditions */
+@@ -649,6 +671,9 @@ static void uh_file_data(struct client *cl, struct path_info *pi, int fd)
+ 	ustream_printf(cl->us, "Content-Type: %s\r\n",
+ 			   uh_file_mime_lookup(pi->phys));
+ 
++	if (!cl->dispatch.no_cache && uh_file_versioned(pi))
++		ustream_printf(cl->us, "Cache-Control: max-age=31536000, immutable\r\n");
++
+ 	ustream_printf(cl->us, "Content-Length: %" PRIu64 "\r\n\r\n",
+ 			   pi->stat.st_size);
+ 
+--- a/main.c
++++ b/main.c
+@@ -171,6 +171,7 @@ static int usage(const char *name)
+ 		"	-X		Enable CORS HTTP headers on JSON-RPC api\n"
+ 		"	-e		Events subscription reconnection time (retry value)\n"
+ #endif
++		"	-V string       Files asked for with ?v=<...>-<string> may be cached for good\n"
+ 		"	-x string       URL prefix for CGI handler, default is '/cgi-bin'\n"
+ 		"	-y alias[=path]	URL alias handle\n"
+ 		"	-i .ext=path    Use interpreter at path for files with the given extension\n"
+@@ -314,7 +315,7 @@ int main(int argc, char **argv)
+ 	init_defaults_pre();
+ 	signal(SIGPIPE, SIG_IGN);
+ 
+-	while ((ch = getopt(argc, argv, "A:ab:C:c:Dd:E:e:fh:H:I:i:K:k:L:l:m:N:n:O:o:P:p:qQ:Rr:Ss:T:t:U:u:Xx:W:y:")) != -1) {
++	while ((ch = getopt(argc, argv, "A:ab:C:c:Dd:E:e:fh:H:I:i:K:k:L:l:m:N:n:O:o:P:p:qQ:Rr:Ss:T:t:U:u:V:Xx:W:y:")) != -1) {
+ 		switch(ch) {
+ #ifdef HAVE_TLS
+ 		case 'C':
+@@ -416,6 +417,10 @@ int main(int argc, char **argv)
+ 			conf.max_source_script_requests = atoi(optarg);
+ 			break;
+ 
++		case 'V':
++			conf.asset_version = optarg;
++			break;
++
+ 		case 'N':
+ 			conf.max_connections = atoi(optarg);
+ 			break;
+--- a/uhttpd.h
++++ b/uhttpd.h
+@@ -108,6 +108,7 @@ struct config {
+ 	struct list_head ucode_prefix;
+ #endif
+ 	struct list_head sni_redirect;
++	const char *asset_version;
+ };
+ 
+ struct sni_redirect {

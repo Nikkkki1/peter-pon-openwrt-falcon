@@ -16,7 +16,6 @@
 #define OMNG_BIN_GPIO_SETUP OMNG_SBIN "gpio_setup.sh"
 #define OMNG_BIN_MONITOR OMNG_LIBEXEC "monitor"
 #define OMNG_BIN_DEBUG OMNG_LIBEXEC "debug"
-#define OMNG_BIN_OMCI_HOOK OMNG_LIBEXEC "omci_hook"
 #define OMNG_BIN_OMCI_ASSIST "/usr/bin/omci_assist"  /* the Connection assistant (ucode, package omci-utils-ng-assist — optional) */
 #define OMNG_BIN_FW_PRINTENV OMNG_SBIN "fw_printenv"   /* uboot-envtools: the boot loader's settings, read */
 #define OMNG_BIN_UCODE "/usr/bin/ucode"

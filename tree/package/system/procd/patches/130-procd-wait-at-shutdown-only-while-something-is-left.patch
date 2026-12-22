@@ -1,0 +1,214 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: a shutdown waits only while something is left to wait for
+
+Between SIGTERM, SIGKILL and the restart procd slept for a second three
+times, whatever was running. On a small system everything has usually exited
+within a few hundredths of a second, and the rest is time without a network.
+
+Look every 20 ms and go on as soon as no process is left; each wait still
+lasts up to its second, so a process that needs the time gets as much as
+before. That matters for one inside a flash erase or write: it cannot be
+killed before the call returns, and a restart in the middle of it leaves the
+block half written.
+
+What counts as left: every process but procd itself, in any state, until it
+is a zombie with no other thread (its first thread can exit while another is
+still inside a write). Kernel threads never exit and are not waited for,
+except JFFS2's garbage collector, which SIGKILL ends once the block it
+erases or writes is done. Anything that cannot be read counts as left.
+
+The last wait was there for the messages to reach the console. The kernel
+prints what is left of its log before it restarts, so this one, too, only
+waits for a process.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -18,7 +18,7 @@ INSTALL(TARGETS setlbf
+ )
+ 
+ 
+-SET(SOURCES procd.c log.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
++SET(SOURCES procd.c log.c halt.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
+ 	system.c sysupgrade.c service/service.c service/instance.c
+ 	service/validate.c service/trigger.c service/watch.c service/vrf.c
+ 	utils/utils.c utils/cgroup.c)
+--- /dev/null
++++ b/halt.c
+@@ -0,0 +1,139 @@
++/*
++ * Copyright (C) 2026 OpenWrt.org
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU Lesser General Public License version 2.1
++ * as published by the Free Software Foundation
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++/*
++ * The waits of a shutdown: a second for the processes to exit, and no longer
++ * than they need.
++ *
++ * A process inside a flash erase or write does not exit before that call
++ * returns, whatever signal it got, and a reset in the middle of it leaves the
++ * block half written. So the wait ends early only when nothing is left that
++ * could be in one; whenever that is not certain, it lasts the full second.
++ */
++
++#include <sys/types.h>
++
++#include <ctype.h>
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++
++#include "procd.h"
++
++#define HALT_WAIT_MS	1000
++#define HALT_POLL_MS	20
++
++/* a kernel thread, in the flags of /proc/<pid>/stat (the kernel's PF_KTHREAD) */
++#define STAT_KTHREAD	0x00200000
++
++/* could the process still be at work after the signal? */
++static bool
++halt_process_left(const char *pid, int sig)
++{
++	unsigned int flags;
++	char path[32], buf[512], *name, *p, state;
++	int fd, err, threads;
++	ssize_t len;
++
++	snprintf(path, sizeof(path), "/proc/%.10s/stat", pid);
++	fd = open(path, O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return errno != ENOENT && errno != ESRCH;
++	len = read(fd, buf, sizeof(buf) - 1);
++	err = errno;
++	close(fd);
++	if (len < 0)
++		return err != ENOENT && err != ESRCH;
++	buf[len] = 0;
++
++	/* "pid (name) state ...": the name may hold spaces and parentheses, so it ends at the last ')' */
++	name = strchr(buf, '(');
++	p = strrchr(buf, ')');
++	if (!name || !p ||
++	    sscanf(p + 1, " %c %*d %*d %*d %*d %*d %u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %d",
++		   &state, &flags, &threads) != 3)
++		return true;
++
++	/*
++	 * The kernel's own threads stay, with one exception: the thread that
++	 * erases and rewrites the blocks of a JFFS2 file system ends at
++	 * SIGKILL, once the block it works on is done.
++	 */
++	if (flags & STAT_KTHREAD)
++		return sig == SIGKILL && !strncmp(name + 1, "jffs2_gcd_", 10);
++
++	/*
++	 * A zombie has exited: its files are closed and its calls returned.
++	 * With more than one thread only the first one has, and another may
++	 * still be inside a write.
++	 */
++	if (state == 'Z' || state == 'X')
++		return threads > 1;
++
++	return true;
++}
++
++static bool
++halt_any_left(int sig)
++{
++	struct dirent *e;
++	bool left = false;
++	DIR *d;
++
++	d = opendir("/proc");
++	if (!d)
++		return true;
++
++	while (!left) {
++		errno = 0;
++		e = readdir(d);
++		if (!e) {
++			left = errno != 0;
++			break;
++		}
++		if (!isdigit((unsigned char) e->d_name[0]) ||
++		    atoi(e->d_name) == 1 || atoi(e->d_name) == getpid())
++			continue;
++		left = halt_process_left(e->d_name, sig);
++	}
++	closedir(d);
++
++	return left;
++}
++
++/*
++ * After sig went to every process: wait up to a second for them to exit.
++ * Measured by the clock, as a signal to procd ends a sleep early.
++ */
++void
++procd_halt_wait(int sig)
++{
++	const struct timespec poll = { 0, HALT_POLL_MS * 1000000L };
++	struct timespec start, now;
++
++	clock_gettime(CLOCK_MONOTONIC, &start);
++	while (halt_any_left(sig)) {
++		nanosleep(&poll, NULL);
++		clock_gettime(CLOCK_MONOTONIC, &now);
++		if ((now.tv_sec - start.tv_sec) * 1000 +
++		    (now.tv_nsec - start.tv_nsec) / 1000000 >= HALT_WAIT_MS)
++			break;
++	}
++}
+--- a/procd.h
++++ b/procd.h
+@@ -49,6 +49,7 @@ void procd_state_next(void);
+ void procd_state_ubus_connect(void);
+ void procd_shutdown(int event);
+ void procd_shutdown_from(int event, const char *source);
++void procd_halt_wait(int sig);
+ void procd_early(void);
+ void procd_preinit(void);
+ void procd_signal(void);
+--- a/state.c
++++ b/state.c
+@@ -99,8 +99,9 @@ static void perform_halt()
+ 	else
+ 		LOG("- reboot -\n");
+ 
+-	/* Allow time for last message to reach serial console, etc */
+-	sleep(1);
++	/* a process still inside a flash call gets one more second; the messages
++	 * need none: the kernel prints the rest of its log before it restarts */
++	procd_halt_wait(SIGKILL);
+ 
+ 	if (is_container()) {
+ 		reboot(reboot_event);
+@@ -194,11 +195,11 @@ static void state_enter(void)
+ 		LOG("- SIGTERM processes -\n");
+ 		kill(-1, SIGTERM);
+ 		sync();
+-		sleep(1);
++		procd_halt_wait(SIGTERM);
+ 		LOG("- SIGKILL processes -\n");
+ 		kill(-1, SIGKILL);
+ 		sync();
+-		sleep(1);
++		procd_halt_wait(SIGKILL);
+ #ifndef DISABLE_INIT
+ 		perform_halt();
+ #else

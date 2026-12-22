@@ -22,7 +22,7 @@ Never paste the output into an issue, a chat or a private message.
 | D-Link DPN-FX3060V | [dlink-dpn-fx3060v.md](dlink-dpn-fx3060v.md) |
 | Nokia G-010G-D | [nokia-g010g-d.md](nokia-g010g-d.md) |
 | Skyworth GN630V, SK-G7220 · MitraStar GPT-2742GX4X5v6 | [skyworth-mitrastar.md](skyworth-mitrastar.md) |
-| Realtek-based: Leox LXT-010S-H, Sercomm FG1000R, Technicolor AFM0003TIM, TP-Link XZ005-G6, ERTH MPR 615 | [realtek.md](realtek.md) |
+| Realtek-based: Leox LXT-010S-H, Sercomm FG1000R, Technicolor AFM0003TIM, TP-Link XZ005-G6, ERTH MPR 615, Electra G22, Junuo GP87, Ubiquiti Wave Fiber ONU | [realtek.md](realtek.md) |
 | Huawei (HG8010H, HG8240H, EG8145V5) | [huawei.md](huawei.md) (one way known, on one firmware) |
 | ZTE (F601, F6600P) | [zte.md](zte.md) (no command known yet) |
 

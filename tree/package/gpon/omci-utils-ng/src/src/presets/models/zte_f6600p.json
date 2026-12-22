@@ -29,7 +29,7 @@
    "src": "the model's own firmware"
   },
   "257.2": {
-   "not_known": "the decode does not read the OMCC version this build presents (OMCI_me_onu2_g_create's store): a recording of this build's upload, or that store read, settles it",
+   "v": 178,
    "src": "the model's own firmware"
   },
   "7.0.1": {

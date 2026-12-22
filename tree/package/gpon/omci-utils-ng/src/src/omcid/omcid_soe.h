@@ -14,6 +14,7 @@ struct omcid_soe_hooks {
 void omcid_soe_hooks_set(const struct omcid_soe_hooks *h);
 /* owner: gpon.onu.start_offset as stored; learn: gpon.onu.start_offset_learn's truth (omcid_config.c reads both) */
 void omcid_soe_start(const char *owner, bool learn);
+void omcid_soe_owner(const char *owner);
 void omcid_soe_tick(u32 now_ms);
 void omcid_soe_render(const struct omcid_rb_ops *rb);
 u32  omcid_soe_writes(void);   /* the record writes since the start (the tests) */

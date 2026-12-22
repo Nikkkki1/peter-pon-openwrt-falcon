@@ -60,6 +60,10 @@ void trc_get(const struct trc_src *s, u32 i, struct trc_rec *r);
 void trc_prepare(struct trc_rec *r);
 /* blank every smap byte, masked = 1 (the renderers then print no credential: "[masked]" / null) */
 void trc_mask(struct trc_rec *r);
+/* a message to give away: besides the credentials, every value but the attributes list names is masked. list = "CLASS:MASK,…"
+ * (decimal class, hex mask of the attributes that may stay, bit 15 = attribute 1; a class not in it keeps none). Each masked
+ * byte reads 'x' (the message keeps its layout) and the message's own checksum is made anew over what is left */
+void trc_mask_but(struct trc_rec *r, const char *list);
 
 /* names; NULL when unknown (the renderers then print the number alone) */
 const char *trc_type_name(u32 action);          /* "Set", "Get", "MIB upload next", ... */

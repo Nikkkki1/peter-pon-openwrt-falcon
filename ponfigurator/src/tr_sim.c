@@ -2,7 +2,7 @@
 /*
  * ponfigurator: the simulator transport (tr.h) — the same primitives against a simulated module: a local directory tree that a
  * helper program drives (the tests' module simulator; the environment variable PONF_SIM_ENV names it). The helper is started once
- * per connection as `<helper> <tree>` and spoken to through a pair of pipes, one request at a time:
+ * per connection as `<helper> <tree> <login> <password>` (it checks them, as sshd does) and spoken to through a pair of pipes, one request at a time:
  *
  *   request    "RUN <command bytes> <stdin bytes> <limit ms>\n" <command> <stdin>
  *   answer     "OUT <exit code> <stdout bytes> <stderr bytes> <timed out 0|1>\n" <stdout> <stderr>, or
@@ -27,7 +27,7 @@ extern char **environ;
 #endif
 
 #ifdef _WIN32
-int tr_sim_open(struct transport *t, const char *dir, unsigned timeout_ms)
+int tr_sim_open(struct transport *t, const char *dir, const char *login, const char *password, unsigned timeout_ms)
 {
 	t->kind = "sim";
 	snprintf(t->err, sizeof t->err, "the simulated module runs on Linux and macOS only");
@@ -174,7 +174,7 @@ static int sim_run(struct transport *t, const char *cmd, const void *in, size_t 
 
 static const struct tr_ops sim_ops = { sim_run, sim_close };
 
-int tr_sim_open(struct transport *t, const char *dir, unsigned timeout_ms)
+int tr_sim_open(struct transport *t, const char *dir, const char *login, const char *password, unsigned timeout_ms)
 {
 	t->kind = "sim";
 	const char *helper = getenv(PONF_SIM_ENV);
@@ -196,7 +196,7 @@ int tr_sim_open(struct transport *t, const char *dir, unsigned timeout_ms)
 	posix_spawn_file_actions_adddup2(&fa, b[1], 1);
 	posix_spawn_file_actions_addclose(&fa, a[1]);
 	posix_spawn_file_actions_addclose(&fa, b[0]);
-	char *argv[] = { (char *)helper, (char *)dir, NULL };
+	char *argv[] = { (char *)helper, (char *)dir, (char *)(login ? login : "root"), (char *)(password ? password : ""), NULL };
 	pid_t pid;
 	int e = posix_spawnp(&pid, helper, &fa, NULL, argv, environ);
 	posix_spawn_file_actions_destroy(&fa);

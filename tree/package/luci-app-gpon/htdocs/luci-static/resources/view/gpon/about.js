@@ -55,7 +55,7 @@ function CREDITS() {
 	return [
 		[ 'Wacke Cao', _('for the firmwares he released for the MA5671A and its sister modules — among them 基于新版固件修改 (beta 2026.08.14), whose userland Peter-Pon started from — and his omci-utils, the base our omci-utils-ng grew from; and for testing Peter-Pon on his own fibre.'), WACKE_THREAD ],
 		[ 'Daniil (shteudguy)', _('for working out the complete instruction set of the chip\'s packet engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling — to be included in Peter-Pon at a later time; and for testing Peter-Pon on his own fibre: his reports found real bugs.'), DANIIL_GITHUB ],
-		[ 'Optic00', _('for his careful review of the first public release — two reports that made the firmware safer, and the fixes he sent with them; and for testing Peter-Pon on his own fibre.'), 'https://github.com/Optic00' ],
+		[ 'Optic00', _('for his careful review of the first public release — two reports that made the firmware safer, and the project\'s first pull requests, six fixes, all merged; and for testing Peter-Pon on his own fibre.'), 'https://github.com/Optic00' ],
 		[ 'Anthropic', _('for creating Claude, the AI that built this firmware together with us — this project would not have been possible without it.') ],
 		[ 'SpaceX AI', _('for creating Grok, and for the compute Claude runs on.') ],
 		[ 'Google', _('for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release with us.') ],

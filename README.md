@@ -23,7 +23,7 @@ A GPON SFP module is a complete fibre terminal and a small Linux computer. The v
 - **Hardware:** Linux uses both of the chip's virtual processors (the vendor's firmware gives one of them to its EEPROM
   program), all six packet processors are used (the vendor's uses four), and the EEPROM your router reads is served by our own
   engine.
-- **OMCI:** our own daemon. To the OLT the module is the operator's own ONT: a library of 26 ONT models (the ONT Profile page says how
+- **OMCI:** our own daemon. To the OLT the module is the operator's own ONT: a library of 29 ONT models (the ONT Profile page says how
   far each is known), 84 more known by their identity, and custom profiles you can share. Each service is delivered the way you choose: as the OLT set it up, untagged,
   on another VLAN, or QinQ. Firmware an OLT pushes is never installed.
 - **It finds and repairs:** the connection assistant knows 163 conditions, says what stops a line and applies the fix it knows,

@@ -230,7 +230,7 @@ return view.extend({
 						{ label: _('Continue'), cls: 'cbi-button-action important', disabled: !!t.block,
 							fn: function(d, e) { return self.handleRestoreConfirm(btn, e); } } ] });
 			}, this, ev.target))
-			.catch(function(e) { ui.addNotification(null, E('p', e.message)); })
+			.catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); })
 			.finally(L.bind(function(btn) { btn.firstChild.data = _('Upload archive...'); }, this, ev.target));
 	},
 

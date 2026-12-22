@@ -1,4 +1,4 @@
-# Realtek-based ONTs: Leox LXT-010S-H, Sercomm FG1000R, Technicolor AFM0003TIM, TP-Link XZ005-G6, ERTH MPR 615
+# Realtek-based ONTs: Leox LXT-010S-H, Sercomm FG1000R, Technicolor AFM0003TIM, TP-Link XZ005-G6, ERTH MPR 615, Electra G22, Junuo GP87, Ubiquiti Wave Fiber ONU
 
 These ONTs run Realtek's OMCI software. Their firmware carries the tool `omcicli`, with the commands below. **We do not know
 yet how to reach their shell.** If you know, say so in the "data from my original ONT" form, without any password.

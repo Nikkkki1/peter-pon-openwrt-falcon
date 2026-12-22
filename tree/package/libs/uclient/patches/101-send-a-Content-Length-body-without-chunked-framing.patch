@@ -10,7 +10,7 @@ nothing changes.
 ---
 --- a/uclient-http.c
 +++ b/uclient-http.c
-@@ -104,6 +104,7 @@
+@@ -115,6 +115,7 @@ struct uclient_http {
  	bool ssl_require_validation;
  	bool ssl;
  	bool eof;
@@ -18,7 +18,7 @@ nothing changes.
  	bool connection_close;
  	bool disconnect;
  	enum request_type req_type;
-@@ -706,10 +707,17 @@
+@@ -717,10 +718,17 @@ uclient_http_send_headers(struct uclient
  		url->port ? ":" : "",
  		url->port ? url->port : "");
  
@@ -38,7 +38,7 @@ nothing changes.
  		ustream_printf(uh->us, "Transfer-Encoding: chunked\r\n");
  
  	err = uclient_http_add_auth_header(uh);
-@@ -1165,7 +1173,9 @@
+@@ -1184,7 +1192,9 @@ uclient_http_send_data(struct uclient *c
  	if (err)
  		return err;
  
@@ -49,7 +49,7 @@ nothing changes.
  		ustream_printf(uh->us, "%X\r\n", len);
  		ustream_write(uh->us, buf, len, false);
  		ustream_printf(uh->us, "\r\n");
-@@ -1187,7 +1197,7 @@
+@@ -1206,7 +1216,7 @@ uclient_http_request_done(struct uclient
  	if (err)
  		return err;
  

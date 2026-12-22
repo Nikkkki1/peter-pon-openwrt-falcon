@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r705\n"
+"Project-Id-Version: Peter-Pon r706\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-11-12 11:52+0000\n"
-"PO-Revision-Date: 2026-12-20 18:58+0000\n"
+"PO-Revision-Date: 2026-12-22 14:50+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: tr\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: a6898161835dd464\n"
+"X-Peterpon-Template: f7de21dc52427510\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -3273,6 +3273,11 @@ msgstr "Yonga sıcaklığı"
 #, python-format
 msgid "Chip: %s, with its own error correction."
 msgstr "Yonga: %s, kendi hata düzeltmesiyle."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+#, python-format
+msgid "Chip: %s, without error correction of its own."
+msgstr "Yonga: %s, kendi hata düzeltmesi yok."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #, python-format
@@ -10331,8 +10336,12 @@ msgid "Recent agent actions"
 msgstr "Son aracı işlemleri"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "Recognised by the fingerprint of its bytes."
-msgstr "Baytlarının parmak iziyle tanındı."
+msgid ""
+"Recognised by the fingerprint of its bytes. A boot loader that is not in the "
+"list works as well: it started this module."
+msgstr ""
+"Baytlarının parmak izinden tanınır. Listede olmayan bir önyükleyici de aynı "
+"şekilde çalışır: bu modülü o başlattı."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Record OMCI messages"
@@ -20175,12 +20184,12 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "for his careful review of the first public release — two reports that made "
-"the firmware safer, and the fixes he sent with them; and for testing Peter-"
-"Pon on his own fibre."
+"the firmware safer, and the project's first pull requests, six fixes, all "
+"merged; and for testing Peter-Pon on his own fibre."
 msgstr ""
 "ilk herkese açık sürümü özenle incelediği (sistem yazılımını daha güvenli "
-"hâle getiren iki rapor ve bunlarla birlikte gönderdiği düzeltmeler) ve Peter-"
-"Pon'u kendi fiber hattında test ettiği için."
+"hâle getiren iki rapor ve projenin ilk pull request'leri: tümü birleştirilen "
+"altı düzeltme) ve Peter-Pon'u kendi fiber hattında test ettiği için."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
@@ -21075,6 +21084,10 @@ msgstr "MIB'de yok: %s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "not in the chip"
 msgstr "yongada değil"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid "not in the list"
+msgstr "listede yok"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 msgid "not in the recording"
@@ -22556,10 +22569,6 @@ msgstr "okunamaz"
 #, python-format
 msgid "unreadable: %s"
 msgstr "okunamaz: %s"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "unrecognised"
-msgstr "tanınmadı"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js

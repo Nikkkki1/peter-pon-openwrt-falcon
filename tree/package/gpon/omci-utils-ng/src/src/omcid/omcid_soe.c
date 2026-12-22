@@ -41,6 +41,18 @@ void omcid_soe_start(const char *owner, bool learn)
 	omng_soe_keep_init(&g.k, g.ch.src);
 }
 
+/* (a starting flag of ours is no longer what runs once the owner has set the scheme: the keeper starts anew, and only a flag we
+ * started with is ever dropped) */
+void omcid_soe_owner(const char *owner)
+{
+	bool dropped = g.k.dropped;
+	if (!g.started || !strcmp(g.owner, owner))
+		return;
+	snprintf(g.owner, sizeof g.owner, "%s", owner);
+	omng_soe_keep_init(&g.k, owner[0] ? OMNG_SOE_SRC_OWNER : OMNG_SOE_SRC_AUTO);
+	g.k.dropped = dropped;
+}
+
 void omcid_soe_tick(u32 now_ms)
 {
 	static char text[8192];

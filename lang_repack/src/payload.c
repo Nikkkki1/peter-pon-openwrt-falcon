@@ -2,9 +2,10 @@
 /*
  * lang_repack: the release payload appended to this program by tools/mkpayload.py at zip time.
  *
- * Layout at the END of the program file (the 64-byte footer last):
- *     <xz data> <footer: "LRPAYLD1" | u64le xz length | u64le tar length | sha256(xz data) | "LRPAYEND">
- * The xz data is a ustar archive:
+ * Layout at the END of the program file (the 56-byte footer last):
+ *     <data> <footer: "LRPAYLD2" | u64le data length | sha256(data) | "LRPAYEND">
+ * The data is a ustar archive, not compressed: the release archive that carries this program compresses it, together with the
+ * same files in the language packages beside it:
  *     release                     label=, image_name=, image_size=, image_sha256=   (the ONE firmware file it fits)
  *     order                       the release's file order: erofs_order_resolve.py's list for its root, the @rest block
  *                                 left as the line "@rest" (one image path per line; order_hints in tree.c expands it)
@@ -16,9 +17,8 @@
 #include "lr.h"
 #include <string.h>
 #include <stdlib.h>
-#include <lzma.h>
 
-#define FOOTER 64
+#define FOOTER 56
 
 static char *kv(const uint8_t *p, size_t n, const char *key)
 {
@@ -60,13 +60,12 @@ static int lang_cmp(const void *a, const void *b)
 
 int payload_load(struct payload *pl, char *err, size_t errlen)
 {
-	struct buf self = { 0 }, tarb = { 0 };
-	const uint8_t *f;
-	uint64_t xzlen, tarlen;
+	struct buf self = { 0 };
+	const uint8_t *f, *data;
+	uint64_t len;
 	uint8_t digest[32];
 	struct tree t;
-	size_t i, inpos = 0, outpos = 0;
-	uint64_t memlimit = UINT64_MAX;
+	size_t i;
 	struct node *rel;
 
 	memset(pl, 0, sizeof(*pl));
@@ -74,31 +73,23 @@ int payload_load(struct payload *pl, char *err, size_t errlen)
 		snprintf(err, errlen, "cannot read this program's own file");
 		return -1;
 	}
-	if (self.n < FOOTER || memcmp(self.p + self.n - 8, "LRPAYEND", 8) || memcmp(self.p + self.n - FOOTER, "LRPAYLD1", 8)) {
+	if (self.n < FOOTER || memcmp(self.p + self.n - 8, "LRPAYEND", 8) || memcmp(self.p + self.n - FOOTER, "LRPAYLD2", 8)) {
 		snprintf(err, errlen, "this program carries no languages (it was not prepared for a release)");
 		return -1;
 	}
 	f = self.p + self.n - FOOTER;
-	xzlen = le64(f + 8);
-	tarlen = le64(f + 16);
-	if (xzlen > self.n - FOOTER || tarlen > (1ull << 31)) {
+	len = le64(f + 8);
+	if (len > self.n - FOOTER) {
 		snprintf(err, errlen, "this program's language data is damaged");
 		return -1;
 	}
-	sha256(self.p + self.n - FOOTER - xzlen, (size_t)xzlen, digest);
-	if (memcmp(digest, f + 24, 32)) {
+	data = f - len;
+	sha256(data, (size_t)len, digest);
+	if (memcmp(digest, f + 16, 32)) {
 		snprintf(err, errlen, "this program's language data is damaged (checksum) — download it again");
 		return -1;
 	}
-	tarb.p = xmalloc((size_t)tarlen + 1);
-	tarb.n = (size_t)tarlen;
-	if (lzma_stream_buffer_decode(&memlimit, 0, NULL, self.p + self.n - FOOTER - xzlen, &inpos, (size_t)xzlen,
-				      tarb.p, &outpos, (size_t)tarlen) != LZMA_OK || outpos != tarlen || inpos != xzlen) {
-		snprintf(err, errlen, "this program's language data cannot be unpacked");
-		return -1;
-	}
-	buf_free(&self);
-	if (tar_read_tree(tarb.p, tarb.n, &t, err, errlen))
+	if (tar_read_tree(data, (size_t)len, &t, err, errlen))	/* the tree points into the program's own bytes: they stay */
 		return -1;
 	rel = tree_get(&t, "release");
 	if (!rel) {
@@ -197,7 +188,7 @@ int payload_load(struct payload *pl, char *err, size_t errlen)
 	buf_add(&pl->order, rel->data, (size_t)rel->size);
 	qsort(pl->langs, pl->nlangs, sizeof(*pl->langs), lang_cmp);
 	tree_free(&t);
-	pl->raw = tarb;
+	pl->raw = self;
 	return 0;
 }
 

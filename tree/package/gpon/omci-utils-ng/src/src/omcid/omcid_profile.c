@@ -1440,6 +1440,10 @@ static u8 chg_judge(const struct pview *v, const struct profile_field *f, const 
 		*why = buf;
 		return OMCID_CS_REFUSED;
 	}
+	if (c->mib_gone && omcid_prof_shape_row(n) == OMCID_SH_TEMPLATE) {
+		*why = OMCID_MIB_GONE_WHY;
+		return OMCID_CS_REFUSED;
+	}
 	if (omcid_prof_shape_row(n) >= 0)
 		return p->shape[omcid_prof_shape_row(n)].same == GK_CMP_SAME ? OMCID_CS_SAME : OMCID_CS_APPLIED;
 	return kept;
@@ -2337,7 +2341,7 @@ void omcid_profile_owner_render(const struct omcid_rb_ops *rb, const struct omci
 struct chg_say { const struct omcid_cfg *c; omcid_cfg_say_fn say; void *user; };
 static bool own_line(const struct omcid_cfg *c, const char *uci)
 {
-	return (c->mib_bad && str_eq(uci, "gpon.onu.mib_file")) || (c->slot_bad && str_eq(uci, "gpon.onu.pon_slot")) ||
+	return ((c->mib_bad || c->mib_gone) && str_eq(uci, "gpon.onu.mib_file")) || (c->slot_bad && str_eq(uci, "gpon.onu.pon_slot")) ||
 	       (c->ip_hosts_bad && str_eq(uci, "gpon.onu.ip_hosts")) || (c->omcc_bad && str_eq(uci, "gpon.onu.omcc_version"));
 }
 
@@ -3687,6 +3691,10 @@ static void x_ident(const struct omcid_rb_ops *rb, const struct omcid_persona *d
 		rb->table_close(rb->u);
 		if (r->open_only)
 			rb->str(rb->u, "while", "unidentified");
+		if (r->action == OMCI_ACT_SET && r->cls == 131) {   /* (OLT-G's own rule: the Set names the vendor) */
+			rb->table_close(rb->u);
+			continue;
+		}
 		rb->table_open(rb->u, "as");
 		if (memcmp(r->vendor, "\0\0\0\0", 4)) {
 			memcpy(v, r->vendor, 4);

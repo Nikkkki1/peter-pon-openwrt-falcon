@@ -22,7 +22,7 @@ int tr_open(struct transport *t, const char *address, const char *login, const c
 	memset(t, 0, sizeof *t);
 	snprintf(t->address, sizeof t->address, "%s", address);
 	if (!strncmp(address, "sim:", 4))
-		return tr_sim_open(t, address + 4, timeout_ms);
+		return tr_sim_open(t, address + 4, login, password, timeout_ms);
 	char host[256], port[16];
 	const char *c = strrchr(address, ':');
 	if (address[0] == '[') {                          /* [v6]:port or [v6] */

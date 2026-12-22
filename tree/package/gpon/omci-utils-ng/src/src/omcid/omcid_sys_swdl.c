@@ -71,12 +71,15 @@ static void hk_log(void *user, int prio, const char *line)
 	slog(LOG_DAEMON | prio, "%s", line);
 }
 
+static bool g_oltreq_due;   /* the last write of olt_requests.json failed */
 static void hk_publish(void *user, const char *doc, u32 len)
 {
 	(void)user;
 	(void)mkdir("/var/run/omci-ng", 0755);
-	(void)replace(OMCID_OLTREQ_PATH, OMCID_OLTREQ_PATH ".tmp", doc, len, 0644);
+	g_oltreq_due = replace(OMCID_OLTREQ_PATH, OMCID_OLTREQ_PATH ".tmp", doc, len, 0644) != 0;
 }
+
+bool omcid_sys_oltreq_due(void) { return g_oltreq_due; }
 
 static bool hk_wall(void *user, u64 *s)
 {

@@ -887,6 +887,7 @@ int seq_switch_plan(struct inst *in, const char *image, const struct progress *p
 	if (rc)
 		return rc;
 	in->open = true;
+	inst_boot_id(in);
 	if (strcmp(v.verdict, "peterpon")) {
 		snprintf(err, errlen, "the image that starts is chosen here on a module that runs Peter-Pon (its own image switch); this "
 			 "one does not. Nothing was written");

@@ -138,7 +138,8 @@ return function(X) {
 			const pl = plan_allow(pw, min(t, 10));
 			if (pl.error)
 				return { status: 'refused', note: pl.error };
-			X.write_atomic(d + '/counters.plan', pl.text, 0600);
+			if (!X.write_atomic(d + '/counters.plan', pl.text, 0600))
+				return { status: 'failed', note: 'its plan could not be written: the logger was not run' };
 			// (its own directory beside the archive's — never the daemon's tree, whose report would pack it; no OMCI text, no MIB
 			// build: the binary round is item omci; no status file, no pack)
 			const pwd = fs.dirname(d) + '/pw';
@@ -157,9 +158,9 @@ return function(X) {
 			const m = X.readjson(RUN + '/service_map.json');
 			if (type(m) != 'object')
 				return { status: 'missing', note: 'no Service Map' };
-			X.write_atomic(d + '/service_check.json', sprintf('%J\n', { read_up_ms: now_ms(), pid: m.pid ?? null,
+			const w = X.write_atomic(d + '/service_check.json', sprintf('%J\n', { read_up_ms: now_ms(), pid: m.pid ?? null,
 				service_check: m.service_check ?? null }), 0600);
-			return { status: 'ok' };
+			return { status: w ? 'ok' : 'failed (it could not be written)' };
 		  } },
 		{ name: 'syslog', est: 2, max: 10, what: 'the system log from the trial\'s start line', files: [ 'syslog.txt' ],
 		  run: (d, t) => {

@@ -1,0 +1,14 @@
+{
+ "name": "ubiquiti_wave_onu",
+ "label": "Ubiquiti Wave Fiber ONU",
+ "oem": "Ubiquiti Wave Fiber ONU (UF-ONU, vendor id UBNT): Realtek RTL9601D, luna SDK (MIPS), Linux 3.18.24, Realtek omci_app in Ubiquiti's build, firmware v4.9.1-rc6.221-058 (2025-03-26)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "model": "ubiquiti_UF_ONU_v4_9_1_rc6_221_058",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

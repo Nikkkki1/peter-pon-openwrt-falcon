@@ -18,11 +18,12 @@ its @rest block left as one "@rest" line (lr_ref.order_parts, from the resolver'
 program expands for the tree it packs.
 Refused (rc 1, the reason on stderr) when apk changes anything else, when a package's signature does not verify against
 the image's own keys, or when a world line / database entry is not the expected one.
-The payload is a ustar archive (sorted, mtime 0, owner 0) compressed with xz, then a 64-byte footer (payload.c has the
+The payload is a ustar archive (sorted, mtime 0, owner 0) not compressed (the release archive compresses it, once with
+the same files in the language packages), then a 56-byte footer (payload.c has the
 layout). --attach writes OUT = the program + the payload (OUT made executable).
 Exit codes: 0 written · 1 a harvest check failed or a host tool failed · 2 usage.
 """
-import argparse, concurrent.futures, glob, hashlib, io, lzma, os, shutil, struct, sys, tarfile, tempfile
+import argparse, concurrent.futures, glob, hashlib, io, os, shutil, struct, sys, tarfile, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lr_ref  # noqa: E402
@@ -147,10 +148,9 @@ def build_payload(image, lang_dir, label, workers=4):
         for name, kind, data, mode, link in sorted(entries, key=lambda e: e[0]):
             add(tf, name, data, mode, kind, link)
     tar = bio.getvalue()
-    xz = lzma.compress(tar, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6 | lzma.PRESET_EXTREME)
-    footer = b"LRPAYLD1" + struct.pack("<QQ", len(xz), len(tar)) + hashlib.sha256(xz).digest() + b"LRPAYEND"
-    assert len(footer) == 64
-    return xz + footer, got
+    footer = b"LRPAYLD2" + struct.pack("<Q", len(tar)) + hashlib.sha256(tar).digest() + b"LRPAYEND"
+    assert len(footer) == 56
+    return tar + footer, got
 
 
 def main(argv):

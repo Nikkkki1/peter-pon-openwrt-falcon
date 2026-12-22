@@ -29,7 +29,7 @@ const UBOOT_KNOWN = [ 'bootdelay', 'baudrate', 'committed_image', 'image0_is_val
 	'flash_flash', 'select_image', 'boot_image', 'boot_image_err', 'preboot', 'ipaddr', 'netmask', 'gatewayip', 'serverip',
 	'asc0', 'reboottry', 'rebootcause', 'mib_file', 'omci_iop_mask', 'ploam_emergency_stop_state', 'olt_type', 'sgmii_mode',
 	'bertEnable', 'gDtiaGentEnable', 'is1PPS_mode', 'isTod_init', 'tx_fault_pin', 'temp_slope', 'temp_offset',
-	'sfp_i2c_addr_eeprom_0', 'sfp_i2c_addr_eeprom_1', 'nDyingGaspEnable', 'image0_version', 'image1_version', 'image_name',
+	'sfp_i2c_addr_eeprom_0', 'sfp_i2c_addr_eeprom_1', 'nDyingGaspEnable', 'nOntVersion', 'nOmcidVersion', 'image0_version', 'image1_version', 'image_name',
 	'ver', 'fileaddr', 'filesize', 'ethact', 'ethprime', 'stdin', 'stdout', 'stderr', 'env_offs', 'env_offs_redund',
 	'magic_addr', 'magic_val', 'act_img_addr', 'gphy0_phyaddr', 'gphy1_phyaddr', 'update_image0', 'update_image1',
 	'update_openwrt', 'update_uboot', 'load_kernel', 'load_uboot', 'save_uboot', 'reset_uboot_env', 'net_nfs', 'nfsargs',
@@ -247,7 +247,7 @@ function uboot_apply(changes, base, confirm) {
 		chmod(file, 0600);
 		const t = uboot_batch_text(changes);
 		wrote = f.write(t) == length(t);
-		f.close();
+		wrote = f.close() && wrote;     // (the close is part of the write: a full /tmp may show only there)
 	}
 	const r = wrote ? uboot_exec([ 'uboot_set', file, base ], 60) : null;
 	tmp_free(tmp);
@@ -325,9 +325,8 @@ function slot_inspect(slot, force) {
 		const tmp = cache + '.tmp';
 		const f = open(tmp, 'w');
 		if (f) {
-			const w = f.write(out);
-			f.close();
-			if (w != length(out) || !rename(tmp, cache))
+			const w = f.write(out), closed = f.close();
+			if (w != length(out) || !closed || !rename(tmp, cache))
 				unlink(tmp);
 			else
 				stamp(cache);
@@ -652,9 +651,8 @@ function unit_env_calgate_verify(data) {
 	const h = open(f, 'w', 0600);
 	let d = { error: 'failed' };
 	if (h) {
-		const w = h.write(data);
-		h.close();
-		if (w == length(data))
+		const w = h.write(data), closed = h.close();
+		if (w == length(data) && closed)
 			d = uee_run([ 'calgate', 'verify', f ], 'unit_env_calgate');
 	}
 	tmp_free(tmp);
@@ -1088,10 +1086,8 @@ function profile_text_file(text) {
 		return { error: 'no room for a temporary file' };
 	const file = dir + '/profile.json';
 	const f = open(file, 'w');
-	const w = f ? f.write(text) : null;
-	if (f)
-		f.close();
-	if (w != length(text)) {
+	const w = f ? f.write(text) : null, closed = f ? f.close() : null;
+	if (w != length(text) || !closed) {
 		tmp_free(dir);
 		return { error: 'the profile could not be written to a temporary file' };
 	}

@@ -1149,7 +1149,7 @@ function editor(o) {
 		shownRows(o.schema, D, B, rootKey).forEach(function(x) { sh[x.path.join('.')] = x; });
 		s.list.forEach(function(st) { st.shown = sh[st.path.join('.')] || null; });
 		const kids = [ topErr ], secs = ((o.schema && o.schema.sections) || []).map(function(x) { return x.id; });
-		ppt.content(topErr, (at.top || []).join(' '));
+		ppt.content(topErr, at.top ? [ at.top.join(' ') ] : []);   /* (a list: LuCI writes a bare string as HTML) */
 		const bySec = {};
 		s.groups.forEach(function(g) {
 			s.list.filter(function(st) { return st.gpath === g.gpath; }).forEach(function(st) {

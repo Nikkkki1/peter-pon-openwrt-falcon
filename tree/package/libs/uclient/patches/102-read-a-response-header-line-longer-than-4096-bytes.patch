@@ -14,7 +14,7 @@ Give the client's stream, plain and TLS, a read buffer of 16 KiB.
 ---
 --- a/uclient-http.c
 +++ b/uclient-http.c
-@@ -84,6 +84,16 @@
+@@ -95,6 +95,16 @@ static const char * const request_types[
  	[REQ_UNLOCK] = "UNLOCK",
  };
  
@@ -31,19 +31,19 @@ Give the client's stream, plain and TLS, a read buffer of 16 KiB.
  struct uclient_http {
  	struct uclient uc;
  
-@@ -940,6 +950,7 @@
+@@ -957,6 +967,7 @@ static int uclient_setup_http(struct ucl
  	uh->us = us;
  	uh->ssl = false;
  
 +	us->r.buffer_len = UCLIENT_HTTP_LINE_MAX;
  	us->string_data = true;
+ 	us->r.buffer_len = UCLIENT_HTTP_READ_BUF_LEN;
  	us->notify_state = uclient_notify_state;
- 	us->notify_read = uclient_notify_read;
-@@ -1035,6 +1046,7 @@
+@@ -1053,6 +1064,7 @@ static int uclient_setup_https(struct uc
  	if (ret)
  		return UCLIENT_ERROR_CONNECT;
  
 +	us->r.buffer_len = UCLIENT_HTTP_LINE_MAX;
  	us->string_data = true;
+ 	us->r.buffer_len = UCLIENT_HTTP_READ_BUF_LEN;
  	us->notify_state = uclient_ssl_notify_state;
- 	us->notify_read = uclient_ssl_notify_read;

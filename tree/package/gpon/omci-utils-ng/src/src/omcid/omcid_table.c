@@ -337,6 +337,7 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 		u16 *vexec)
 {
 	const struct me_class *cls = me->cls;
+	u16 held = me->held;
 	*exec = 0;
 	if (skip_same && omcid_me_changed(me, stage, mask) == 0)
 		return OMCI_MR_OK;
@@ -351,9 +352,11 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 			return OMCI_MR_PARAM_ERR;
 		}
 	}
+	me->held &= (u16)~mask;
 	/* me_update with the staged image: a class's update_ex (the framework hook, omcid.h) or the table framework's own */
 	if (cls->update_ex ? cls->update_ex(ctx, mib, me, stage, mask) != OMCI_MR_OK
 			   : (cls->tbl && cls->tbl->update && cls->tbl->update(ctx, mib, me, stage, mask) != 0)) {
+		me->held = held;
 		*exec = mask;
 		return OMCI_MR_PARAM_ERR;
 	}

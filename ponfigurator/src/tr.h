@@ -82,7 +82,7 @@ int tr_stream(struct transport *t, const char *path, tr_sink sink, void *sctx, u
 /* the backends */
 int tr_ssh_open(struct transport *t, const char *host, const char *port, const char *login, const char *password,
 		unsigned timeout_ms);
-int tr_sim_open(struct transport *t, const char *dir, unsigned timeout_ms);
+int tr_sim_open(struct transport *t, const char *dir, const char *login, const char *password, unsigned timeout_ms);
 /* the SSH library's version and what it was built with, for --version */
 const char *tr_ssh_version(void);
 

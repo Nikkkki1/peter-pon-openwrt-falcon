@@ -696,9 +696,8 @@ function rpc_cache_put(name, key, text) {
 	const f = open(tmp, 'wx', 0o600);
 	if (!f)
 		return;
-	const ok = f.write(key + '\n' + text) != null;
-	f.close();
-	if (!ok || !rename(tmp, p))
+	const t = key + '\n' + text, w = f.write(t), closed = f.close();
+	if (w != length(t) || !closed || !rename(tmp, p))
 		unlink(tmp);
 }
 
@@ -1291,6 +1290,7 @@ function key_forms() {
 const ASSIST_LIB = '/usr/share/omci-ng/assist';
 const ASSIST_ROOT = null;
 const ASSIST_TRACE_CLI = '/usr/sbin/omci_trace';
+const ASSIST_TRACE_LOG = '/var/run/omci-ng/omci.log';
 const ASSIST_TMP = '/tmp';
 const ASSIST_UCI_DIR = null;
 const ASSIST_UCI_SAVEDIR = null;
@@ -1340,10 +1340,8 @@ function assist_values_error(v) {
 }
 
 // 'text' (default) or 'json' -> the omci_trace argv; anything else -> null
-function assist_trace_args(format, last, mask) {
+function assist_trace_args(format, last) {
 	const a = [];
-	if (mask === true)
-		push(a, '--mask');
 	if (format == null || format === 'text')
 		;
 	else if (format === 'json')
@@ -1503,15 +1501,30 @@ function olt_asked_get() {
 	return { error: 'not_available', detail: 'the OLT has asked nothing yet, or the GPON service has not recorded it (' + why + ')' };
 }
 
-function trace_get(format, last, mask) {
-	const args = assist_trace_args(format, last, mask);
-	if (args == null)
-		return { error: 'bad_args', detail: 'format must be "text" or "json", last 1-100000' };
+// the recording to give away: what the logger's report made without personal data would hold of it, as text or as a pcap file
+function trace_share(pcap) {
 	const tmp = tmp_new(ASSIST_TMP, 'assist');
-	const r = exec_argv(ASSIST_TRACE_CLI, args, { secs: 15, err: tmp ? tmp + '/stderr' : null });
+	const r = exec_argv(PW_BIN, [ '--scrub-omci', ASSIST_TRACE_LOG, ...(pcap ? [ '--pcap' ] : []) ], { secs: 15, err: tmp ? tmp + '/stderr' : null });
 	tmp_free(tmp);
+	if (r.rc == 2 && index(r.err, '(exit 2)') >= 0)
+		r.err = 'no OMCI recording (is omcid running?)';
+	return r;
+}
+
+function trace_get(format, last, mask) {
+	const args = assist_trace_args(format, last);
+	if (args == null || (mask === true && (format === 'json' || last != null)))
+		return { error: 'bad_args', detail: 'format must be "text" or "json", last 1-100000; mask: the whole text only' };
+	let r;
+	if (mask === true) {
+		r = trace_share(false);
+	} else {
+		const tmp = tmp_new(ASSIST_TMP, 'assist');
+		r = exec_argv(ASSIST_TRACE_CLI, args, { secs: 15, err: tmp ? tmp + '/stderr' : null });
+		tmp_free(tmp);
+	}
 	if (r.rc != 0)                        // omci_trace rc 2 = no recording / not one (its 'nothing measured' answer): 'no_ring'
-		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: (mask === true) ? PW_BIN : ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
 	if (length(r.out) > ASSIST_TEXT_MAX)
 		return { error: 'too_big', detail: sprintf('%d bytes', length(r.out)) };
 	if (format === 'json' && length(r.out) > ASSIST_JSON_MAX)
@@ -1524,20 +1537,12 @@ function trace_get(format, last, mask) {
 }
 
 function trace_pcap() {
-	const tmp = tmp_new(ASSIST_TMP, 'assist');
-	if (!tmp)
-		return { error: 'failed', detail: 'cannot create a temporary directory' };
-	const r = exec_argv(ASSIST_TRACE_CLI, [ '--pcap', tmp + '/omci.pcap', '--mask' ], { secs: 15, err: tmp + '/stderr' });
-	const st = stat(tmp + '/omci.pcap');
-	let data = null;
-	if (r.rc == 0 && st && st.size > 0 && st.size <= ASSIST_PCAP_MAX)
-		data = readfile(tmp + '/omci.pcap');
-	tmp_free(tmp);
+	const r = trace_share(true);
 	if (r.rc != 0)
-		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
-	if (data == null)
-		return { error: (st && st.size > ASSIST_PCAP_MAX) ? 'too_big' : 'bad_output', what: ASSIST_TRACE_CLI };
-	return { bytes: length(data), pcap: b64enc(data) };
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: PW_BIN, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+	if (!length(r.out) || length(r.out) > ASSIST_PCAP_MAX)
+		return { error: length(r.out) ? 'too_big' : 'bad_output', what: PW_BIN };
+	return { bytes: length(r.out), pcap: b64enc(r.out) };
 }
 
 function assist_result(r) {
@@ -2618,9 +2623,8 @@ function ui_menu_sync(on) {
 		const f = open(tmp, 'w');
 		if (!f)
 			return 'cannot_write';
-		const w = f.write(txt);
-		f.close();
-		if (w != length(txt) || !rename(tmp, UI_MENU)) {
+		const w = f.write(txt), closed = f.close();
+		if (w != length(txt) || !closed || !rename(tmp, UI_MENU)) {
 			unlink(tmp);
 			return 'cannot_write';
 		}

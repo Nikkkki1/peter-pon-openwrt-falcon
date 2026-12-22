@@ -51,10 +51,10 @@ index 19451a6a7e5b9f44d9f6c8259e18afaf09a08a9e..cb488d02bcc9ff03cc27ce00b3ba919f
  	rm -f $(1)/etc/uci-defaults/13_fix-group-user
  	rm -f $(1)/sbin/pkg_check
 diff --git a/package/base-files/files/etc/init.d/boot b/package/base-files/files/etc/init.d/boot
-index b86ae1c1f12429bef004d569455b098ffb60eda9..dc879e637eee0329789133cfabf0fc2c3a632d97 100755
+index ec52b495b4a0564f72bf6651ee42a096747dde37..121b01e5b92263161fc4e74112671f4a2d2013a1 100755
 --- a/package/base-files/files/etc/init.d/boot
 +++ b/package/base-files/files/etc/init.d/boot
-@@ -45,10 +45,9 @@ boot() {
+@@ -44,10 +44,9 @@ boot() {
  	[ "$FAILSAFE" = "true" ] && touch /tmp/.failsafe
  
  	# update wifi config before additional ieee80211 hotplug events
@@ -287,15 +287,15 @@ index 76abf070c6011e633c636cf1693c6b44511e623e..769cadcdc4f8629ba285227d3b2a3836
  /etc/passwd
  /etc/shadow
 diff --git a/package/boot/uboot-tools/Makefile b/package/boot/uboot-tools/Makefile
-index bd1e6a973a6ba651d35312794c5ffc0a9ba437ac..58464c4f72466ee4e422a9403fc217411523455a 100644
+index a094e279fc47e9d42875b1bc8f998a4743abbab1..01ce571383e791a8227f2952c547ff6b90d8e622 100644
 --- a/package/boot/uboot-tools/Makefile
 +++ b/package/boot/uboot-tools/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_DISTNAME:=u-boot
  PKG_VERSION:=2026.10
--PKG_RELEASE:=6
-+PKG_RELEASE:=7
+-PKG_RELEASE:=9
++PKG_RELEASE:=10
  
  PKG_SOURCE:=$(PKG_DISTNAME)-$(PKG_VERSION).tar.bz2
  PKG_SOURCE_URL:= \
@@ -509,20 +509,20 @@ index 37f23902d26b7d6ee9d25859f68afd9b05e03dbf..6fa0abaa3874e3b2863ccdfa15aa3db1
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
  PKG_LICENSE:=GPL-3.0-with-GCC-exception
 diff --git a/package/libs/uclient/Makefile b/package/libs/uclient/Makefile
-index 45304e71bfb1200c4423800b4b9b897cf1e3e04c..d999d632b738e43fcd48a34ad34b65fbf93c33df 100644
+index 0ab27f25aeecbb18d659a9a47b5b2093ac0cce81..35461e3d669565406bb3b2920ce3f8e4b7d8188f 100644
 --- a/package/libs/uclient/Makefile
 +++ b/package/libs/uclient/Makefile
 @@ -1,7 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=uclient
--PKG_RELEASE=1
-+PKG_RELEASE=3
+-PKG_RELEASE=2
++PKG_RELEASE=4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/uclient.git
 diff --git a/package/libs/ustream-ssl/Makefile b/package/libs/ustream-ssl/Makefile
-index 07c4b23e8141f4b131804acf903ccb9095405ffe..34e1c0f84b42a52d3da8ab41dd54970115561a19 100644
+index 30392f7f97a6eda7aa7a94f0d75e4c9ed6af72cc..12e5121d103fc91581299855e76c882576760f70 100644
 --- a/package/libs/ustream-ssl/Makefile
 +++ b/package/libs/ustream-ssl/Makefile
 @@ -1,7 +1,7 @@
@@ -606,7 +606,7 @@ index 56911347a75d1b85211eecf3cc33d34d93924041..aff9e0587787fa2e42fe1bf4b867d5ef
  
  const proto_module = dirname(sourcepath()) + "/proto.uc";
 diff --git a/package/network/services/dnsmasq/files/dnsmasq.init b/package/network/services/dnsmasq/files/dnsmasq.init
-index fe1cb0431a6b0fa87b62bfd4c87b7786fb28d8bb..a9af5e518779b93da674dadc58db5d03bac2b805 100755
+index 03f0fa78189cb1445fcc8c1070204fdb620baf63..ef5ae057e3248b99f9e497253ab4c81cf5c8a723 100755
 --- a/package/network/services/dnsmasq/files/dnsmasq.init
 +++ b/package/network/services/dnsmasq/files/dnsmasq.init
 @@ -1,7 +1,13 @@
@@ -640,8 +640,21 @@ index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..dbdd1553d09543c12d5ca2b643f70a33
  STOP=50
  
  USE_PROCD=1
+diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
+index a7b8a80b1ba510e77072d5ff31b86058163e07ac..7872243c0da601e118c47e4ade37a9f49b916270 100644
+--- a/package/network/services/uhttpd/Makefile
++++ b/package/network/services/uhttpd/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uhttpd
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git
 diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
-index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..19f17338395d5eacce4a16a0275fa83351234bac 100755
+index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..afc81b8c760e3c2f26cbee7e0be704aac240ae07 100755
 --- a/package/network/services/uhttpd/files/uhttpd.init
 +++ b/package/network/services/uhttpd/files/uhttpd.init
 @@ -49,12 +49,15 @@ generate_keys() {
@@ -664,7 +677,7 @@ index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..19f17338395d5eacce4a16a0275fa833
  		$GENKEY_CMD \
  			-days ${days:-397} -newkey ${KEY_OPTS} -keyout "${UHTTPD_KEY}.new" -out "${UHTTPD_CERT}.new" \
  			-subj /C="${country:-ZZ}"/ST="${state:-Somewhere}"/L="${location:-Unknown}"/O="${organization:-OpenWrt$UNIQUEID}"/CN="${commonname:-OpenWrt}" \
-@@ -170,7 +173,9 @@ start_instance()
+@@ -170,8 +173,14 @@ start_instance()
  	append_arg "$cfg" tcp_keepalive "-A"
  	append_arg "$cfg" error_page "-E"
  	append_arg "$cfg" max_requests "-n" 3
@@ -673,8 +686,13 @@ index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..19f17338395d5eacce4a16a0275fa833
 +	# half of max_requests, would hold one browser - or every browser behind the router's NAT - to 2 of the 3 slots)
 +	append_arg "$cfg" max_requests_per_source "-W" 0
  	append_arg "$cfg" max_connections "-N"
++	# LuCI's pages end the version in a script's address with this identifier of the page files: a browser keeps
++	# those and asks again for every other file
++	[ -r /etc/peterpon_release ] && . /etc/peterpon_release
++	[ -n "$PETERPON_PAGES_ID" ] && procd_append_param command -V "$PETERPON_PAGES_ID"
  
  	append_bool "$cfg" no_ubusauth "-a" 0
+ 	append_bool "$cfg" no_symlinks "-S" 0
 diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
 index e06d115493f1a248ec5d681ffa214abe9b5b160c..327680808ac6e980be03b742f6298d14e664d7b2 100644
 --- a/package/system/fstools/Makefile
@@ -689,7 +707,7 @@ index e06d115493f1a248ec5d681ffa214abe9b5b160c..327680808ac6e980be03b742f6298d14
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
 diff --git a/package/system/mtd/src/mtd.c b/package/system/mtd/src/mtd.c
-index e86582a4b40ccd5c03be7e579b30f35437eb996a..4ce5a34a1faf6593fac19d5e42da4aed339e715d 100644
+index 20c417429f3bc0616b1299e95cdcffeb386788e1..8d988687276ffee68e3aeddd3849f1565c215b8b 100644
 --- a/package/system/mtd/src/mtd.c
 +++ b/package/system/mtd/src/mtd.c
 @@ -90,6 +90,10 @@ static char *tpl_uboot_args_part;
@@ -739,7 +757,7 @@ index e86582a4b40ccd5c03be7e579b30f35437eb996a..4ce5a34a1faf6593fac19d5e42da4aed
  					if (next) {
  						if (w < e) {
  							write(fd, buf + offset, e - w);
-@@ -1066,7 +1074,9 @@ int main (int argc, char **argv)
+@@ -1067,7 +1075,9 @@ int main (int argc, char **argv)
  	unlocked = 0;
  	while (erase[i] != NULL) {
  		mtd_unlock(erase[i]);
@@ -751,7 +769,7 @@ index e86582a4b40ccd5c03be7e579b30f35437eb996a..4ce5a34a1faf6593fac19d5e42da4aed
  			unlocked = 1;
  		i++;
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 52f1bfaab28046112ea0d3b035b868bfda7402ff..215c7ce1c7c5632d09f22e7c8ee3d9a2b146ccb7 100644
+index 894cca781282cca6e4df44dee5725634bd404d40..c664a572b9e16e379be5430320e8923430a7dc5a 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
@@ -759,7 +777,7 @@ index 52f1bfaab28046112ea0d3b035b868bfda7402ff..215c7ce1c7c5632d09f22e7c8ee3d9a2
  
  PKG_NAME:=procd
 -PKG_RELEASE:=1
-+PKG_RELEASE:=4
++PKG_RELEASE:=5
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
@@ -889,7 +907,7 @@ index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..75091d09312ac5953c8ad0c544996f11
  
  define Package/logd/install
 diff --git a/package/utils/ucode/Makefile b/package/utils/ucode/Makefile
-index 9fcc2a0c7bc59d4febae4568b25e1ef45f159454..d4d91cdcadf9f12aa33a9d949c95e61a9e494f92 100644
+index 69a7c6de058fb5a49ddf88a87837be29aee7751f..9159158343f1bbf270b2076a3dc1e453765f1559 100644
 --- a/package/utils/ucode/Makefile
 +++ b/package/utils/ucode/Makefile
 @@ -29,6 +29,13 @@ include $(INCLUDE_DIR)/cmake.mk

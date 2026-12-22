@@ -175,10 +175,11 @@ static enum omci_result lct_init_ex(struct omci_ctx *ctx, struct mib *mib, struc
 
 static enum omci_result lct_update_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
-	(void)mib;
+	u16 held;
 	if (!(mask & 0x8000u))
 		return OMCI_MR_OK;
-	return omci_api_pptp_lct_uni_update(ctx, me->instance, nd[0]) != 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
+	held = omcid_me_hold(mib, me, nd[0] == 1 ? 0x8000u : 0);
+	return omci_api_pptp_lct_uni_update(ctx, me->instance, held ? 0 : nd[0]) != 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
 static void lct_shutdown_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me)

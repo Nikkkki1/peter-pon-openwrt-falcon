@@ -852,8 +852,10 @@ static bool mode_ref(struct pctx *c, struct jv v, const char *what, u8 *out)
 
 /* an entry's `identify` [{on: {set: CLASS} | {create: CLASS}, while: "unidentified", as: {vendor:
  * "XXXX" | ""}},...] — 1-OMCID_IDENT_MAX rules BESIDE the entry's own `modes` (the document that states the modes states its
- * rules), each request (action, class) once; never OLT-G's Set (every model's own rule, omcid_olt.h). After modes_of (p's own
- * modes: a device naming oem_tables has none — its table document's rules travel with the table's modes) */
+ * rules), each request (action, class) once. OLT-G's Set is {on: {set: 131}, while: "unidentified"} and nothing else: the
+ * vendor is the one the Set names, and a list not stating it reads OLT-G at any time (every model's own rule, omcid_olt.h).
+ * After modes_of (p's own modes: a device naming oem_tables has none — its table document's rules travel with the table's
+ * modes) */
 static bool identify_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	static const char *const rok[] = { "on", "while", "as", NULL };
@@ -892,8 +894,6 @@ static bool identify_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 		if (!vint(c, z, 1, 65535, "identify: on's class", &cls))
 			return false;
 		e->cls = (u16)cls;
-		if (e->action == OMCI_ACT_SET && e->cls == 131)
-			return fail(c, "identify: a Set of OLT-G identifies by the module's own rule, never a list's");
 		for (u32 j = 0; j < k; j++)
 			if (r[j].action == e->action && r[j].cls == e->cls)
 				return fail(c, "identify: two rules on the same request (the second never fires)");
@@ -901,6 +901,13 @@ static bool identify_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 			if (!jv_str(y, t, sizeof t) || !str_eq(t, "unidentified"))
 				return fail(c, "identify: while is \"unidentified\" or absent");
 			e->open_only = true;
+		}
+		if (e->action == OMCI_ACT_SET && e->cls == 131) {
+			if (!e->open_only || member(x, "as", &y))
+				return fail(c, "identify: a Set of OLT-G is {on: {set: 131}, while: \"unidentified\"}, no as (the Set "
+					    "names the vendor)");
+			k++;
+			continue;
 		}
 		if (!member(x, "as", &y) || !jv_is(y, '{') || !keys_ok(c, y, aok, "an identify rule's as", NULL) ||
 		    !member(y, "vendor", &z) || !jv_str(z, t, sizeof t) || (t[0] && strlen(t) != 4u))

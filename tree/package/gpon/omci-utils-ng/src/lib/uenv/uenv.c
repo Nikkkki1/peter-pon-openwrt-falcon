@@ -7,6 +7,7 @@
 #include "crc32/crc32.h"
 #include "io/io.h"
 #include "mtd/mtd.h"
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -434,7 +435,8 @@ static int erase_copy(struct uenv *e, int fd, int idx, u8 *scratch)
 		int r = ioctl(fd, MTDIO_ERASE, &ei);
 		return r < 0 ? -errno : r;
 	}
-	if (e->scheme != UENV_FLAG_BOOLEAN) return 0;                 /* INCREMENTAL files: plain overwrite */
+	bool nor = e->redundant ? e->scheme == UENV_FLAG_BOOLEAN : (e->flags & UENV_FORCE_BOOLEAN) != 0;
+	if (!nor) return 0;                                           /* INCREMENTAL files: plain overwrite */
 	memset(scratch, 0xff, e->envsize);
 	u64 span = dev_span(d);
 	for (u64 o = 0; o < span; o += e->envsize) {
@@ -541,8 +543,10 @@ int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *wr
 	return commit_work(e, written);
 }
 
+static int commit_single(struct uenv *e, bool *written);
 static int commit_work(struct uenv *e, bool *written)
 {
+	if (!e->redundant) return commit_single(e, written);
 	int cur = e->current, target = e->redundant ? !cur : cur;
 	bool boolean = e->redundant && e->scheme == UENV_FLAG_BOOLEAN;
 	u8 flag = 0;
@@ -605,6 +609,65 @@ static int commit_work(struct uenv *e, bool *written)
 out:
 	for (int i = 0; i < 2; i++)
 		if (fds[i] >= 0) close(fds[i]);
+	return r;
+}
+
+/* ONE COPY (a board whose boot loader keeps one): the write erases the only environment there is, so a failed step has no
+ * other copy to fall back to, and a module left so stops at its boot loader's prompt at the next start. While the power is on the
+ * image is still in memory: the whole write is done again. (A power cut inside it stays this board's limit.) */
+#define SINGLE_TRIES 3
+
+/* image (complete, its CRC sealed) over the copy: erase, everything but the CRC, read back, the CRC, read back. The CRC goes on
+ * even when the read-back failed: a wrong image stays invalid under it, and one that is right and only could not be read counts */
+static int put_single(struct uenv *e, int fd, u8 *image)
+{
+	const struct uenv_dev *d = &e->cfg.dev[0];
+	u8 crc[4], back[4];
+	int r = erase_copy(e, fd, 0, e->img[0]), v = 0;
+	if (r) return r;
+	memcpy(crc, image, 4);
+	memset(image, 0xff, 4);
+	r = program(fd, d, 0, image, e->envsize);
+	if (!r) {
+		long got = io_pread_full(fd, e->img[0], e->envsize, d->offset);
+		if (got != (long)e->envsize || memcmp(e->img[0], image, e->envsize)) v = -EIO;
+	}
+	memcpy(image, crc, 4);
+	if (r) return r;
+	r = program(fd, d, 0, crc, 4);
+	if (!r && (io_pread_full(fd, back, 4, d->offset) != 4 || memcmp(back, crc, 4))) r = -EIO;
+	return r ? r : v;
+}
+
+static int commit_single(struct uenv *e, bool *written)
+{
+	const int fds[2] = { open_for_write(e, 0), -1 };
+	if (fds[0] < 0) return fds[0];                        /* nothing written */
+	u8 *old = malloc(e->envsize);
+	int r = old ? -EIO : -ENOMEM;
+	if (!old) goto out;                                   /* nothing written */
+	memcpy(old, e->img[0], e->envsize);
+	uenv_seal(e->work, e->envsize, false, 0);
+	struct mtdio_erase ei;
+	e->touched = true;
+	int lk = mtd_unlock(fds[0], &e->cfg.dev[0], &ei);
+	for (int t = 0; t < SINGLE_TRIES && r; t++) {
+		r = put_single(e, fds[0], e->work);
+		if (r) r = settle(e, fds, 0, r, written);     /* (0: the media holds the new image after all) */
+	}
+	if (!r) {
+		memcpy(e->img[0], e->work, e->envsize);
+		*written = true;
+	}
+	/* the new image does not go on: the old one back, unless it is still there */
+	int back = r && readers_select(e, fds) < 0 ? -EIO : 0;
+	for (int t = 0; t < SINGLE_TRIES && back; t++)
+		if (!(back = put_single(e, fds[0], old))) memcpy(e->img[0], old, e->envsize);
+	mtd_relock(fds[0], lk, &ei);
+out:
+	if (old) explicit_bzero(old, e->envsize);             /* it held credentials */
+	free(old);
+	close(fds[0]);
 	return r;
 }
 

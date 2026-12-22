@@ -494,6 +494,11 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 				 "stored but not yet applied — run set-up again" : "");
 			return RC_FAIL;
 		}
+		/* root logs in with it from here on, also when a later step fails: the caller hears of it either way */
+		if (!strcmp(login, "root"))
+			password = v->v[SU_ROOTPW];
+		buf_reset(result);
+		buf_adds(result, "{\"password_set\":true}");
 	}
 
 	/* 4. apply: what Save & Apply runs */
@@ -613,7 +618,8 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 		}
 	buf_adds(result, "],\"readback\":");
 	buf_add(result, readback.p, readback.n);
-	buf_printf(result, ",\"all_same\":%s,\"moved\":%s,\"address\":", all_same ? "true" : "false", moved ? "true" : "false");
+	buf_printf(result, ",\"password_set\":%s,\"all_same\":%s,\"moved\":%s,\"address\":", v->given[SU_ROOTPW] ? "true" : "false",
+		   all_same ? "true" : "false", moved ? "true" : "false");
 	if (moved)
 		buf_printf(result, "\"%s\",\"reconnected\":%s", newaddr, reconnected ? "true" : "false");
 	else

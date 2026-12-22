@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r705\n"
+"Project-Id-Version: Peter-Pon r706\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-10-01 01:16+0100\n"
-"PO-Revision-Date: 2026-12-20 18:58+0000\n"
+"PO-Revision-Date: 2026-12-22 14:50+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: zh_Hans\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: a6898161835dd464\n"
+"X-Peterpon-Template: f7de21dc52427510\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -3135,6 +3135,11 @@ msgstr "芯片温度"
 #, python-format
 msgid "Chip: %s, with its own error correction."
 msgstr "芯片：%s，带有自身的纠错功能。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+#, python-format
+msgid "Chip: %s, without error correction of its own."
+msgstr "芯片：%s，没有自身的纠错功能。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #, python-format
@@ -9816,8 +9821,12 @@ msgid "Recent agent actions"
 msgstr "智能体最近的操作"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "Recognised by the fingerprint of its bytes."
-msgstr "按其字节的指纹识别。"
+msgid ""
+"Recognised by the fingerprint of its bytes. A boot loader that is not in the "
+"list works as well: it started this module."
+msgstr ""
+"根据其内容的指纹识别。不在列表中的引导程序同样可以正常工作：本模块就是由它启"
+"动的。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Record OMCI messages"
@@ -18953,11 +18962,11 @@ msgstr "感谢提供固件转储、各自运营商自有 ONT 的 OMCI 记录、B
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "for his careful review of the first public release — two reports that made "
-"the firmware safer, and the fixes he sent with them; and for testing Peter-"
-"Pon on his own fibre."
+"the firmware safer, and the project's first pull requests, six fixes, all "
+"merged; and for testing Peter-Pon on his own fibre."
 msgstr ""
-"感谢细致审查首个公开版本——提交了两份让固件更安全的报告，并随报告附上了修复；"
-"也感谢在自己的光纤线路上测试 Peter-Pon。"
+"感谢细致审查首个公开版本——提交了两份让固件更安全的报告，以及本项目最早的 "
+"pull request：六项修复，全部已合并；也感谢在自己的光纤线路上测试 Peter-Pon。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
@@ -19839,6 +19848,10 @@ msgstr "不在 MIB 中：%s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "not in the chip"
 msgstr "芯片中没有"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid "not in the list"
+msgstr "不在列表中"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 msgid "not in the recording"
@@ -21311,10 +21324,6 @@ msgstr "无法读取"
 #, python-format
 msgid "unreadable: %s"
 msgstr "无法读取：%s"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid "unrecognised"
-msgstr "无法识别"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
