@@ -76,8 +76,9 @@ void omcid_swimage_dl_status(struct omcid_swdl_status *st);
  * omcid — the next start reports the real images; omcid itself writes the file only at an Activate / Commit) */
 void omcid_swimage_test_mode_note(bool on, int rc);
 u32  omcid_swimage_crc_update(u32 crc, const u8 *p, u32 n);
-/* the memory rule's PRESSURE RELEASE (above): omcid's loop calls it on every pass with CLOCK_MONOTONIC ms; it reads
- * MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only while a capture file exists */
+/* omcid's loop calls it on every pass with CLOCK_MONOTONIC ms. It ends a download whose 15-minute timer has run out, and
+ * it is the memory rule's PRESSURE RELEASE (above): it reads MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only
+ * while a capture file exists */
 void omcid_swimage_tick(u64 now_ms);
 void omcid_swimage_owner_version(struct mib *mib, const u8 *v, u32 n);
 /* tests: drop the snapshot, the hooks, the download state and the pretence; the mode back to PRETEND */

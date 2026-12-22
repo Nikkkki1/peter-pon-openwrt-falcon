@@ -2042,7 +2042,7 @@ int main(int argc, char **argv)
 				deadline = pm_last + 1000u;
 			}
 			tests_run(now);
-			omcid_swimage_tick(now);   /* the capture's memory-pressure release (a read every 5 s at most) */
+			omcid_swimage_tick(now);   /* the download timer, and the capture's memory-pressure release (OMCID_SWDL_MEM_POLL_MS) */
 			if (mib_copy_expire(&g_mib, now))
 				say("Timeout - Clear MIB copy");
 			d = omcid_alarm_next_deadline();

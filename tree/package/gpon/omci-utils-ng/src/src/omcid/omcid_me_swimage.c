@@ -344,6 +344,7 @@ static s32 g_fs_owner = -1;               /* the instance whose download feeds g
 static struct omcid_fwfmt_scan g_fx;
 static u8 g_owner_ver[OMCID_SWIMAGE_VERSION_LEN];
 static void swimage_present(const struct me *me, u8 *data);
+static void dl_expire(u32 img);
 static u64 g_mem_next_ms;                 /* the tick's next MemAvailable read, CLOCK_MONOTONIC ms (0: not scheduled) */
 
 bool omcid_swimage_dl_state(u32 img, u32 *state, u32 *bytes, u32 *size)
@@ -498,6 +499,10 @@ static void cap_drop_pressure(long kb)
 void omcid_swimage_tick(u64 now_ms)
 {
 	long kb;
+	/* the 15-minute timer fires when it is due, not only at the OLT's next action on that image: an OLT that stops
+	 * sending ends the download (and its capture in tmpfs) all the same */
+	for (u32 img = 0; img < 2; img++)
+		dl_expire(img);
 	{
 		static u32 seen;
 		struct omcid_swstream_status ss;
