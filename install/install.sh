@@ -760,17 +760,19 @@ else
 	fi
 	say "erasing + writing $FREE_NAME (a few minutes — do NOT power off)..."
 	ACC_STEP="writing $FREE_NAME"
-	cat > "$DOFLASH" <<EOF
+	# the job's text is fixed (a quoted here-document) and the values are its arguments, so no file name is ever read as
+	# shell code: $1 mtd, $2 image, $3 partition, $4 log, $5 marker, $6 lock
+	cat > "$DOFLASH" <<'EOF'
 #!/bin/sh
 trap "" HUP INT TERM
-"$MTD" erase $FREE_NAME >"$MLOG" 2>&1
-e=\$?
-"$MTD" -n write "$IMAGE" $FREE_NAME >>"$MLOG" 2>&1
-echo "ERASE_RC=\$e WRITE_RC=\$?" > "$MARK"
-rmdir "$LOCK" 2>/dev/null
+"$1" erase "$3" >"$4" 2>&1
+e=$?
+"$1" -n write "$2" "$3" >>"$4" 2>&1
+echo "ERASE_RC=$e WRITE_RC=$?" > "$5"
+rmdir "$6" 2>/dev/null
 EOF
 	chmod +x "$DOFLASH"
-	sh "$DOFLASH" </dev/null >/dev/null 2>&1 &
+	sh "$DOFLASH" "$MTD" "$IMAGE" "$FREE_NAME" "$MLOG" "$MARK" "$LOCK" </dev/null >/dev/null 2>&1 &
 	ACC_FLASH=started
 	R=""; i=0
 	while [ "$i" -lt 90 ]; do sleep 10; i=$((i + 1)); if [ -f "$MARK" ]; then R=$(cat "$MARK"); break; fi; printf .; done
