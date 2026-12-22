@@ -98,6 +98,7 @@ below about the files is exact; the hints in sections 8-9 come from earlier repo
 | `PLAN.txt` | the exact driver queries per tier and the logger's settings; its counts are what this run reads: a part switched off counts 0, its entries read `# off: …`, and an `OFF` line says why |
 | `CONSENT` | the run's personal-data mode |
 | `kernel.log`, `syslog.log`, `omci_trace.log` | EVERY kernel-log line, syslog line and OMCI message of the run, each section headed `# pon_watch tick=N uptime=S`. `syslog.log`'s `[omcid] Low received optical power alarm raised / cleared at uptime S s: power_val= voltage_fine_val= power_threshold_low= power_threshold_high=` lines are the 1490 nm receiver's reading (the optic driver's raw units) at each change of the ANI-G low-receive-power alarm the module reports to the OLT |
+| `system.log` | memory and the web server, a line every 5 slow ticks (§4) |
 | `mib.log` | the OMCI MIB the OLT built, as the module holds it (the MIB page's `mib.json`), each time it changed |
 | `omci_first.log`, `omci_latest.log`, `omci_refused.log` | kept by the module since boot (§4): the OLT's first set-up, its latest, every refused request |
 | `change.log` | every CHANGE-tier pass of the run (section 3), headed like the logs above |
@@ -107,7 +108,7 @@ below about the files is exact; the hints in sections 8-9 come from earlier repo
 **Gaps are normal.** The tree lives in RAM, capped at 4 MB: the oldest ticks go first (snapshot and step trace). Kept:
 `0000` (boot), the last dark snapshots before light, the first minute after it, the first O5 tick, the first 3 slow ticks in
 O5 (`o5_slow_ticks`), and the `.log` files (512 KB each, `change.log` 1 MB; then one `# <file> is full` line where it was cut — after a whole message or line; `mib.log`
-drops its oldest collections, `# mib.log` says so: it ENDS with the newest MIB). `INDEX.txt` lists `present=` / `rotated_out=` ticks; a delta lost with a
+drops its oldest collections, `# mib.log` says so: it ENDS with the newest MIB; `system.log` drops its older half at 256 KB, `# system.log` says so). `INDEX.txt` lists `present=` / `rotated_out=` ticks; a delta lost with a
 snapshot is in the `.log` files. An earlier run gives up its files first. **Short of memory** (MemAvailable under `yield_kb`, or a program asked) it
 deletes more in the same order — never the newest snapshot, the current run's `.log` files, its pins, BUILD.txt or
 PLAN.txt (those only under the floor, last) — and delays re-packs; one that stops trims to 21,344 kB free. syslog.log has `memory is low` / `memory is back` /
@@ -115,7 +116,8 @@ PLAN.txt (those only under the floor, last) — and delays re-packs; one that st
 internet is up): use **uptime** (s since boot) as the time axis (`drops.json` gives both).
 
 ### INDEX.txt
-`packed_utc / packed_uptime_s / by / pon_watch` (when, by the daemon or `--pack-only`, logger version) · `serial_vendor`
+`packed_utc / packed_uptime_s / by / pon_watch / clock_synced` (when, by the daemon or `--pack-only`, logger version;
+`no`: the clock was never set, wall times are wrong) · `serial_vendor`
 (the serial's 4-letter maker code, `-` before one was read) · `release`
 (firmware name, revision, build date, kernel) · `archive_personal_data` (this archive's mode; the module sends to GitHub only
 one whose first such line says `masked`) · `archive_never_included` (§1's sentence) ·
@@ -131,7 +133,11 @@ driver's PLOAM state change stamp moved between two ticks in O5 — an exit undo
 `tick`, `evicted`, `history_from_up` (unbroken snapshots from this uptime), `pack_seq`. Uptimes in s; -1 = not yet.
 `memory` (only when a count is non-zero): `yield_kb`,
 `trims`/`trimmed_kb` (files deleted for memory alone), `first_trim_up`/`last_trim_up`, `low_reads`, `min_avail_kb`,
-`pack_deferred`, `older_run_files`/`older_runs_removed`, `requests`/`given_kb`. `assist` (`assist.json bytes=…`, or
+`pack_deferred`, `older_run_files`/`older_runs_removed`, `requests`/`given_kb`. `previous_boot` — how the boot before this one ended (what
+`/sys/fs/pstore` kept): `requested` (`requested=` the `omci-ng: reboot requested by <who>: <why>` line) · `panic` (an oops /
+panic record) · `unrequested` (a warm reset nobody asked for: the watchdog after a hang or after the thrash of very low memory)
+· `no_console` (power-up: nothing kept); `rebootcause=` the monitor's code (1 not in O5, 2 OMCI FIFO overflow, 3 omcid
+restart, 4 packet-engine error), `oom_kills=`, `memory_low=` the logger's last low-memory line, `last_line=` the console's last. `assist` (`assist.json bytes=…`, or
 `not collected:` and why — `not run, the unit is short of memory (MemAvailable N kB)`: tried again at the next pack). `service_map`, `profile`, `library`, `agent`, `drops`, `flash`, `model` (likewise).
 `last_resort` — the last-resort settings in force when the archive was packed, each with who set it (`you`, `module` = a
 fix of the Connection assistant, `model`, `auto` = the module repaired the line itself — `applied_fixes` `auto.deact_omcc`
@@ -171,8 +177,12 @@ Line 1 is the summary, then the raw data:
   memory (MemAvailable N kB)` = not read this time, so memory did not drop further; the next slow tick tries again
   (`assist` in INDEX.txt likewise). A unit low on memory, not a logger fault.
 - `===== top` (slow ticks; CPU over the last slow interval, none on the first): `cpu busy=…% idle=…% processes=N
-  cpus=C` (all CPUs), one `percpu cpu=N busy=…% idle=…%` line per CPU, then the table `PID CPU% RSS_KB S LAST ALLOWED COMM`:
-  CPU% is a share of ALL C CPUs (one whole CPU of 2 = 50 %), LAST = the CPU it last ran on, ALLOWED = the CPUs it may use.
+  cpus=C` (all CPUs), one `percpu cpu=N busy=…% idle=…%` line per CPU, then the table `PID CPU% CHILD% RSS_KB S LAST ALLOWED
+  COMM`, sorted by CPU% + CHILD%: CPU% is a share of ALL C CPUs (one whole CPU of 2 = 50 %); CHILD% = on the same scale, its
+  children that ENDED in the interval (and theirs): what started and finished between two ticks, which has no row of its own —
+  netifd's = the interface hotplug scripts (the firewall's reload among them), procd's = the kernel-event hotplug scripts and
+  restarted services, a shell's = its commands. A busy figure far above the rows' CPU% sum is such work. LAST = the CPU it last
+  ran on, ALLOWED = the CPUs it may use.
   `pinned <pid> allowed=… last=… <comm>` = a process not allowed on every CPU (per-CPU kernel threads left out). The GPON
   drivers run on CPU0 only, so their callers (`omcid`, `onu`, `optic`, this logger) read `pinned … allowed=0`;
   `/proc/gpon_island` counts the pins (`pinned_tasks`), calls handed to CPU0 (`remote_calls`), calls refused (`refused`)
@@ -194,7 +204,12 @@ values); `t=` is uptime; the first section: the last 1023 messages. Nothing is d
 in pieces (`# omci-trace: that read went over N bytes: kept to record #S`, the next piece starts after it); a tick stops
 near the file's bound and says `… the records after #S follow at the next slow tick`; records omcid's ring overwrote before
 they were read are named (`# omci-trace: records #A to #B were overwritten …`).
-`change.log`: the CHANGE-tier passes (§3). `mib.log`: per
+`system.log`: a line every 5 slow ticks: `tick= up=` · `avail= free= cached= shmem= slab= sunreclaim=` (kB, meminfo; shmem
+includes /tmp) · `tmp_used= tmp_free=` · `load1=` · `majflt= refault= oom_kill=` (cumulative: fast-rising refaults = the page
+cache thrashes) · `procs=` · `rpcd_ms=` (one rpcd call, timed: every web request waits on rpcd, and a blocked rpcd stalls the
+whole web server; `timeout` > 3 s) · `web=uhttpd:<processes>:<rss>:<anon>:<fds>,rpcd:…,ubusd:…` (uhttpd > 1 process =
+requests in flight) · `top=<program>:<rss>:<anon>,…` (the 8 largest, kB). -1 = unreadable. A trend: `avail` falling with one
+program's `anon` rising = it grows; with `shmem` rising = /tmp files; with `sunreclaim` = kernel memory. `change.log`: the CHANGE-tier passes (§3). `mib.log`: per
 collection `# omci-mib: collection N at tick T (…)` and `===== omci-ng mib.json (tool mib; …) =====`, then ONE JSON line —
 the module's MIB (LuCI GPON → MIB): `mib.mes[]` = every ME (`class`, `inst`, `origin` template/olt/ours/onu,
 `attrs` = `{"<attribute number>": {raw hex, v decoded, rows for a table, class}}`, `history` = the OLT's messages about
@@ -380,7 +395,9 @@ masks and the CODE addresses on its stack (file+offset; never a data word). Its 
   `host_a0` / `host_a2` = what answered 0x50 / 0x51 on the router's bus when the driver loaded, before the emulation started
   (`free` = nothing: the module answers · `occupied` = another device answers there: the module stays silent at that address ·
   `unknown` = no clear answer: the module listens and decides on the router's first read; `host_census: not run` = the
-  driver took no census); `bank` (A0h A2h, hex) = what each address does NOW (sfp_i2c.json `eeprom_state` says it in words): its
+  driver took no census); `host_hold: N longest_us U sda_low B` = N times a device held the router's clock low past 1 ms
+  during that census (waited up to 25 ms more: let go = the census went on; `+` after U = still held, the census stopped);
+  `bank` (A0h A2h, hex) = what each address does NOW (sfp_i2c.json `eeprom_state` says it in words): its
   address = answered, 0x80 + it (d0 / d1) = not decided yet (the router has not read the module since it started), ff = off;
   `foreign_ack` / `listen_free` / `listen_undecided` = the listening decisions (two foreign ACKs in a row
   switch an address off; a read nobody acknowledged frees it); `contention` = reads in which another device drove the data line
@@ -587,8 +604,12 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
   or at start-up = effects. `checks` growing = the DSM check runs.
 - **Software trouble**: `Oops` / `Call Trace` / `BUG` / `RT throttling activated` / a storm of one kernel line / a daemon
   restarting in `syslog.log` / `missing>0` after start / `== dmesg WRAPPED` (lines lost). A `Call Trace` whose epc is
-  `optic_cli_sscanf` in the `optic` tool is a known harmless unaligned-access report. A restart nobody asked for: BUILD.txt's
-  `previous boot's kept kernel log` = the kernel's last lines before it (empty after a power cut). A kernel
+  `optic_cli_sscanf` in the `optic` tool is a known harmless unaligned-access report. A restart nobody asked for: INDEX.txt
+  `previous_boot` first, then BUILD.txt's `previous boot's kept kernel log` = the kernel's last lines before it (empty after a
+  power cut); a `pon_watch: memory is low` line there = memory ran out before it (the run that recorded the growth is gone with
+  that boot's /tmp: `system.log` of the run since shows whether it grows again).
+- **Slow web pages** (timeouts, `502`): `system.log` `rpcd_ms` (rpcd blocked), `avail` / `refault` (thrash), `web=` (each
+  login holds ~40 KB in rpcd for an hour). A kernel
   line costs microseconds and none goes to the serial pins with the console off.
 - **Logger gaps**: `NOT COLLECTED` with `exit 2` for omci-trace = omcid is not running (or recorded nothing yet).
 - **A board's pin that does not do its job** (RX_LOS, the chip's write protect, module-present, tx_fault): BUILD.txt
@@ -622,7 +643,7 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
 `/tmp/pon_report.tgz` (re-packed at each download and stop, every 5 min with the slow tier on; `kill -USR1 $(pidof pon_watch)` = now).
 
 ## 12. Marker index (every file and marker pon_watch writes; checked against its code)
-- Files: `NNNN.txt` `BUILD.txt` `PLAN.txt` `CONSENT` `once` `once.txt` `kernel.log` `syslog.log` `omci_trace.log`
+- Files: `NNNN.txt` `BUILD.txt` `PLAN.txt` `CONSENT` `once` `once.txt` `kernel.log` `syslog.log` `omci_trace.log` `system.log` (§4)
   `mib.log` `mib.json` `omci_first.log` `omci_latest.log` `omci_refused.log` (§4) `change.log` `steptrace_NNNN.txt` `omcid_stall.txt` (§5) `README.md` `INDEX.txt` `assist.json` (§10) `service_map.json` `profile.json` `library.json` (§5) `agent.json` (§13) `drops.json` `flash_health.json` `model.json` (§5) `/tmp/pon_watch` `/tmp/pon_report.tgz` `/var/run/pon_watch.json` (the LuCI page's status, not packed)
   `/usr/share/pon_watch/README.md` (this guide on the module).
 - omci-ng documents: `monitor.json` `sfp_i2c.json` `ngd.json` `events.json` `live_now.json`
@@ -646,7 +667,7 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
 - Comment lines: `# pon_watch snapshot` · `# ⚠ fibre-less readings are EXPECTED to show PLOAM O1` · `# --- slow tier` ·
   `# --- LATCH tier` · `# --- change tier` · `# the provisioned view at this pass` · `# pon_watch step trace` · `# rx_events at the dump` · `# lof_events at the dump`
   (a step trace's last lines, §9) · `# cost` (time and bytes of one table read) · `# NOT READ` (change pass over
-  its budget) · `# (cut at N bytes)` · `# captured` · `# pon_watch tick` (section head in the .log files) · `# <file> is full` · `# mib.log`
+  its budget) · `# (cut at N bytes)` · `# captured` · `# pon_watch tick` (section head in the .log files) · `# <file> is full` · `# mib.log` · `# system.log`
   · `# omci_trace` (the recorder's own first line) · `# omci-trace`, `# omci-kept` and `# omci-mib` (counts of masked / blanked values; a read or a tick cut, records overwritten: §4) ·
   `# vlan_hw` (count of credential-shaped values blanked, defence only) ·
   `# pon_watch --scrub-omci` and `# scrub-omci` (not in a report: the head and the counts of `pon_watch --scrub-omci FILE`, the same export over an OMCI log that is not this unit's — the original ONT's session a user sends with a model report) ·
@@ -655,7 +676,8 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
   `# pon_report INDEX` · `## runs` · `## timeline` · `## mib resets` · `# pon_watch report` (README.md when this guide is missing) ·
   `# CPU%` (the top table's legend).
 - Line kinds: `HEALTH` · `RAW` · `MISSING` · `serial_vendor` (INDEX.txt) · `gem` (per-GEM traffic) · `bp` (per-bridge-port traffic) · `netif` · `netstat` · `PID` (the top table) · `percpu` · `pinned` (top) ·
-  INDEX.txt: `packed_utc` `release` `kernel` `archive_personal_data` `archive_never_included` `left_out_runs` `run` `file` `snapshots` `rotated_out` `memory`
+  system.log: `tick` (`up` `tmp_used` `majflt` `procs` `rpcd_ms` `web` `top`) ·
+  INDEX.txt: `packed_utc` `release` `kernel` `archive_personal_data` `archive_never_included` `left_out_runs` `run` `file` `snapshots` `rotated_out` `memory` `previous_boot` (`requested` `memory_low` `last_line`)
   `assist` `last_resort` `service_map` `profile` `library` `agent` `drops` `flash` `model`
   `status` `source` · PLAN.txt: `pon_watch` `CORE` `SLOW` `CHANGE` `LATCH` `OFF` (a part switched off, and why) `NEVER` `OMCI-MIB` `OMCI-NG` `OMCI-TRACE` `interval`.
 

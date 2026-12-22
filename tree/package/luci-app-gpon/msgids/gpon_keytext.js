@@ -149,6 +149,8 @@ _('Use only if the OLT requests serial numbers but never registers the module. T
 _('Discovery power stepping');
 _('The line stops at Registered: the OLT requests the serial number but never accepts the module.');
 _('Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses.');
+// gpon.onu.power_level
+_('The OLT can ask the module to transmit at a lower power. Switch this on to keep normal power. Off by default.');
 // gpon.onu.start_offset
 _('The OLT uses one of two upstream timing schemes.\nAutomatic (default) adjusts the module\'s timing when the OLT\'s grants are refused.\n"As the original firmware" adjusts it only when the OLT restarts registration.\nIf Automatic fails to find the correct timing, force one scheme with "Always with the header offset" or "Always without an offset".\nApplied immediately on Save & Apply.');
 _('Upstream grant timing');
@@ -163,6 +165,8 @@ _('Automatic uses it when the link to the router runs at 2.5 Gbit/s. It has an e
 _('Hold the router back when the upload queue fills');
 _('Uploads to far servers are much slower than to near ones.');
 _('The module\'s upload queue is short. When the module\'s packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them.');
+// gpon.onu.line
+_('The module leaves the PON as if the fibre were unplugged: the laser is off and there is no service until this switch is turned off.');
 // gpon.onu.host_shaper
 _('The operator can access the module over a management VLAN on the fibre, for example for TR-069. The original firmware limited this path to 512 kbit/s. By default this module sets no limit.\n"On" applies the two values below.\nThis does not affect the router\'s internet, TV or voice traffic, this page or SSH access from the router. Applied immediately on Save & Apply.');
 // gpon.onu.host_shaper_rate
@@ -204,7 +208,7 @@ _('A second IPv4 address to ping. The LAN port restarts only when both track IPs
 // gpon.onu.disable_sigstatus
 _('This option disables the fibre-loss check and "Restore Defaults After 5 Signal Losses". It also cancels any pending restore. Off by default, so the check runs.');
 // gpon.onu.los_restore
-_('After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check cancels the restore. The address returns to 192.168.1.10 with the default netmask and gateway. The root password is removed. The module keeps its MAC address. Off by default.');
+_('After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check cancels the restore. The module\'s address and netmask return to the defaults, and its gateway is removed. The root password is removed. The module keeps its MAC address. Off by default.');
 // gpon.onu.los_restore_window
 _('The monitor service measures the window from the first signal loss. All 5 losses must occur and the signal must return within this window. Enter 10-86400 seconds. The default is 600 (10 minutes).');
 // gpon.onu.cop_reboot

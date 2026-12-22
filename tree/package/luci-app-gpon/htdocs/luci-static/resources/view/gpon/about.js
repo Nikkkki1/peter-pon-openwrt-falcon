@@ -31,7 +31,7 @@ function THANKS() {
 			[ 'JPatas' ], [ 'notjones' ], [ 'AliBabacan_0', TG ], [ 'GBember' ], [ 'micallan17', GH ], [ 'sudo' ],
 			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersinemuhendis007', GH ] ] ],
 		[ _('Beta testers'), _('for running the firmware on their own lines and sending reports:'), [
-			[ 'Optic00', GH ], [ 'Surveil' ], [ 'essarouri', DC, 'essarouri', 'https://essarouri.com' ], [ 'Pavel', TG, 'welder_pb' ],
+			[ 'Surveil' ], [ 'essarouri', DC, 'essarouri', 'https://essarouri.com' ], [ 'Pavel', TG, 'welder_pb' ],
 			[ 'DS8', GH, 'x5abeerx' ], [ 'Abdulrahman', TG, 'NetworksGuru' ] ] ]
 	];
 }
@@ -55,8 +55,11 @@ function CREDITS() {
 	return [
 		[ 'Wacke Cao', _('for the firmwares he released for the MA5671A and its sister modules — among them 基于新版固件修改 (beta 2026.08.14), whose userland Peter-Pon started from — and his omci-utils, the base our omci-utils-ng grew from; and for testing Peter-Pon on his own fibre.'), WACKE_THREAD ],
 		[ 'Daniil (shteudguy)', _('for working out the complete instruction set of the chip\'s packet engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling — to be included in Peter-Pon at a later time; and for testing Peter-Pon on his own fibre: his reports found real bugs.'), DANIIL_GITHUB ],
+		[ 'Optic00', _('for his careful review of the first public release — two reports that made the firmware safer, and the fixes he sent with them; and for testing Peter-Pon on his own fibre.'), 'https://github.com/Optic00' ],
 		[ 'Anthropic', _('for creating Claude, the AI that built this firmware together with us — this project would not have been possible without it.') ],
 		[ 'SpaceX AI', _('for creating Grok, and for the compute Claude runs on.') ],
+		[ 'Google', _('for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release with us.') ],
+		[ 'OpenAI', _('for creating Astra, which joined the party late but quickly made decisive contributions.') ],
 		[ _('The OpenWrt project'), _('the operating system and the web interface (LuCI) this firmware is built on.'), 'https://openwrt.org/' ],
 		[ 'Anime4000', _('for his fixes and improvements to the Lantiq and Realtek GPON module firmwares, when agentic AI was not yet a thing.'), 'https://github.com/Anime4000' ],
 		[ _('The people who published the sources'), _('the Lantiq GPON 4.5.0 source our drivers were ported from, and the many firmwares we found along the way: 鲜牛奶 (Fresh Milk), 色铁 and 封印帝国, whose work Wacke Cao\'s firmware builds on, T-0\'s calibration recovery, Carlitoxx\'s V1 firmware, and more.') ],
@@ -207,8 +210,8 @@ return view.extend({
 				_('Five modules: mod_onu, mod_optic, mod_onu_netdev, mod_sfp_i2c, mod_onu_led_trigger.') ],
 			[ _('Linux kernel'), sw.kernel || '—', _('With the MIPS MT patches that run the SFP EEPROM firmware on a hardware thread of its own.') ],
 			[ 'OpenWrt', [ osr.DISTRIB_ID, osr.DISTRIB_RELEASE, osr.DISTRIB_REVISION ].filter(function(x) { return x; }).join(' ') || osr.DISTRIB_DESCRIPTION || '—',    _('The operating system: this is OpenWrt, for the Lantiq FALC ON target.') ],
-			[ _('Hardware'), stick || '—', (flash && flash.label) ? _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash (%s), a GPON BOSA.').format(flash.label)
-				: _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash, a GPON BOSA.') ]
+			[ _('Hardware'), stick || '—', (flash && flash.label && flash.size_mb) ? _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA.').format(flash.size_mb, flash.label)
+				: _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, a GPON BOSA.') ]
 		];
 		return E('div', { 'class': 'ppa-stack' }, rows.map(function(r, i) {
 			return E('div', { 'class': 'ppa-layer', 'style': '--ppa-c:' + t.series[(i + 1) % 8] }, [ E('b', {}, [ r[0] ]), E('span', {}, [ r[1], E('small', {}, [ r[2] ]) ]) ]);

@@ -14,7 +14,7 @@ const IDS = [ 'pon.state', 'pon.prev_state', 'pon.los', 'optic.rx_nw', 'optic.tx
 	'uni.link', 'uni.duplex', 'uni.rx_kbps', 'uni.tx_kbps',
 	/* the shared fibre's bars (ppw.fibreBar's ids) */
 	'pon.tree_us_mean_pm', 'pon.tree_us_max_pm', 'pon.tree_us_class', 'pon.us_grant_kbps', 'pon.tree_ds_pm', 'pon.tree_ds_max_pm',
-	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state' ];
+	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state', 'pon.ds_cap_kbps' ];
 const callClockSync = rpc.declare({ object: 'luci.gpon', method: 'clock_sync', params: [ 'epoch' ] });
 const RX_LO = -36, RX_HI = -5;
 const DETAILS_MS = 60000;
@@ -253,8 +253,9 @@ const card = {
 			return l.indexOf('err') >= 0 ? 'err' : l.indexOf('warn') >= 0 ? 'warn' : l.indexOf('ok') >= 0 ? 'ok' : (l.some(function(x) { return x; }) ? 'unknown' : null);
 		};
 		const R = this.rows, st = v['pon.state'];
+		const lineDown = !!(this.status && this.status.line_down);   /* the owner's switch (gpon.onu.line) */
 		R.state.node.setAttribute('data-state', this.down ? 'down' : (typeof st === 'number' ? 'O' + st : 'unknown'));   /* the probes' key */
-		put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st),
+		put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st, lineDown),
 			this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
 		/* light: the Connection page's words (lightQuality) */
 		const rx = v['optic.rx_nw'], rl = H('optic.rx_nw'), sd = ppm.side('optic.rx_nw', rx);

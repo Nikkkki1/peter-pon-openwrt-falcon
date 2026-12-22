@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+
+if [ -f /etc/config/uhttpd ] && uci -q get uhttpd.main >/dev/null && [ -z "$(uci -q get uhttpd.main.error_page)" ]; then
+	uci set uhttpd.main.error_page='/index.html'
+	uci commit uhttpd
+fi
+
+exit 0

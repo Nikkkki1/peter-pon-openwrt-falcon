@@ -12,6 +12,7 @@
 #define HP_A0_TRIES	3	/* attempts at reading an occupied 0x50's bytes 0-255 */
 #define HP_HALF_US	5u	/* half an SCL period: ~100 kHz at most */
 #define HP_STRETCH_US	1000u
+#define HP_HOLD_MAX_US	25000u	/* a clock held past HP_STRETCH_US is waited for this long more (SMBus's 25 ms clock-low limit) */
 
 enum hp_verdict { HP_UNKNOWN = 0, HP_FREE, HP_OCCUPIED };
 
@@ -23,6 +24,10 @@ struct hp_result {
 	unsigned char lost;		/* tries that lost arbitration */
 	unsigned char busy;		/* tries that found no idle bus */
 	unsigned char stuck;		/* a device held SCL: the census stopped */
+	unsigned char holds;		/* holds of SCL past HP_STRETCH_US (the one that stopped the census included) */
+	unsigned char hold_open;	/* the longest hold was still on when the census stopped waiting for it */
+	unsigned char hold_sda_low;	/* SDA read low when a hold was found (a device drives SDA as well as the clock) */
+	unsigned long hold_us;		/* the longest hold, from our release of SCL (at least this long when hold_open) */
 	unsigned char nodrive;
 	unsigned char a0_read;		/* 1: a0[] holds the device at 0x50's bytes 0-255 */
 	unsigned char a0[256];
@@ -278,6 +283,32 @@ static void hp_decide(struct hp_result *res, int n)
 		res->verdict[n] = HP_FREE;
 }
 
+/* a clock held past HP_STRETCH_US (HP_E_STUCK; both our lines already released): wait up to HP_HOLD_MAX_US more for SCL, and
+ * record the hold -> 1 let go (another device's stretch), 0 still held (the census stops) */
+static int hp_hold(void *c, struct hp_result *res)
+{
+	unsigned long t0 = HP_NOW(c), held;
+	int open = 0;
+
+	if (!HP_GET_SDA(c))
+		res->hold_sda_low = 1;
+	while (!HP_GET_SCL(c)) {
+		if (HP_NOW(c) - t0 >= HP_HOLD_MAX_US) {
+			open = 1;
+			break;
+		}
+		HP_DELAY(c, 1000);	/* interrupts on: asleep between looks */
+	}
+	held = HP_STRETCH_US + (HP_NOW(c) - t0);
+	if (res->holds < 255)
+		res->holds++;
+	if (held > res->hold_us) {
+		res->hold_us = held;
+		res->hold_open = (unsigned char)open;
+	}
+	return !open;
+}
+
 /* the whole measurement */
 static void hp_probe(void *c, struct hp_result *res)
 {
@@ -286,6 +317,8 @@ static void hp_probe(void *c, struct hp_result *res)
 	res->verdict[0] = res->verdict[1] = HP_UNKNOWN;
 	res->acks[0] = res->acks[1] = res->naks[0] = res->naks[1] = 0;
 	res->tries = res->lost = res->busy = res->stuck = res->nodrive = res->a0_read = 0;
+	res->holds = res->hold_open = res->hold_sda_low = 0;
+	res->hold_us = 0;
 	hp_release(c);
 	for (t = 0; t < HP_TRIES && (res->verdict[0] == HP_UNKNOWN || res->verdict[1] == HP_UNKNOWN); t++) {
 		int r = HP_OK;
@@ -304,6 +337,8 @@ static void hp_probe(void *c, struct hp_result *res)
 			}
 			hp_release(c);
 			if (r == HP_E_STUCK) {
+				if (hp_hold(c, res))
+					continue;	/* let go: this try counts for nothing */
 				res->stuck = 1;
 				return;
 			}
@@ -341,6 +376,8 @@ static void hp_probe(void *c, struct hp_result *res)
 			r = hp_read32(c, off, &res->a0[off], &ok);	/* each read after its own idle wait */
 		hp_release(c);
 		if (r == HP_E_STUCK) {
+			if (hp_hold(c, res))
+				continue;	/* let go: this attempt read nothing */
 			res->stuck = 1;
 			return;
 		}

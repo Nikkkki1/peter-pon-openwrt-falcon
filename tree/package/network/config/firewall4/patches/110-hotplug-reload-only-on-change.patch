@@ -1,0 +1,531 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] firewall4: an ifup that changed nothing the ruleset is built from does not reload it
+
+The iface hotplug reloads the whole firewall on every ifup of an interface in a zone. On this module the PON-side
+interfaces (host, its alias host6) come up each time the line reaches O5 and go down when it leaves it, and a line the OLT
+refuses after ranging does that every ten seconds: one full rule compile and nft load per cycle, each time rendering the
+rules it already had (proto none, the same device, no address). The hotplug now first compares the interface view the
+loaded ruleset was built from (fw4.state: every network and ubus rule as read_ubus() gathers them) with the view now, each
+interface's up flag aside (no rule is rendered from it), and skips the reload when they are equal. Anything it cannot read
+(no state file, no ubus) counts as a change, so the hotplug then reloads exactly as before. The comparison runs under
+fw4's lock, as fw4's own lookups do. Tests: tests/07_hotplug.
+
+--- a/root/etc/hotplug.d/iface/20-firewall
++++ b/root/etc/hotplug.d/iface/20-firewall
+@@ -13,5 +13,9 @@
+ 
+ has_zone || exit 0
+ 
++# MA5671A: an ifup that brought the interfaces back as the loaded ruleset saw them changes no rule: no reload (a GPON line
++# refused at O5 brings its PON-side interface up and down every few seconds)
++flock -x /var/run/fw4.lock utpl -S /usr/share/firewall4/ubus_unchanged.uc && exit 0
++
+ logger -t firewall "Reloading firewall due to $ACTION of $INTERFACE ($DEVICE)"
+ fw4 -q reload
+--- /dev/null
++++ b/root/usr/share/firewall4/ubus_unchanged.uc
+@@ -0,0 +1,27 @@
++{%
++// MA5671A: does the loaded ruleset already hold what a reload would read from ubus? Exit 0 when the interface view the
++// last start / reload was built from (fw4.state: every network fw4's read_ubus() gathers, and its ubus rules) equals the
++// view now, each interface's `up` aside (no rule is rendered from it): an ifup that only brought an interface back as it
++// was then leaves the ruleset as it is. Exit 1 when anything differs or cannot be read (no state: the firewall is not
++// loaded; no ubus: the view now is empty), so the hotplug reloads as upstream's does. The hotplug runs it under fw4's lock.
++
++let fw4 = require("fw4");
++
++function view(networks, ubus_rules) {
++	let nets = {};
++
++	for (let name, net in networks) {
++		let n = { ...net };
++
++		delete n.up;
++		nets[name] = n;
++	}
++
++	return sprintf("%J", { networks: nets, ubus_rules: ubus_rules ?? [] });
++}
++
++let state = fw4.read_state();
++let now = (type(state?.networks) == "object") ? fw4.read_ubus() : null;
++
++exit((now && view(state.networks, state.ubus_rules) == view(now.networks, now.ubus_rules)) ? 0 : 1);
++%}
+--- /dev/null
++++ b/tests/07_hotplug/01_ifup_unchanged
+@@ -0,0 +1,96 @@
++Testing that an ifup which brought the interfaces back as the loaded ruleset saw them is recognised: the state's
++interface view equals the one now (the uptimes and each interface's up flag aside), so the hotplug may skip the reload.
++Here the PON-side interface `host` is down again while its alias `host6` is still up: its device is the same.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File fs/open~_var_run_fw4_state.txt --
++{
++	"zones": [ ],
++	"ipsets": [ ],
++	"networks": {
++		"host": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"host6": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"lct": { "up": true, "device": "lct0", "physdev": "lct0", "zone": null, "ipaddrs": [ { "family": 4, "addr": "192.168.1.10", "mask": "255.255.255.0", "bits": 24 } ] },
++		"loopback": { "up": true, "device": "lo", "physdev": "lo", "zone": null, "ipaddrs": [ { "family": 4, "addr": "127.0.0.1", "mask": "255.0.0.0", "bits": 8 } ] }
++	},
++	"ubus_rules": [ ],
++	"includes": [ ]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 3,
++			"l3_device": "host",
++			"proto": "none",
++			"device": "host",
++			"ipv4-address": [ ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.10", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++0
++-- End --
+--- /dev/null
++++ b/tests/07_hotplug/02_alias_gone
+@@ -0,0 +1,89 @@
++Testing that an interface whose device went away since the ruleset was loaded is a change: the alias `host6` is down
++now (netifd reports no device for it), so the hotplug reloads.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File fs/open~_var_run_fw4_state.txt --
++{
++	"zones": [ ],
++	"ipsets": [ ],
++	"networks": {
++		"host": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"host6": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"lct": { "up": true, "device": "lct0", "physdev": "lct0", "zone": null, "ipaddrs": [ { "family": 4, "addr": "192.168.1.10", "mask": "255.255.255.0", "bits": 24 } ] },
++		"loopback": { "up": true, "device": "lo", "physdev": "lo", "zone": null, "ipaddrs": [ { "family": 4, "addr": "127.0.0.1", "mask": "255.0.0.0", "bits": 8 } ] }
++	},
++	"ubus_rules": [ ],
++	"includes": [ ]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": false,
++			"pending": false,
++			"available": false,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"data": { }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.10", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++1
++-- End --
+--- /dev/null
++++ b/tests/07_hotplug/03_address_changed
+@@ -0,0 +1,95 @@
++Testing that an address that changed since the ruleset was loaded is a change (a rule or a zone may match it), so the
++hotplug reloads.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File fs/open~_var_run_fw4_state.txt --
++{
++	"zones": [ ],
++	"ipsets": [ ],
++	"networks": {
++		"host": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"host6": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"lct": { "up": true, "device": "lct0", "physdev": "lct0", "zone": null, "ipaddrs": [ { "family": 4, "addr": "192.168.1.10", "mask": "255.255.255.0", "bits": 24 } ] },
++		"loopback": { "up": true, "device": "lo", "physdev": "lo", "zone": null, "ipaddrs": [ { "family": 4, "addr": "127.0.0.1", "mask": "255.0.0.0", "bits": 8 } ] }
++	},
++	"ubus_rules": [ ],
++	"includes": [ ]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 3,
++			"l3_device": "host",
++			"proto": "none",
++			"device": "host",
++			"ipv4-address": [ ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.11", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++1
++-- End --
+--- /dev/null
++++ b/tests/07_hotplug/04_ubus_rule_added
+@@ -0,0 +1,95 @@
++Testing that a firewall rule an interface declared over ubus since the ruleset was loaded is a change, so the hotplug
++reloads.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File fs/open~_var_run_fw4_state.txt --
++{
++	"zones": [ ],
++	"ipsets": [ ],
++	"networks": {
++		"host": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"host6": { "up": true, "device": "host", "physdev": "host", "zone": null },
++		"lct": { "up": true, "device": "lct0", "physdev": "lct0", "zone": null, "ipaddrs": [ { "family": 4, "addr": "192.168.1.10", "mask": "255.255.255.0", "bits": 24 } ] },
++		"loopback": { "up": true, "device": "lo", "physdev": "lo", "zone": null, "ipaddrs": [ { "family": 4, "addr": "127.0.0.1", "mask": "255.0.0.0", "bits": 8 } ] }
++	},
++	"ubus_rules": [ ],
++	"includes": [ ]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 3,
++			"l3_device": "host",
++			"proto": "none",
++			"device": "host",
++			"ipv4-address": [ ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { "firewall": [ { "type": "rule", "name": "Allow-DHCPv6", "src": "wan", "proto": "udp", "dest_port": "546", "target": "ACCEPT" } ] }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.10", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++1
++-- End --
+--- /dev/null
++++ b/tests/07_hotplug/05_no_interface_view
+@@ -0,0 +1,87 @@
++Testing that a state without an interface view (as without a state file: the firewall is not loaded) is never taken
++as unchanged: the hotplug goes on to fw4 reload, as upstream's does.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File fs/open~_var_run_fw4_state.txt --
++{
++	"zones": [ ],
++	"includes": [ ]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 3,
++			"l3_device": "host",
++			"proto": "none",
++			"device": "host",
++			"ipv4-address": [ ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.10", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++1
++-- End --

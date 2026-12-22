@@ -583,7 +583,7 @@ static int get_service(strbuf *sb, const char *name)
 	return r == OMNG_SVC_USAGE ? AG_USAGE : r == OMNG_SVC_REFUSED ? AG_REFUSED : 0;
 }
 
-static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_clears)
+static int get_driver(strbuf *sb, int argc, char **argv, int *used)
 {
 	/* driver:onu VERB [ARGS…] — the rest of the command line up to the next option or target */
 	const char *dev = argv[0] + 7;
@@ -606,12 +606,19 @@ static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_cl
 		return AG_REFUSED;
 	}
 	const char *why = NULL;
-	if (ag_read_clears_verb(verb, (const char *const *)argv + 2, (u32)(n - 2), &why) && !read_clears) {
-		sb_puts(sb, ",\"ok\":false,\"needs\":\"--read-clears\",\"error\":");
-		char m[300];
-		snprintf(m, sizeof m, "this read changes the driver's state (%s); pass --read-clears if you mean it", why);
+	if (ag_read_clears_verb(verb, (const char *const *)argv + 2, (u32)(n - 2), &why)) {
+		/* the command that makes it, word for word: run's */
+		char cmd[256];
+		strbuf c;
+		sb_init(&c, cmd, sizeof cmd);
+		sb_puts(&c, dev);
+		for (int k = 1; k < n; k++) { sb_putc(&c, ' '); sb_puts(&c, argv[k]); }
+		char m[480];
+		snprintf(m, sizeof m, "this read changes the driver's state (%s): it is a change, made with omng agent run -- %s "
+			 "(recorded)", why, cmd);
+		sb_puts(sb, ",\"ok\":false,\"error\":");
 		omng_json_str(sb, m);
-		return AG_NEED_ACK;
+		return AG_REFUSED;
 	}
 	char bin[320];
 	snprintf(bin, sizeof bin, "%s/usr/sbin/%s", ag_root(), dev);
@@ -630,18 +637,24 @@ static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_cl
 	return 0;
 }
 
-/* the owner's GitHub login (gh_issue's token, a pending login's device code) is the owner's credential on
- * ANOTHER service — write access to every public repository of the owner's account — not a value of this module: no read verb
- * returns it, whatever path names it (a symlink, a hard link: compared by device + inode). (A `run` is the owner's root shell:
- * it reads any file, this one included — the reference says so.) */
-static bool is_gh_secret(const char *full)
+/* files no read verb returns, whatever path names them (a symlink, a hard link: compared by device + inode) -> the refusal's
+ * words, or NULL. The owner's GitHub login (gh_issue's token, a pending login's device code) is the owner's credential on ANOTHER
+ * service — write access to every public repository of the owner's account — not a value of this module. The keys of the two
+ * HTTP logins (the agent's own, the monitoring key): an ACL group that grants only the read verbs must never lead to a login that
+ * may write. (A `run` is the owner's root shell: it reads any file, these included — the reference says so.) */
+static const char *private_file(const char *full)
 {
-	static const char *const secret[] = { OMNG_GH_TOKEN, OMNG_GH_PENDING };
+	static const struct { const char *path; const char *why; } secret[] = {
+		{ OMNG_GH_TOKEN, "the owner's GitHub login is never read through this API" },
+		{ OMNG_GH_PENDING, "the owner's GitHub login is never read through this API" },
+		{ AG_TOKEN, "a login's key is never read through this API (the agent's own login is in the text the owner gave it)" },
+		{ AG_MON_TOKEN, "a login's key is never read through this API (the monitoring key is the owner's: the PON Logger page)" },
+	};
 	struct stat a, b;
-	if (stat(full, &a)) return false;
+	if (stat(full, &a)) return NULL;
 	for (u32 i = 0; i < ARRAY_LEN(secret); i++)
-		if (!stat(ag_p(secret[i]), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino) return true;
-	return false;
+		if (!stat(ag_p(secret[i].path), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino) return secret[i].why;
+	return NULL;
 }
 
 /* the status documents `get file:` reads at their own bound (a document is at most MAX - 1 bytes: its
@@ -668,24 +681,26 @@ static u32 file_doc_max(const char *full)
 	return 0;
 }
 
-static int get_file(strbuf *sb, const char *path, bool read_clears)
+static int get_file(strbuf *sb, const char *path)
 {
 	const char *why = NULL;
 	if (path[0] != '/') {
 		sb_puts(sb, ",\"ok\":false,\"error\":\"an absolute path is needed\"");
 		return AG_USAGE;
 	}
-	if (is_gh_secret(ag_p(path))) {
-		sb_puts(sb, ",\"ok\":false,\"error\":\"the owner's GitHub login is never read through this API (inspect -- gh_issue "
-			"status says whether the module has one)\"");
+	const char *priv = private_file(ag_p(path));
+	if (priv) {
+		sb_puts(sb, ",\"ok\":false,\"error\":");
+		omng_json_str(sb, priv);
 		return AG_REFUSED;
 	}
-	if (str_startswith(path, "/proc/driver/onu/") && ag_read_clears_proc(path + 17, &why) && !read_clears) {
-		char m[300];
-		snprintf(m, sizeof m, "reading %s changes the driver's state (%s); pass --read-clears if you mean it", path, why);
-		sb_puts(sb, ",\"ok\":false,\"needs\":\"--read-clears\",\"error\":");
+	if (str_startswith(path, "/proc/driver/onu/") && ag_read_clears_proc(path + 17, &why)) {
+		char m[400];
+		snprintf(m, sizeof m, "reading %s changes the driver's state (%s): it is a change, made with omng agent run -- cat %s "
+			 "(recorded)", path, why, path);
+		sb_puts(sb, ",\"ok\":false,\"error\":");
 		omng_json_str(sb, m);
-		return AG_NEED_ACK;
+		return AG_REFUSED;
 	}
 	u32 dmax = file_doc_max(ag_p(path));
 	if (dmax) {
@@ -956,7 +971,7 @@ int ag_get(int argc0, char **argv0)
 	struct ag_args pa;
 	int pr = ag_parse(argc0, argv0, &pa);
 	if (pr) return pr;
-	bool json = pa.json, read_clears = ag_flag(&pa, "--read-clears");
+	bool json = pa.json;
 	/* the targets and a driver target's words, in order (the options are out of the list); argv[0] stays the verb */
 	static char *words[ARRAY_LEN(pa.pos) + 1];
 	words[0] = argv0[0];
@@ -998,7 +1013,7 @@ int ag_get(int argc0, char **argv0)
 			sb_init(&f, full, sizeof full);
 			for (int k = 0; k < n; k++) { if (k) sb_putc(&f, ' '); sb_puts(&f, argv[i + k]); }
 			omng_json_str(&sb, full);
-			rc = get_driver(&sb, argc - i, argv + i, &used, read_clears);
+			rc = get_driver(&sb, argc - i, argv + i, &used);
 		} else {
 			omng_json_str(&sb, t);
 			if (str_startswith(t, "uci:")) rc = get_uci(&sb, t + 4);
@@ -1006,7 +1021,7 @@ int ag_get(int argc0, char **argv0)
 			else if (str_startswith(t, "env:")) rc = get_env(&sb, t + 4);
 			else if (str_startswith(t, "me:")) rc = get_me(&sb, t + 3);
 			else if (str_startswith(t, "service:")) rc = get_service(&sb, t + 8);
-			else if (str_startswith(t, "file:")) rc = get_file(&sb, t + 5, read_clears);
+			else if (str_startswith(t, "file:")) rc = get_file(&sb, t + 5);
 			else if (str_startswith(t, "doc:")) rc = get_doc(&sb, t + 4);
 			else if (str_startswith(t, "profile:")) rc = get_profile(&sb, t + 8);
 			else if (str_startswith(t, "proc:")) rc = get_proc(&sb, t + 5);
@@ -1018,21 +1033,20 @@ int ag_get(int argc0, char **argv0)
 		}
 		sb_putc(&sb, '}');
 		i += used - 1;
-		/* the worst code wins: usage > needs an acknowledgement > refused */
-		if (rc == AG_USAGE || (rc == AG_NEED_ACK && worst != AG_USAGE) || (rc && !worst)) worst = rc;
+		/* the worst code wins: usage > refused */
+		if (rc == AG_USAGE || (rc && !worst)) worst = rc;
 	}
 	sb_puts(&sb, "]}\n");
 	if (!sb_ok(&sb)) { free(ob); return ag_fail(AG_REFUSED, json, "internal", "the values do not fit the answer buffer (ask for fewer targets)"); }
 	if (worst)        /* every failing target said why in its own row; stderr gets one line */
-		dprintf(2, "omng agent: get: a target was %s (see its row)\n", worst == AG_USAGE ? "malformed" :
-			worst == AG_NEED_ACK ? "refused without --read-clears" : "not read");
+		dprintf(2, "omng agent: get: a target was %s (see its row)\n", worst == AG_USAGE ? "malformed" : "not read");
 	/* the whole answer: the head, then the rows */
 	const u32 whole_cap = ob_cap + 1024u;
 	char *whole = malloc(whole_cap);
 	if (!whole) { free(ob); return ag_fail(AG_REFUSED, json, "internal", "out of memory"); }
 	strbuf w;
 	sb_init(&w, whole, whole_cap);
-	ag_json_head(&w, worst == 0, worst == 0 ? "get" : worst == AG_USAGE ? "usage" : worst == AG_NEED_ACK ? "needs-ack" : "refused");
+	ag_json_head(&w, worst == 0, worst == 0 ? "get" : worst == AG_USAGE ? "usage" : "refused");
 	ag_json_clock(&w);
 	sb_putn(&w, sb.buf, sb.len);
 	free(ob);

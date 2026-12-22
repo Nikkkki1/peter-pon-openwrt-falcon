@@ -1,6 +1,6 @@
 {
 	"luci-app-gpon": {
-		"description": "Grant access to the GPON ONU configuration pages",
+		"description": "Grant access to the GPON pages (read access cannot change the module, but it shows the line's credentials: serial, PLOAM password, LOID)",
 		"read": {
 			"cgi-io": [ "download", "exec" ],
 			"file": {
@@ -12,6 +12,8 @@
 				"/etc/peterpon_release": [ "read" ],
 				"/var/run/omci-ng/sfp_i2c.json": [ "read" ],
 				"/tmp/run/omci-ng/sfp_i2c.json": [ "read" ],
+				"/var/run/omci-ng/monitor.json": [ "read" ],
+				"/tmp/run/omci-ng/monitor.json": [ "read" ],
 				"/tmp/sysinfo/board.json": [ "read" ]
 			},
 			"ubus": {
@@ -21,7 +23,7 @@
 					"assist_get", "rescue_get", "assist_rescue_get", "services", "tv", "olt_asked", "trace_get", "trace_pcap",
 					"profile_get", "profile_library", "profile_export", "profile_import_plan", "profile_preview", "iphost",
 					"profile_schema", "profile_doc_get",
-					"uboot_state", "uboot_value", "live_get", "inventory_get", "events_get",
+					"uboot_state", "live_get", "inventory_get", "events_get",
 					"software_get", "qos_hw_get", "qos_prov_get",
 					"slot_inspect", "uboot_inspect", "proc_top", "mib_get", "mib_templates", "goi_decode", "light_limits", "mac_table",
 					"flash_part", "clock_info", "flash_health", "olt_requests", "unit_env_reset_plan",
@@ -34,7 +36,8 @@
 		},
 		"write": {
 			"ubus": {
-				"luci.gpon": [ "goi_store", "slot_switch", "logger_control", "logger_pack",
+				"omci.agent": [ "page_keys" ],
+				"luci.gpon": [ "goi_store", "slot_switch", "logger_control", "logger_pack", "uboot_value",
 					"omcid_restart", "reboot",
 					"assist_apply", "assist_undo", "guard_set", "rescue_try", "rescue_undo",
 					"uboot_apply", "uboot_undo", "ui_mode_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete", "profile_doc_put",

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <uci.h>
 #include "omcid_glue.h"
 
@@ -84,6 +85,36 @@ int omcid_glue_uci_pkg_ok(const char *pkg)
 	if (!c)
 		return -1;
 	ok = uci_load(c, pkg, &p) == UCI_OK && p;
+	uci_free_context(c);
+	return ok ? 0 : -1;
+}
+
+int omcid_glue_uci_pkg_err(const char *pkg, char *why, uint32_t cap)
+{
+	char path[128];
+	struct uci_context *c;
+	struct uci_package *p = NULL;
+	char *s = NULL;
+	int ok;
+	if (cap)
+		why[0] = 0;
+	if (snprintf(path, sizeof path, "/etc/config/%s", pkg) >= (int)sizeof path)
+		return -1;
+	if (access(path, F_OK) != 0)
+		return 1;
+	c = uci_alloc_context();
+	if (!c) {
+		if (cap)
+			snprintf(why, cap, "no memory to read it");
+		return -1;
+	}
+	ok = uci_load(c, pkg, &p) == UCI_OK && p;
+	if (!ok) {
+		uci_get_errorstr(c, &s, NULL);
+		if (cap)
+			snprintf(why, cap, "%s", s ? s : "it does not load");
+		free(s);
+	}
 	uci_free_context(c);
 	return ok ? 0 : -1;
 }

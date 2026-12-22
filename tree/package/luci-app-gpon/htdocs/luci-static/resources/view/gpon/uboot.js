@@ -76,6 +76,7 @@ function findingText(f, ctx) {
 	case 'console_baud': return [ _('The kernel console speed differs from U-Boot\'s'), _('console= must use the same speed as the U-Boot serial speed.') ];
 	case 'script_template': return [ _('%s is not in a format this page writes').format(a), _('U-Boot executes these variables, so this page accepts only predefined formats.') ];
 	case 'custom_script': return [ _('%s was changed by hand').format(a), _('It is shown read-only and never rewritten here.') ];
+	case 'stock_script': return [ _('%s is the board\'s own setting').format(a), _('It is shown read-only and never rewritten here.') ];
 	case 'sf_fallback': return [ _('Image %d\'s stock-speed retry would fail').format(s), _('If the fast kernel read fails, the boot script retries at stock speed. However, kernel%d_from_sf_std differs from the stock read command.').format(s) ];
 	case 'sf_fallback_now': return [ _('Image %d\'s stock-speed retry is broken').format(s), _('kernel%d_from_sf_std is missing or has changed. If the fast kernel read fails, the module will stop in U-Boot without retrying.').format(s) ];
 	case 'token_dup': return [ _('"%s" appears twice on the kernel command line').format(a), _('One of them would be ignored or would contradict the other.') ];
@@ -257,7 +258,8 @@ return view.extend({
 			slots: (h.slots || []).map(function(s) { return { present: !!s.present, ok: !!s.ok, size: s.size || 0, kernel: s.kernel || 0, kind: s.kind || null,
 				reason: s.reason || '' }; }),
 			identical: (h.readable && h.redundant) ? !!h.identical : null,
-			console: (h.console === true || h.console === false) ? h.console : null   /* the board's console rule (config_onu) */
+			console: (h.console === true || h.console === false) ? h.console : null,   /* the board's console rule (config_onu) */
+			stock_scripts: Array.isArray(h.stock_scripts) ? h.stock_scripts : []      /* the board's own script values (config_onu) */
 		};
 		this.resetDraft();
 	},
@@ -515,8 +517,11 @@ return view.extend({
 		rows.push(this.optRow('rootfstype=squashfs,jffs2', _('Harmless for this firmware (its kernel adds rootfstype=erofs); the stock firmware needs it.'), 'safe', sw('rootfs', 'rootfstype=squashfs,jffs2', flashOk)));
 		rows.push(this.optRow('maxvpes=1 maxtcs=1', _('Harmless: this firmware does not use them (both virtual processors run Linux), so they can be removed.'), 'safe', sw('kdup', 'maxvpes=1 maxtcs=1', flashOk)));
 		const notes = [];
-		if (!flashOk) notes.push(gpon.notice('info', [ E('p', {}, [ _('flashargs was changed by hand, so its options are read-only here:') ]), E('div', { 'class': 'gub-code' }, [ this.env.flashargs || '' ]) ]));
-		if (!miscOk) notes.push(gpon.notice('info', [ E('p', {}, [ _('addmisc was changed by hand, so its options are read-only here:') ]), E('div', { 'class': 'gub-code' }, [ this.env.addmisc || '' ]) ]));
+		const own = function(n) { return self.facts.stock_scripts.indexOf(n) >= 0; };   /* the board's own value, not a hand change */
+		if (!flashOk) notes.push(gpon.notice('info', [ E('p', {}, [ own('flashargs') ? _('flashargs is the board\'s own setting, so its options are read-only here:')
+			: _('flashargs was changed by hand, so its options are read-only here:') ]), E('div', { 'class': 'gub-code' }, [ this.env.flashargs || '' ]) ]));
+		if (!miscOk) notes.push(gpon.notice('info', [ E('p', {}, [ own('addmisc') ? _('addmisc is the board\'s own setting, so its options are read-only here:')
+			: _('addmisc was changed by hand, so its options are read-only here:') ]), E('div', { 'class': 'gub-code' }, [ this.env.addmisc || '' ]) ]));
 		return E('div', {}, notes.concat([ E('div', { 'class': 'gub-rows' }, rows), this.renderExtras() ]));
 	},
 
@@ -663,7 +668,12 @@ return view.extend({
 		const tbl = function(keys) { return E('table', { 'class': 'gub-kv' }, keys.map(function(k) {
 			return E('tr', {}, [ E('td', {}, [ k ]), E('td', { 'class': 'gub-code' }, [ self.env[k] ]) ]);
 		})); };
+		/* a value is shown on request through uboot_value, in the ACL's write half (a variable this page does not know may be a
+		 * credential): a login that may only read sees the length alone */
+		const reveal = L.hasViewPermission() === true;
 		const unk = (this.st.unknown || []).map(function(u) {
+			if (!reveal)
+				return E('tr', {}, [ E('td', {}, [ u.name ]), E('td', {}, [ _('%d characters').format(u.length) ]) ]);
 			const cell = E('td', {}, [ _('%d characters').format(u.length), ' ', E('button', { 'class': 'btn cbi-button-neutral', 'click': function(ev) {
 				ev.target.disabled = true;
 				/* a failed request (session expired, rpcd time-out) answers null: the cell then says why, never a dead button */

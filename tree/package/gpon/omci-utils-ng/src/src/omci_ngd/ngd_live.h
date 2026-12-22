@@ -15,7 +15,7 @@
 #define NGD_LIVE_WANT_MS 10000u        /* FAST stops this long after the last heartbeat */
 #define NGD_LIVE_FAST_CAP 300u         /* 5 min at 1 s */
 #define NGD_LIVE_SLOW_CAP 1440u        /* 24 h at 60 s */
-#define NGD_LIVE_MAX 185u
+#define NGD_LIVE_MAX 186u
 #define NGD_LIVE_SLOW_COLS 68u
 #define NGD_LIVE_MID_EVERY 5u
 #define NGD_LIVE_NULL ((s32)0x80000000)
@@ -99,6 +99,7 @@ enum {
 	NGD_OP_PL_TREE_DS,  /* ngd_pl_tree_ds_pm */
 	NGD_OP_PL_TREE_DS_MAX,  /* ngd_pl_tree_ds_max_pm */
 	NGD_OP_PL_SWEEP,    /* ngd_pl_sweep_state */
+	NGD_OP_PL_DS_CAP,   /* ngd_pl_ds_cap_kbps */
 	NGD_OP_GP_DS,       /* gpe_gem_port: the module's own downstream DATA ports (the downstream direction; not the OMCI channel,
 	                       not the multicast port) */
 	NGD_OP_GP_DS_ENC,   /* of those, the ones the Port-ID filter decrypts (set by the OLT's Encrypted_Port-ID) */
@@ -143,7 +144,7 @@ struct ngd_live_row {
 	const struct ngd_live_cli *cli;
 };
 
-#define NGD_LIVE_N 184u
+#define NGD_LIVE_N 185u
 #define NGD_LIVE_IRQ_SRCS 5u
 extern const struct ngd_live_row ngd_live_rows[];
 /* the inventory's commands (ngd_live_sys.c sends them at every SLOW tick) */
@@ -477,7 +478,7 @@ struct ngd_pl_state {
 	bool have_prev;
 	struct ngd_pl prev;
 	/* this sample's row values (NGD_LIVE_NULL = null) */
-	s32 us_mean_pm, own_ds_kbps, mc_ds_kbps, tree_ds_pm, tree_ds_max_pm, sweep_state;
+	s32 us_mean_pm, own_ds_kbps, mc_ds_kbps, tree_ds_pm, tree_ds_max_pm, sweep_state, ds_cap_kbps;
 	/* tree_ds_pm, held: the read the last figure was computed to, the figure, its time */
 	bool have_tree_a;
 	struct ngd_pl tree_a;
@@ -497,6 +498,7 @@ s32 ngd_pl_own_ds_kbps(const struct ngd_pl *a, const struct ngd_pl *b);
 s32 ngd_pl_mc_ds_kbps(const struct ngd_pl *a, const struct ngd_pl *b);
 s32 ngd_pl_tree_ds_pm(const struct ngd_pl *a, const struct ngd_pl *b);
 s32 ngd_pl_sweep_state(const struct ngd_pl *b);              /* 0 off · 1 measuring · 2 switched off by a safety check */
+s32 ngd_pl_ds_cap_kbps(const struct ngd_pl *b);              /* the capacity tree_ds_pm is a share of at b (its FEC state) */
 s32 ngd_pl_tree_ds_max_pm(const struct ngd_pl_state *S, u64 now_ms);
 /* a sample: extend p, compute every row against the previous sample's read, keep p as that read */
 void ngd_pl_sample(struct ngd_pl_state *S, struct ngd_pl *p, s32 tree_class);

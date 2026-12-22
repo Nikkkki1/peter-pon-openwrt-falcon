@@ -216,6 +216,62 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  		fi
  	}
  }
+diff --git a/package/base-files/files/etc/uci-defaults/16_migrate-profile-d b/package/base-files/files/etc/uci-defaults/16_migrate-profile-d
+index b9a184b660d0ff7c0019a0fb8a3252207cbfa59d..ced4e283ac3d8ddc9d92bf02cb80a902f8401763 100644
+--- a/package/base-files/files/etc/uci-defaults/16_migrate-profile-d
++++ b/package/base-files/files/etc/uci-defaults/16_migrate-profile-d
+@@ -4,6 +4,7 @@ profile_d_retire 00-passwordless-root.sh 6398ff4a0d6c4633
+ profile_d_retire apk-cheatsheet.sh f1e600ccca5c38aa
+ 
+ profile_migrate /rom/etc/profile
++profile_legacy_retire
+ 
+ [ -f /etc/profile-opkg.backup ] && {
+ 	mv -f /etc/profile /etc/profile.apk-new
+diff --git a/package/base-files/files/lib/functions.sh b/package/base-files/files/lib/functions.sh
+index 8ea716bc0fb889299d890f8cf8f433ee64dfcddd..862dc8127bfb7e3c14d9ec13db27e2c3c4c28dec 100644
+--- a/package/base-files/files/lib/functions.sh
++++ b/package/base-files/files/lib/functions.sh
+@@ -570,6 +570,26 @@ profile_d_retire() {
+ 	done
+ }
+ 
++# Peter-Pon: is HASH (sha256sum's line of an /etc/profile with its PATH line normalised, as profile_migrate makes it) one of
++# the /etc/profile files our own releases shipped? Ours, never an owner's edit: profile_migrate discards it like upstream's
++# own revisions, and profile_legacy_retire removes a profile.legacy that is one (an earlier release's migration did not
++# know it yet and saved it there, with a login notice, on every upgraded unit)
++profile_peterpon_shipped() {
++	case "${1%% *}" in
++	# the profile with the Peter-Pon banner line
++	0d06264b50dce1b5*) return 0 ;;
++	esac
++	return 1
++}
++
++profile_legacy_retire() {
++	local file=/etc/profile.d/profile.legacy
++
++	[ -f "$file" ] || return 0
++	profile_peterpon_shipped "$(sed 's|^export PATH=.*|export PATH="%PATH%"|' "$file" | sha256sum)" && rm -f "$file"
++	return 0
++}
++
+ profile_migrate() {
+ 	local new="$1"
+ 	local hash
+@@ -598,8 +618,10 @@ profile_migrate() {
+ 		# 9b7ffed9ebbc ("base-files: allow to skip unwanted scripts")
+ 		5c0caa00f7c791af*) ;;
+ 		*)
+-			mkdir -p /etc/profile.d
+-			mv -f /etc/profile /etc/profile.d/profile.legacy
++			profile_peterpon_shipped "$hash" || {
++				mkdir -p /etc/profile.d
++				mv -f /etc/profile /etc/profile.d/profile.legacy
++			}
+ 			;;
+ 		esac
+ 	fi
 diff --git a/package/base-files/files/lib/upgrade/keep.d/base-files-essential b/package/base-files/files/lib/upgrade/keep.d/base-files-essential
 index 76abf070c6011e633c636cf1693c6b44511e623e..769cadcdc4f8629ba285227d3b2a3836081a14f8 100644
 --- a/package/base-files/files/lib/upgrade/keep.d/base-files-essential
@@ -492,7 +548,7 @@ index 16bda3951300e0d3c7bc76dbb486a2eb8860d427..c6f76a8ca9bef4d00539843130ca45c9
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git
 diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
-index 0987281714b3f53743215436550decfffc5c2a2f..d3862aebe21aee66a0c87912ffdccbe1d4493ef2 100644
+index 0987281714b3f53743215436550decfffc5c2a2f..7d323016857d4f76a0e51181b486b0cb06a18df7 100644
 --- a/package/network/config/firewall4/Makefile
 +++ b/package/network/config/firewall4/Makefile
 @@ -5,7 +5,7 @@
@@ -500,7 +556,7 @@ index 0987281714b3f53743215436550decfffc5c2a2f..d3862aebe21aee66a0c87912ffdccbe1
  
  PKG_NAME:=firewall4
 -PKG_RELEASE:=1
-+PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git

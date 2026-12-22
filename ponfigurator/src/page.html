@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- ponfigurator: THE PAGE. One document, no outside resource, no framework. app.js wires it to the API; every [data-*] hook
+     is named for what the script fills in.
+
+     Flow: five panels in one column, only ONE open at a time; the rail on the left names them and ticks the done ones.
+       1 connect   → POST /api/detect
+       2 module    → the detect document, ONE verdict sentence, the one action that verdict allows
+       3 install   → release (a file the browser uploads to the local program), backup folder, "Show the plan"
+                     → the script's own plan → one confirmation → progress (the step records) → the closing
+       4 setup     → network · password · identity, each value's state shown as set / not set, never its value unless revealed
+       5 done      → what was written, the way back, the link to the module's own interface
+     Rules the wiring keeps:
+       · nothing that writes is enabled before its panel shows what will be written;
+       · a private value (password, serial, PLOAM password, LOID, LOID password, MAC) is a password input with a reveal
+         button, never put into the page's text, the URL or the console;
+       · a refusal is shown in the script's own words with its one command, in the calm notice style, never red;
+       · red (class "bad") is for one thing only: a write that was started and whose end is not known. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peter-Pon ponfigurator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+
+<nav class="rail" aria-label="Steps">
+	<p class="brand">Peter-Pon<small>ponfigurator · <span data-version>—</span></small></p>
+	<ol>
+		<li data-rail="connect" class="now">Connect</li>
+		<li data-rail="module">The module</li>
+		<li data-rail="install">Install</li>
+		<li data-rail="setup">Set up</li>
+		<li data-rail="done">Done</li>
+	</ol>
+	<p class="where" data-where hidden></p>   <!-- the address in use, once connected -->
+	<!-- the rail's foot: the About panel, and the project's Discord server (its address: the firmware's About page, at build) -->
+	<p class="foot"><button type="button" class="quiet" data-do="about">About</button>
+		<a class="discord" data-discord hidden target="_blank" rel="noopener noreferrer" aria-label="The project's Discord server"><svg
+			viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor"
+			d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg><span>Discord</span></a></p>
+	<div class="actions"><button class="quiet" data-quit>Close the program</button></div>
+</nav>
+
+<main>
+
+<!-- 1 ─────────────────────────────────────────────────────────── connect -->
+<section class="panel" data-panel="connect">
+	<h2>Connect to the module</h2>
+	<p class="lead">The program only reads at this step. Nothing on the module is changed.</p>
+	<div class="field"><label for="c-address">Address</label><input type="text" id="c-address" value="192.168.1.10" autocomplete="off" spellcheck="false">
+		<span class="hint">The module's own address on your network. Most vendor firmware uses 192.168.1.10, Peter-Pon 192.168.1.1.</span></div>
+	<p class="note" data-host-note hidden></p>   <!-- this build's host not yet run on a real one (tested.h) -->
+	<div class="field"><label for="c-login">Login</label><input type="text" id="c-login" value="root" autocomplete="off" spellcheck="false"></div>
+	<div class="field"><label for="c-password">Password</label>
+		<div class="secret"><input type="password" id="c-password" autocomplete="off"><button type="button" class="quiet" data-reveal="c-password">Show</button></div>
+		<span class="hint">Leave empty for a module with no password set.</span></div>
+	<div class="notice" data-connect-error hidden></div>   <!-- could not connect: the reason, and the host key when it was shown -->
+	<div class="actions"><button class="primary" data-do="detect">Check the module</button></div>
+</section>
+
+<!-- 2 ─────────────────────────────────────────────────────────── the module -->
+<section class="panel" data-panel="module" hidden>
+	<h2>The module</h2>
+	<p class="lead">Read from the module. Nothing was changed.</p>
+	<dl class="kv">
+		<dt>Board</dt><dd data-f="board">—</dd>               <!-- "Huawei MA5671A" + the confidence when not certain: "(likely)" -->
+		<dt>Flash</dt><dd data-f="flash">—</dd>               <!-- "16 MB · Winbond W25Q128" -->
+		<dt>Firmware</dt><dd data-f="firmware">—</dd>         <!-- "Peter-Pon r705" · "the vendor's firmware" · "a community OpenWrt build" -->
+		<dt>Identity values</dt><dd data-f="identity">—</dd>  <!-- "serial set · PLOAM password set · LOID not set" — states only -->
+		<dt>SSH host key</dt><dd class="mono" data-f="hostkey">—</dd>
+	</dl>
+	<table class="slots" data-slots></table>                  <!-- Image · Holds · "runs now" / "starts next"; one row on one slot -->
+	<p class="verdict" data-verdict>—<small data-verdict-why></small></p>
+	<!-- verdict sentences (exactly one):
+	     peterpon     "This module runs Peter-Pon."                       why: its release; "A newer release can be installed, or go on to set it up."
+	     supported    "Peter-Pon can be installed on this module."        why: the script that will do it, in plain words
+	     unsupported  "This program cannot install Peter-Pon here."       why: each reason the probe gave -->
+	<div class="actions">
+		<button class="primary" data-do="to-install" hidden>Install Peter-Pon…</button>
+		<button class="primary" data-do="to-setup" hidden>Set it up…</button>
+		<button data-do="to-upgrade" hidden>Install a release…</button>
+		<button data-do="to-switch" hidden>Switch image…</button>
+		<button class="quiet" data-do="to-connect">Another module</button>
+	</div>
+</section>
+
+<!-- 3 ─────────────────────────────────────────────────────────── install -->
+<section class="panel" data-panel="install" hidden>
+	<h2 data-install-title>Install</h2>
+	<p class="lead" data-install-lead>Choose the release you downloaded. The program checks every file in it before use.</p>
+	<!-- the lead follows the stage: choose (above) · plan: "Review the plan below. Nothing on the module has been changed yet." ·
+	     run: "Writing to the module." · its end: "The installation is complete." / "The installation stopped." (a switch: "The image
+	     switch is complete." / "The image switch stopped.") · the connection lost: "Writing to the module." and the power line stays -->
+
+	<div data-stage="choose">
+		<div data-where-block hidden><h3>Install into</h3><div class="choices" data-where-choices></div></div>   <!-- radios: only what this module allows -->
+		<div data-start-block hidden><h3>Start next</h3><div class="choices" data-start-choices></div></div>
+		<label class="confirm" data-carry-row hidden><input type="checkbox" data-carry checked> <span>Carry this image's settings into the new one</span></label>
+		<div class="field"><label for="i-release">Release</label><input type="file" id="i-release" accept=".7z,.zip">
+			<span class="hint" data-release-state>The release as you received it (.7z or .zip).</span></div>   <!-- after the check: "Peter-Pon r705 — every file matches its checksum" -->
+		<div class="field" data-backup-row><label for="i-backup">Backup folder</label><input type="text" id="i-backup" autocomplete="off" spellcheck="false">
+			<span class="hint" data-backup-hint>A new, empty folder on this computer. The backup is the only copy of this module's calibration and identity: keep it, and do not share it.</span></div>
+		<div class="notice" data-install-refused hidden></div>   <!-- a refusal: the script's sentence + <code class="cmd"> its one command -->
+		<div class="actions"><button class="primary" data-do="plan" disabled>Show the plan</button><button class="quiet" data-do="to-module">Back</button></div>
+	</div>
+
+	<div data-stage="plan" hidden>
+		<div class="notice" data-experimental hidden></div>      <!-- the script's own sentence when it calls itself experimental -->
+		<div class="notice" data-revisions hidden></div>        <!-- an upgrade: "Peter-Pon rNNN runs now; this release, rMMM, is older than the one running." (same / older / newer) -->
+		<div class="plan">
+			<h3>What will be done, in this order</h3>
+			<ol data-plan="flash"></ol>                           <!-- "image1 — the new firmware, 6.8 MB, read back after writing" -->
+			<h3>Boot settings</h3>
+			<table data-plan="env"></table>                       <!-- key · now → <span class="to">to</span> -->
+			<h3>After that</h3>
+			<p data-plan="next"></p>                              <!-- what starts at the next power-up; who restarts; the address it will answer on -->
+			<h3>Settings</h3>
+			<p data-plan="settings"></p>                          <!-- where the settings come from: kept, carried, the copy's, or the defaults -->
+			<h3>The way back</h3>
+			<p data-plan="undo"></p>                              <!-- the script's undo, commands in <code class="cmd"> -->
+		</div>
+		<p class="state" data-plan="backup"></p>
+		<div class="notice" data-untested hidden></div>          <!-- a board not yet run on as a real unit (tested.h): once -->                  <!-- "Backup: 9 files in <folder>, each proven on the module" -->
+		<label class="confirm"><input type="checkbox" data-confirm> <span>I have read the plan.</span></label>
+		<div class="actions"><button class="primary" data-do="write" disabled>Write to the module</button><button class="quiet" data-do="unplan">Back</button></div>
+	</div>
+
+	<div data-stage="run" hidden>
+		<p class="power" data-power>Do not power off the module.</p>
+		<ul class="steps" data-steps></ul>                        <!-- one <li> per step record: class run → ok | fail; text = the plan's words for that step -->
+		<p class="state" data-wait hidden></p>                    <!-- "Waiting for the module at 192.168.1.1 … 0:42 of 10:00" -->
+		<div class="notice bad" data-lost hidden></div>           <!-- connection lost before the end: last step seen, what the plan's way back says, "Look at the module" -->
+		<div class="notice" data-run-end hidden></div>            <!-- the script stopped (its end record: rc 1) or refused: its heading, Now, Next, the way back -->
+		<div class="actions" data-run-actions hidden><button class="primary" data-do="after-run">Continue</button></div>
+	</div>
+</section>
+
+<!-- 4 ─────────────────────────────────────────────────────────── set up -->
+<section class="panel" data-panel="setup" hidden>
+	<h2>Set up</h2>
+	<p class="lead" data-setup-lead>Only what you fill in is changed. An empty field leaves that setting as it is.</p>   <!-- "These settings belong to image N, the one running now. …" -->
+
+	<h3>Network</h3>
+	<div class="field"><label for="s-ipaddr">Address</label><input type="text" id="s-ipaddr" data-key="ipaddr" autocomplete="off" spellcheck="false">
+		<span class="hint" data-now="ipaddr"></span></div>          <!-- "now 192.168.1.1" (an address is not private) -->
+	<div class="field"><label for="s-netmask">Netmask</label><input type="text" id="s-netmask" data-key="netmask" autocomplete="off" spellcheck="false"><span class="hint" data-now="netmask"></span></div>
+	<div class="field"><label for="s-gateway">Gateway</label><input type="text" id="s-gateway" data-key="gateway" autocomplete="off" spellcheck="false"><span class="hint" data-now="gateway"></span></div>
+	<div class="field"><label for="s-dns">Name server</label><input type="text" id="s-dns" data-key="dns" autocomplete="off" spellcheck="false"><span class="hint" data-now="dns"></span></div>
+
+	<h3>Module password</h3>
+	<div class="field"><label for="s-pass">New password</label>
+		<div class="secret"><input type="password" id="s-pass" data-key="password" autocomplete="new-password"><button type="button" class="quiet" data-reveal="s-pass">Show</button></div></div>
+	<div class="field"><label for="s-pass2">Confirm password</label><input type="password" id="s-pass2" autocomplete="new-password"><span class="hint" data-pass-match></span></div>
+
+	<h3>Identity on the PON</h3>
+	<p class="note">A value already on the module is not shown here. Leave a field empty to keep it. A line uses either a PLOAM password or a LOID: leave the other empty.</p>
+	<div class="field"><label for="s-model">ONT model</label><select id="s-model" data-key="persona"></select>
+		<span class="hint">The operator's ONT that this module presents itself as.</span></div>
+	<!-- each private row: the state ("set" / "not set") in .state, the value never shown unless the user presses Show on what THEY typed -->
+	<div class="field"><label for="s-serial">Serial number</label><div class="secret"><input type="password" id="s-serial" data-key="nSerial" autocomplete="off" spellcheck="false"><button type="button" class="quiet" data-reveal="s-serial">Show</button></div><span class="hint state" data-state="nSerial"></span></div>
+	<div class="field"><label for="s-ploam">PLOAM password</label><div class="secret"><input type="password" id="s-ploam" data-key="ploam_password" autocomplete="off" spellcheck="false"><button type="button" class="quiet" data-reveal="s-ploam">Show</button></div><span class="hint state" data-state="ploam_password"></span></div>
+	<div class="field"><label for="s-loid">LOID</label><div class="secret"><input type="password" id="s-loid" data-key="omci_loid" autocomplete="off" spellcheck="false"><button type="button" class="quiet" data-reveal="s-loid">Show</button></div><span class="hint state" data-state="omci_loid"></span></div>
+	<div class="field"><label for="s-lpwd">LOID password</label><div class="secret"><input type="password" id="s-lpwd" data-key="omci_lpwd" autocomplete="off" spellcheck="false"><button type="button" class="quiet" data-reveal="s-lpwd">Show</button></div><span class="hint state" data-state="omci_lpwd"></span></div>
+	<div class="field"><label for="s-mac">MAC address</label><div class="secret"><input type="password" id="s-mac" data-key="macaddr" autocomplete="off" spellcheck="false"><button type="button" class="quiet" data-reveal="s-mac">Show</button></div><span class="hint state" data-state="macaddr"></span></div>
+
+	<div class="notice" data-setup-refused hidden></div>          <!-- the module's own check refused a value: which field, the reason — never the value -->
+	<div class="notice" data-setup-moved hidden></div>            <!-- "The module now answers on <address>." or, if it could not be reached there: what was stored and how to reach it -->
+	<ul class="steps" data-setup-result hidden></ul>              <!-- per changed setting: "stored and read back" -->
+	<div class="actions"><button class="primary" data-do="apply">Apply</button><button class="quiet" data-do="skip-setup">Skip</button></div>
+</section>
+
+<!-- 5 ─────────────────────────────────────────────────────────── done -->
+<section class="panel" data-panel="done" hidden>
+	<h2>Done</h2>
+	<p class="lead" data-done-lead>—</p>                           <!-- "The module runs Peter-Pon r705 and answers on 192.168.1.1." -->
+	<dl class="kv">
+		<dt>Written</dt><dd data-done="written">—</dd>
+		<dt>Backup</dt><dd data-done="backup">—</dd>
+		<dt>The way back</dt><dd data-done="undo">—</dd>
+	</dl>
+	<div class="actions"><a data-open-module target="_blank" rel="noopener"><button class="primary" type="button">Open the module's web interface</button></a>
+		<button data-do="to-connect">Another module</button></div>
+</section>
+
+<!-- about ─────────────────────────────────────────────────────── not a step: Back returns to the panel that was open -->
+<section class="panel about" data-panel="about" hidden>
+	<div class="about-head"><h2>About ponfigurator</h2><button type="button" class="quiet" data-do="about-back">Back</button></div>
+	<div class="lead" data-about="lead">—</div>                  <!-- "ponfigurator 0.1, built for Linux on x86-64." · what it does -->
+	<h3>What it is made of</h3>
+	<dl class="kv" data-about="parts"></dl>
+	<p data-about="writes">Every write to a module is made by the release's own scripts or by the module's firmware, never by this program.</p>
+	<h3>Links</h3>
+	<ul class="links" data-about="links"></ul>
+	<h3>Credits</h3>
+	<ul class="credits" data-about="credits"></ul>
+	<h3>Thanks</h3>
+	<ul class="credits" data-about="thanks"></ul>
+	<h3>Licence</h3>
+	<p data-about="licence">—</p>
+	<div data-about="licences"></div>                             <!-- each licence text in a <details> -->
+	<div class="actions"><button type="button" data-do="about-back">Back</button></div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

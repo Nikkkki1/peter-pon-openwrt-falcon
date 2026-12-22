@@ -509,7 +509,7 @@ static bool tree_value(int op, u64 t_ms, s64 *v)
 		op == NGD_OP_TREE_CLASS ? ngd_tree_class(&tree) : op == NGD_OP_PL_US_MEAN ? pls.us_mean_pm :
 		op == NGD_OP_PL_OWN_DS ? pls.own_ds_kbps : op == NGD_OP_PL_MC_DS ? pls.mc_ds_kbps :
 		op == NGD_OP_PL_TREE_DS ? pls.tree_ds_pm : op == NGD_OP_PL_TREE_DS_MAX ? pls.tree_ds_max_pm :
-		op == NGD_OP_PL_SWEEP ? pls.sweep_state : NGD_LIVE_NULL;
+		op == NGD_OP_PL_SWEEP ? pls.sweep_state : op == NGD_OP_PL_DS_CAP ? pls.ds_cap_kbps : NGD_LIVE_NULL;
 	if (x == NGD_LIVE_NULL) return false;
 	*v = x;
 	return true;
@@ -1376,8 +1376,14 @@ int ngd_live_api_live(const struct ngd_ub_call *c, const struct ngd_ub_rb *rb)
 	rb->u32(u, "slow_seq", L.slow.seq);
 	rb->array_open(u, "docs");
 	r = live_doc(rb, NGD_LIVE_RING_FAST, c->have_since, c->since, fpage, &more);
-	if (!r && c->slow && L.slow.n)
-		r = live_doc(rb, NGD_LIVE_RING_SLOW, true, c->have_slow_since ? c->slow_since : 0u, spage, &smore);
+	/* the SLOW page takes the room the FAST one left; when not even its oldest sample fits there, the reply carries no SLOW
+	 * document and says slow_more: the caller's next call (slow_since unchanged) starts it — never an error, which lost the
+	 * FAST page as well (a FAST page of 64 samples can end within one SLOW document of NGD_UB_DOCS_MAX) */
+	if (!r && c->slow && L.slow.n &&
+	    (r = live_doc(rb, NGD_LIVE_RING_SLOW, true, c->have_slow_since ? c->slow_since : 0u, spage, &smore)) == -E2BIG) {
+		r = 0;
+		smore = true;
+	}
 	rb->array_close(u);
 	if (r) return (int)NGD_UB_ERR;                    /* not even one sample fitted the reply */
 	rb->boolean(u, "more", more);

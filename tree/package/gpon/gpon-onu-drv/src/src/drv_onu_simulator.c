@@ -123,6 +123,12 @@ int optic_powerlevel_set ( const uint8_t powerlevel )
 {
 	return 0;
 }
+
+int optic_powerlevel_get ( uint8_t *powerlevel )
+{
+	*powerlevel = 0;
+	return 0;
+}
 #endif
 
 #endif				/* ONU_SIMULATION */

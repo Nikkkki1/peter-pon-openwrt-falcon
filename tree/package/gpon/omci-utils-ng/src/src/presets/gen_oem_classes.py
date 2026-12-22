@@ -15,8 +15,9 @@ and, where its front end decoded the upload, `upload` per attribute. A model nam
 OLT kept — the first `when` that holds, the last mode unconditional. Two or more modes are the device's `modes` in the library
 (compiled_modes; lib_dist.py writes them into the table's block); one is no choice of the OLT's and is not written. Beside the
 generated entries, a hand `classes` entry of such a class may carry ONLY what the tables cannot: `sources` ([{n, source}]: the
-module counter a PM attribute counts — evidence from the OEM's own code), `refuse`, `get_values` (with its `src`). Anything else
-for a generated class is refused: the tables are the layout.
+module counter a PM attribute counts — evidence from the OEM's own code), `refuse`, `get_values` (with its `src`), `service`
+(which attributes of an instance give a service's GEM interworking TP, VLAN and priority: what the class means, which no layout
+states). Anything else for a generated class is refused: the tables are the layout.
 
 THE RULES:
   the class set  the classes the stock ONT's dispatcher routes up to its not-supported rule. One row per class: its table, a class

@@ -110,6 +110,11 @@ void si_inspect(struct si *s);
 /* its two first steps, for the tests: the uImage (+ data CRC), then find and open the rootfs after it (0, or < 0 with
  * the codes recorded) */
 void si_uimage(struct si *s);
+/* the same in two halves (slot_verify: the root file system is found and compared before the kernel's data is read): the
+ * header alone (have_uimage, uimg, uimg.fits: what si_rootfs needs), then the data CRC (nothing when no header fits the slot,
+ * or when it ran already) */
+void si_uimage_header(struct si *s);
+void si_uimage_crc(struct si *s);
 struct si_fsops;
 int si_rootfs(struct si *s, void **fs, const struct si_fsops **ops);
 /* the omci-ng/1 document (envelope + section) into sb; the numbers the caller measured are passed in */

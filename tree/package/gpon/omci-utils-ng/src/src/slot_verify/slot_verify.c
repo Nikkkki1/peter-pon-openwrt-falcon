@@ -177,7 +177,10 @@ static void ecc_scan(u64 deadline)
 	close(fd);
 }
 
-/* --compare: the slot's kernel + root file system against the file's first bytes */
+/* --compare: the slot's kernel + root file system against the file's first bytes, as a stream that stops at the first
+ * difference. It runs BEFORE the kernel's CRC, the walk and the ECC scan (main): what it needs is the span, from the uImage
+ * header and the root file system's superblock; the first read is the 64-byte uImage header alone, so another release (its
+ * header differs: a time stamp, a CRC, a size) is answered after a few hundred bytes of the slot. Equal is every byte compared. */
 static void compare(struct si_dev *d)
 {
 	int fd = open(R.cmp_file, O_RDONLY | O_CLOEXEC | O_LARGEFILE);
@@ -201,8 +204,10 @@ static void compare(struct si_dev *d)
 		R.cmp_first_diff = (u64)flen;
 		n = (u64)flen;
 	}
-	for (u64 o = 0; o < n; o += sizeof cmp_a) {
-		u32 k = (u32)(n - o < sizeof cmp_a ? n - o : sizeof cmp_a);
+	u32 k;
+	for (u64 o = 0; o < n; o += k) {
+		k = o ? (u32)sizeof cmp_a : 64u;             /* the header first, then whole buffers */
+		if (k > n - o) k = (u32)(n - o);
 		if (io_pread_full(fd, cmp_a, k, (s64)o) != (long)k || si_dev_pread(d, cmp_b, k, o) != (long)k) {
 			R.cmp_file_bad = true;
 			close(fd);
@@ -284,13 +289,23 @@ int main(int argc, char **argv, char **envp)
 	} else {
 		void *fs;
 		const struct si_fsops *ops;
-		si_uimage(&S);
-		if (si_rootfs(&S, &fs, &ops) == 0) {
+		/* the uImage header and the root file system's superblock (a few hundred bytes), then --compare: a file that
+		 * differs is answered there — the slot is not that image, its verdict is damaged whatever else holds, so the
+		 * kernel's CRC, the walk and the ECC scan (megabytes of flash at SPI speed) are not run for it. Every other case
+		 * runs every check, as before. */
+		si_uimage_header(&S);
+		bool open_ok = si_rootfs(&S, &fs, &ops) == 0;
+		if (R.cmp_file) compare(&d);
+		bool differs = R.cmp_done && !R.cmp_equal;
+		if (!differs) si_uimage_crc(&S);
+		if (open_ok) {
 			if (str_eq(S.rootfs_type, "erofs") && S.rootfs_bs >= 2048u && S.rootfs_bs <= 65536u &&
 			    !si_read(&S, S.rootfs_off, mem.in, S.rootfs_bs))
 				R.sb_crc = sv_erofs_sb_crc(mem.in, S.rootfs_bs);
-			sv_walk_tree(&S, ops, fs, &R.w);
-			R.walked = true;
+			if (!differs) {
+				sv_walk_tree(&S, ops, fs, &R.w);
+				R.walked = true;
+			}
 		}
 		if (S.rootfs_type && S.rootfs_sized) {
 			u8 h[8];
@@ -305,8 +320,7 @@ int main(int argc, char **argv, char **envp)
 				R.overlay_off = 0;
 			}
 		}
-		if (R.ecc.requested) ecc_scan(deadline);
-		if (R.cmp_file) compare(&d);
+		if (R.ecc.requested && !differs) ecc_scan(deadline);
 	}
 	if (d.fd >= 0) close(d.fd);
 	R.cost_ms = (u32)(mono_ms() - t0);

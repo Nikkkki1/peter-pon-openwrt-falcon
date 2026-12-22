@@ -118,6 +118,16 @@ int co_uboot_state(void)
 	}
 	int con = omng_board_console(f.board, cu_get(&g_cur, "asc0"));
 	sb_printf(&sb, "],\"console\":%s", con == 1 ? "true" : con == 0 ? "false" : "null");
+	/* the scripts whose value is the one this board ships with (omng_board_stock_env) — the page's validator reads it to say
+	 * "the board's own" instead of "changed by hand" (gpon_uboot.js has no copy of the board table) */
+	static const char *const STOCK_SCRIPTS[] = { "flashargs", "addmisc", "boot_image0", "boot_image1" };
+	sb_puts(&sb, ",\"stock_scripts\":[");
+	for (u32 i = 0, k = 0; i < ARRAY_LEN(STOCK_SCRIPTS); i++)
+		if (omng_board_stock_env(f.board, STOCK_SCRIPTS[i], cu_get(&g_cur, STOCK_SCRIPTS[i]))) {
+			if (k++) sb_putc(&sb, ',');
+			jstr(&sb, STOCK_SCRIPTS[i]);
+		}
+	sb_putc(&sb, ']');
 	sb_puts(&sb, ",\"undo\":{\"present\":");
 	long un = read_small(UNDO_FILE, undo, sizeof undo);
 	struct cu_diff ud;

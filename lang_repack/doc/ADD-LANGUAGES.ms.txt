@@ -1,0 +1,25 @@
+Bahasa yang terbina dalam perisian tegar
+========================================
+
+Fail perisian tegar dalam images/ mempunyai antara muka web dalam bahasa Inggeris. add-languages
+membuat salinan fail itu dengan satu atau lebih bahasa lain terbina di dalamnya, seolah-olah
+perisian tegar itu dibina bersama bahasa tersebut. Pasang fail baharu itu seperti naik taraf
+perisian tegar biasa.
+
+Windows: klik dua kali add-languages.exe, taip kod bahasa, tekan Enter.
+         (Jika Windows memberi amaran tentang program yang tidak dikenali: More info > Run anyway.)
+Linux:   ./add-languages ../<firmware file>.bin pt ru --default pt
+
+  --default CODE   antara muka web dibuka dalam bahasa ini. Pada naik taraf yang mengekalkan
+                   tetapan, hanya jika tiada bahasa dipilih pada modul sebelum ini.
+  --list           senarai kod bahasa
+
+Fail baharu ditulis di sebelah fail asal; namanya berakhir dengan kod bahasa. Fail asal tidak
+diubah. Program ini hanya berfungsi dengan fail perisian tegar keluaran ini. Ia menyemak fail
+baharu sebelum menulisnya dan tidak menulis apa-apa apabila satu semakan gagal, atau apabila
+bahasa tersebut tidak muat dalam flash.
+
+Tanpa program ini, bahasa boleh ditambah pada modul itu sendiri: System > Software >
+Upload Package, dengan fail daripada images/lang/. Naik taraf perisian tegar membuang pakej
+sedemikian; bahasa yang dibina ke dalam fail perisian tegar dengan add-languages ialah
+sebahagian daripada perisian tegar itu.

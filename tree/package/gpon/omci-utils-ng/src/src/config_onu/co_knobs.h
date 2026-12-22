@@ -19,6 +19,8 @@ void co_knob_host_shaper(void);        /* mod_onu's host_shaper, the host netdev
 void co_knob_pon_load_sweep(void);     /* mod_onu's pon_load_sweep; never re-arms a sweep its safety check latched off */
 void co_knob_start_offset(void);
 void co_knob_us_pause(void);           /* mod_onu's us_pause, the upstream pause (silent where the driver has none) */
+void co_knob_power_level(void);        /* mod_onu's power_level: the OLT's power-level requests (silent where the driver has none) */
+void co_knob_line(void);               /* mod_onu's pon_line: the PON line taken down as if the fibre were unplugged (B75) */
 void co_knobs_onu_boot(void);
 /* the link to the router (gpon.onu.host_link, its flow word gpon.onu.us_pause's): LAN port 0's lane programmed again when it differs
  * from the choice's, every other

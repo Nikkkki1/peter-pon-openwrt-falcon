@@ -5,7 +5,7 @@ include $(INCLUDE_DIR)/kernel.mk
 PKG_NAME:=gpon_sfp_i2c_drv
 PKG_VERSION:=2.2.1
 PKG_RELEASE:=7
-PP_DRIVER_REV:=r704
+PP_DRIVER_REV:=r705
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 # Two licences in one package: mod_sfp_i2c is GPL-2.0-only OR BSD-2-Clause (the original module's "Dual BSD/GPL",

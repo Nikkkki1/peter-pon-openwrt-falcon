@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sfp_img.c — see sfp_img.h. PURE. */
 #include "sfp_img.h"
+/* SFP_IMG_NO_DEFAULTS: a host program that links these decoders without the vendor's default EEPROM images (ponfigurator, the PC
+ * tool: no vendor data in its executable) leaves them out, and with them the one function that compares with them */
+#ifndef SFP_IMG_NO_DEFAULTS
 #include "sfp_defaults.h"
+#endif
 #include "base/base.h"
 #include "../common/omng_host_lane.h"   /* the host-link choices */
 #include <stdio.h>
@@ -241,6 +245,7 @@ int sfp_hex_bytes(const char *hex, u8 *out, u32 max)
 	return n ? (int)n : -1;
 }
 
+#ifndef SFP_IMG_NO_DEFAULTS
 int sfp_a2_serial(const u8 *a2, char *out, int *bad, bool *ctrl)
 {
 	out[0] = 0;
@@ -256,6 +261,7 @@ int sfp_a2_serial(const u8 *a2, char *out, int *bad, bool *ctrl)
 	snprintf(out, 24, "%c%c%c%c%02X%02X%02X%02X", a2[233], a2[234], a2[235], a2[236], a2[237], a2[238], a2[239], a2[240]);
 	return 1;
 }
+#endif
 
 bool sfp_a0_serial(const u8 *a0, const u8 *a0orig, bool a0v_set, char *out)
 {

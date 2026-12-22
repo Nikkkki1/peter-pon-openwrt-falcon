@@ -523,16 +523,19 @@ function stateStrip(o) {
 
 /* ---------------------------------------------------------------- the shared fibre
  * The fibre between the OLT and the splitter is shared by every home on it. One bar per direction, each 100 % of that direction:
- *   ↑ upstream   = what the OLT hands out to all modules (pon.tree_us_mean_pm, the mean of short samples), of which this
+ *   ↑ upstream   = how far into the frame the OLT's grants to all modules reach (pon.tree_us_mean_pm, the mean of short
+ *                  samples of the furthest grant end: an extent, gaps and unused grants inside it count), of which this
  *                  module's own grant (pon.us_grant_kbps of 1,244,160 kbit/s); the tick = the last minute's peak of the
  *                  one-second figure (pon.tree_us_max_pm). An OLT that hands out the whole upstream all the time, busy or idle
  *                  (pon.tree_us_class 2), says nothing about load: no fill, said in words.
  *   ↓ downstream = counted traffic of all modules (pon.tree_ds_pm) — only while the owner's whole-fibre measurement is on
  *                  (pon.sweep_state 1). Without it the bar draws what this module receives anyway — its own traffic and the TV
- *                  shared by every home — and hatches the rest as not measured, never as free.
+ *                  shared by every home — and hatches the rest as not measured, never as free. Its own part and the TV are shares
+ *                  of the capacity the daemon's figure is a share of (pon.ds_cap_kbps: FEC lowers it), so with only this
+ *                  module's traffic on the fibre no "other homes" part is left over; FIB_DS_KBPS only for a daemon without that row.
  * Totals only: no figure per home exists anywhere. The widths are marks, coloured from the theme's tokens; no text is coloured. */
 const FIB_IDS = [ 'pon.state', 'pon.tree_us_mean_pm', 'pon.tree_us_max_pm', 'pon.tree_us_class', 'pon.us_grant_kbps',
-	'pon.tree_ds_pm', 'pon.tree_ds_max_pm', 'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state' ];
+	'pon.tree_ds_pm', 'pon.tree_ds_max_pm', 'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state', 'pon.ds_cap_kbps' ];
 const FIB_US_KBPS = 1244160, FIB_DS_KBPS = 2488320;
 
 function fibreBar(o) {
@@ -604,12 +607,13 @@ function fibreBar(o) {
 		if (uPk !== null)
 			us.pk.style.left = pct(pm(uPk));
 		us.node.setAttribute('aria-label', _('Upstream') + ': ' + (u[0] ? word(u[1]) : (cls === 2 ? _('not measurable on this line') : _('not measured'))));
-		us.node.title = _('Upstream allocation for all modules on this fibre, as a share of each frame. The dark segment shows this module\'s share. The marker shows the peak over the last minute.');
+		us.node.title = _('How far into each upstream frame the OLT\'s grants to all modules on this fibre reach, averaged over short samples; gaps between grants and unused grants count. The dark segment shows this module\'s share. The marker shows the peak over the last minute.');
 		if (cls === 2)
 			notes.push(_('The OLT always allocates the full upstream capacity, even when idle. These allocations cannot show how busy the fibre is.'));
 		/* downstream */
-		const dOwn = num('pon.own_ds_kbps') !== null ? num('pon.own_ds_kbps') / FIB_DS_KBPS * 1000 : null;
-		const dTv = num('pon.mc_ds_kbps') !== null ? num('pon.mc_ds_kbps') / FIB_DS_KBPS * 1000 : null;
+		const dCap = num('pon.ds_cap_kbps') > 0 ? num('pon.ds_cap_kbps') : FIB_DS_KBPS;
+		const dOwn = num('pon.own_ds_kbps') !== null ? num('pon.own_ds_kbps') / dCap * 1000 : null;
+		const dTv = num('pon.mc_ds_kbps') !== null ? num('pon.mc_ds_kbps') / dCap * 1000 : null;
 		const sweep = up ? v['pon.sweep_state'] : null;
 		const dTree = sweep === 1 ? num('pon.tree_ds_pm') : null;
 		const d = put(ds, dOwn, dTv, dTree, null);

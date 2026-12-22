@@ -10,7 +10,7 @@
 #include "omng_board_gen.h"
 
 static const struct omng_board_row DEFAULT_ROW = { "default", "no board row", { NULL }, 0, { NULL }, 0, NULL, 0, false, "1", false,
-						   NULL, 0, true, false, NULL, 0, 0, 0, NULL, { 0 }, 0, false, false };
+						   NULL, 0, true, false, NULL, 0, 0, 0, NULL, { 0 }, 0, false, false, NULL, 0 };
 
 const struct omng_board_row *omng_board_default(void) { return &DEFAULT_ROW; }
 
@@ -44,6 +44,13 @@ int omng_board_console(const struct omng_board_row *b, const char *v)
 bool omng_board_console_on(const struct omng_board_row *b, const char *v)
 {
 	return omng_board_console(b, v) == 1;
+}
+
+bool omng_board_stock_env(const struct omng_board_row *b, const char *name, const char *v)
+{
+	for (u32 i = 0; b && name && v && i < b->nstock_env; i++)
+		if (str_eq(b->stock_env[i].name, name) && str_eq(b->stock_env[i].value, v)) return true;
+	return false;
 }
 
 u32 omng_board_asc0_mode(const struct omng_board_row *b, const char *v)

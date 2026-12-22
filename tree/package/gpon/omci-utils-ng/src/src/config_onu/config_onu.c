@@ -477,7 +477,7 @@ static void apply_mgmt_vlan(void)
 	char v[CO_V], ty[CO_V], dev[CO_V];
 	u32 vid = 0;
 	if (co_uci_pkg_err("gpon")) {          /* unreadable gpon = "every option absent"; do not act on a read failure */
-		co_log("Management VLAN not reconciled: /etc/config/gpon cannot be read.");
+		if (!co_uci_unread_quiet("gpon")) co_log("Management VLAN not reconciled: /etc/config/gpon cannot be read.");
 		return;
 	}
 	co_uci_get("gpon.onu.mgmt_vlan", v, sizeof v);
@@ -1047,7 +1047,7 @@ static bool id_gpon_readable(void)
 	int e = co_uci_pkg_err("gpon");
 	if (!e) return true;
 	static bool said;
-	if (!said)
+	if (!said && !co_uci_unread_quiet("gpon"))   /* the bring-up said it */
 		co_log("Identity not applied: /etc/config/gpon cannot be read (error %d); the EEPROM identity is left as it is.", -e);
 	said = true;
 	return false;

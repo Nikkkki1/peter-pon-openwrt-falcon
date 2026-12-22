@@ -18,6 +18,9 @@ const char *const si_file_paths[SI_NFILES] = {
 	"/etc/openwrt_release", "/etc/openwrt_version", OMNG_VENDOR_IMAGE_VERSION, "/etc/peterpon_release",
 };
 
+/* the device reader (a file descriptor): the module's programs; a Windows build of the decoders (the PC tool, which hands them
+ * an image file's bytes through its own reader) has no pread */
+#ifndef _WIN32
 long si_dev_pread(void *ctx, void *buf, u32 n, u64 off)
 {
 	struct si_dev *d = ctx;
@@ -28,6 +31,7 @@ long si_dev_pread(void *ctx, void *buf, u32 n, u64 off)
 		return r;
 	}
 }
+#endif
 
 void si_init(struct si *s, const struct si_io *io, const struct si_mem *mem)
 {
@@ -125,7 +129,12 @@ static void do_uimage(struct si *s)
 		return;
 	}
 	s->uimg.fits = true;
-	/* the full data CRC, streamed through the input buffer */
+}
+
+/* the full data CRC, streamed through the input buffer (after do_uimage found a header whose data fits the slot) */
+static void do_uimage_crc(struct si *s)
+{
+	if (!s->have_uimage || !s->uimg.fits || s->uimg.dcrc_done) return;
 	u32 crc = 0;
 	for (u32 done = 0; done < s->uimg.size;) {
 		u32 n = MIN(SI_IN_CAP, s->uimg.size - done);
@@ -210,6 +219,17 @@ static void do_packages(struct si *s, const struct si_fsops *ops, void *fs)
 void si_uimage(struct si *s)
 {
 	do_uimage(s);
+	do_uimage_crc(s);
+}
+
+void si_uimage_header(struct si *s)
+{
+	do_uimage(s);
+}
+
+void si_uimage_crc(struct si *s)
+{
+	do_uimage_crc(s);
 }
 
 int si_rootfs(struct si *s, void **fs, const struct si_fsops **ops)

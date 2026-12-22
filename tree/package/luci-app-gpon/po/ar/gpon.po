@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r704\n"
+"Project-Id-Version: Peter-Pon r705\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-11-15 10:32+0000\n"
-"PO-Revision-Date: 2026-12-15 13:18+0000\n"
+"PO-Revision-Date: 2026-12-20 18:58+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ar\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: 7aefc1b5d8dad7e4\n"
+"X-Peterpon-Template: a6898161835dd464\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -1092,6 +1092,11 @@ msgstr "لم يعد هذا البرنامج الثابت يستخدم %s"
 #, python-format
 msgid "%s is not in a format this page writes"
 msgstr "%s ليس بتنسيق تكتبه هذه الصفحة"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+#, python-format
+msgid "%s is the board's own setting"
+msgstr "%s هو الإعداد الخاص باللوحة"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 #, python-format
@@ -2255,25 +2260,37 @@ msgstr "متقدم"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
 "After 5 fibre losses within the window below, restore the default settings "
-"and reboot: the address returns to 192.168.1.10 and the root password is "
+"and reboot: the address returns to the default and the root password is "
 "removed. Off by default."
 msgstr ""
 "بعد 5 حالات فقدان لليف خلال النافذة أدناه، تُستعاد الإعدادات الافتراضية ويُعاد "
-"التشغيل: يعود العنوان إلى 192.168.1.10 وتُزال كلمة مرور الجذر. معطّل افتراضيًا."
+"التشغيل: يعود العنوان إلى قيمته الافتراضية وتُزال كلمة مرور الجذر. معطّل "
+"افتراضيًا."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+#, python-format
+msgid ""
+"After 5 fibre losses within the window below, restore the default settings "
+"and reboot: the module then answers on %s (netmask %s, no gateway) and the "
+"root password is removed. Off by default."
+msgstr ""
+"بعد 5 حالات فقدان لليف خلال النافذة أدناه، تُستعاد الإعدادات الافتراضية ويُعاد "
+"التشغيل: تجيب الوحدة بعدها على %s (قناع الشبكة %s، دون بوابة) وتُزال كلمة "
+"مرور الجذر. معطّل افتراضيًا."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
 "After 5 fibre signal losses within the window below, the signal must return "
 "for 10 seconds. The module then restores the defaults and reboots. Another "
 "loss during those 10 seconds or disabling the fibre-loss check cancels the "
-"restore. The address returns to 192.168.1.10 with the default netmask and "
-"gateway. The root password is removed. The module keeps its MAC address. Off "
-"by default."
+"restore. The module's address and netmask return to the defaults, and its "
+"gateway is removed. The root password is removed. The module keeps its MAC "
+"address. Off by default."
 msgstr ""
 "بعد 5 حالات فقدان لإشارة الليف خلال النافذة أدناه، يجب أن تعود الإشارة لمدة "
 "10 ثوانٍ. ثم تستعيد الوحدة الإعدادات الافتراضية وتعيد التشغيل. يلغي فقدان "
-"جديد خلال تلك الثواني العشر، أو تعطيل فحص فقدان الليف، الاستعادة. يعود "
-"العنوان إلى 192.168.1.10 مع قناع الشبكة والبوابة الافتراضيين. تُحذف كلمة مرور "
+"جديد خلال تلك الثواني العشر، أو تعطيل فحص فقدان الليف، الاستعادة. يعود عنوان "
+"الوحدة وقناع الشبكة إلى القيم الافتراضية، وتُزال بوابتها. تُحذف كلمة مرور "
 "root. تحتفظ الوحدة بعنوان MAC الخاص بها. مغلق افتراضيًا."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
@@ -2878,14 +2895,6 @@ msgstr "المتوسط"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Average number of tasks running or waiting over the last minute."
 msgstr "متوسط عدد المهام العاملة أو المنتظرة خلال الدقيقة الأخيرة."
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Average share of upstream capacity allocated by the OLT to all modules on "
-"this fibre over short samples. Actual traffic may differ."
-msgstr ""
-"متوسط حصة سعة الاتجاه الصاعد التي يخصّصها OLT لكل الوحدات على هذا الليف، عبر "
-"عيّنات قصيرة. قد تختلف حركة المرور الفعلية."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "BOSA: laser driver and receiver"
@@ -4327,6 +4336,10 @@ msgstr ""
 "نظّف الموصل وافحص الليف."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid "Downstream capacity"
+msgstr "سعة الاتجاه الهابط"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Downstream data ports"
 msgstr "منافذ البيانات الهابطة"
 
@@ -5759,8 +5772,12 @@ msgid "Graded on the original ONT's identity alone."
 msgstr "قُيِّم استنادًا إلى هوية الـ ONT الأصلي وحدها."
 
 #: package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json
-msgid "Grant access to the GPON ONU configuration pages"
-msgstr "منح الوصول إلى صفحات إعداد GPON ONU"
+msgid ""
+"Grant access to the GPON pages (read access cannot change the module, but it "
+"shows the line's credentials: serial, PLOAM password, LOID)"
+msgstr ""
+"منح الوصول إلى صفحات GPON (صلاحية القراءة لا تستطيع تغيير الوحدة، لكنها تُظهر "
+"بيانات اعتماد الخط: الرقم التسلسلي، وكلمة مرور PLOAM، وLOID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Granted now"
@@ -5871,14 +5888,6 @@ msgstr ""
 "أعلى استخدام مسجّل للمخزن المؤقت المشترك للحزم منذ الإقلاع. قد تكون الذروة "
 "الفعلية أعلى."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Highest share of upstream capacity allocated by the OLT to all modules on "
-"this fibre in the last minute. Actual traffic may differ."
-msgstr ""
-"أعلى حصة من سعة الاتجاه الصاعد خصّصها OLT لكل الوحدات على هذا الليف في "
-"الدقيقة الأخيرة. قد تختلف حركة المرور الفعلية."
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "History kept"
 msgstr "السجل المحتفظ به"
@@ -5907,6 +5916,35 @@ msgstr "تُختار طريقة وصول التلفاز إلى الموجّه ف
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid "How completely this ONT is modelled"
 msgstr "مدى اكتمال نمذجة هذا ONT"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"How far into each upstream frame the OLT's grants to all modules on this "
+"fibre reach, averaged over short samples; gaps between grants and unused "
+"grants count."
+msgstr ""
+"إلى أيّ مدى تمتد داخل كل إطار صاعد المِنَح التي يخصّصها OLT لكل الوحدات على هذا "
+"الليف، كمتوسط لعيّنات قصيرة؛ تُحتسب الفجوات بين المِنَح والمِنَح غير المستخدمة."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
+msgid ""
+"How far into each upstream frame the OLT's grants to all modules on this "
+"fibre reach, averaged over short samples; gaps between grants and unused "
+"grants count. The dark segment shows this module's share. The marker shows "
+"the peak over the last minute."
+msgstr ""
+"إلى أيّ مدى تمتد داخل كل إطار صاعد المِنَح التي يخصّصها OLT لكل الوحدات على هذا "
+"الليف، كمتوسط لعيّنات قصيرة؛ تُحتسب الفجوات بين المِنَح والمِنَح غير المستخدمة. "
+"يُظهر الجزء الداكن حصة هذه الوحدة. تُظهر العلامة الذروة في الدقيقة الأخيرة."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"How far into the upstream frame the OLT's grants to all modules on this "
+"fibre reach, in the latest reading; gaps between grants and unused grants "
+"count."
+msgstr ""
+"إلى أيّ مدى تمتد داخل الإطار الصاعد المِنَح التي يخصّصها OLT لكل الوحدات على هذا "
+"الليف، في آخر قراءة؛ تُحتسب الفجوات بين المِنَح والمِنَح غير المستخدمة."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "How identity works"
@@ -6246,6 +6284,10 @@ msgstr ""
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Ignore PLOAM receive losses"
 msgstr "تجاهل فقدان استقبال PLOAM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Ignore the OLT's transmit power level"
+msgstr "تجاهل مستوى قدرة الإرسال الذي يطلبه OLT"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
@@ -6920,13 +6962,13 @@ msgstr "كلمة مرور LOID"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 #, python-format
-msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash (%s), a GPON BOSA."
+msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA."
 msgstr ""
-"Lantiq FALC ON-S، ‏MIPS 34Kc، ذاكرة RAM ‏64 MB، فلاش 16 MB ‏(%s)، ‏GPON BOSA."
+"Lantiq FALC ON-S، ‏MIPS 34Kc، ذاكرة RAM ‏64 MB، فلاش %d MB ‏(%s)، ‏GPON BOSA."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash, a GPON BOSA."
-msgstr "Lantiq FALC ON-S، ‏MIPS 34Kc، ذاكرة RAM ‏64 MB، فلاش 16 MB، ‏GPON BOSA."
+msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, a GPON BOSA."
+msgstr "Lantiq FALC ON-S، ‏MIPS 34Kc، ذاكرة RAM ‏64 MB، ‏GPON BOSA."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Laser"
@@ -7228,6 +7270,10 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "Line details (optional)"
 msgstr "تفاصيل الخط (اختيارية)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid "Line taken down by its switch in ONU Configuration"
+msgstr "الخط موقوف بواسطة مفتاحه في إعداد ONU"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Link Down"
@@ -11355,14 +11401,6 @@ msgid ""
 "Share of time Linux kept the processors busy: the mean of CPU0 and CPU1."
 msgstr "حصة الوقت الذي أبقى فيه Linux المعالجات مشغولة: متوسط CPU0 وCPU1."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Share of upstream capacity allocated by the OLT to all modules on this fibre "
-"in the latest reading. Actual traffic may differ."
-msgstr ""
-"حصة سعة الاتجاه الصاعد التي يخصّصها OLT لكل الوحدات على هذا الليف في آخر "
-"قراءة. قد تختلف حركة المرور الفعلية."
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
 msgid "Shared fibre in use"
@@ -12093,6 +12131,10 @@ msgid "Tagged, VLAN %d"
 msgstr "موسوم، VLAN %d"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Take the PON line down"
+msgstr "إيقاف خط PON"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Takes effect once the OLT has set up the services."
 msgstr "يسري بعد أن يُعدّ OLT الخدمات."
 
@@ -12545,6 +12587,14 @@ msgid ""
 "The OLT at the other end of the fibre. Its VLAN numbers are on the left of "
 "each lane."
 msgstr "OLT في الطرف الآخر من الليف. أرقام VLAN الخاصة به على يسار كل مسار."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The OLT can ask the module to transmit at a lower power. Switch this on to "
+"keep normal power. Off by default."
+msgstr ""
+"يمكن لـ OLT أن يطلب من الوحدة الإرسال بقدرة أقل. فعّل هذا الخيار للإبقاء على "
+"القدرة العادية. مغلق افتراضيًا."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT checked the LOID and reported it as unknown."
@@ -13818,6 +13868,13 @@ msgstr "انتهى التنزيل مبكرًا، لذا الملف ليس نسخ
 msgid "The download failed: %s"
 msgstr "فشل التنزيل: %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"The downstream capacity the shared fibre's shares are measured against. "
+"Error correction lowers it."
+msgstr ""
+"سعة الاتجاه الهابط التي تُقاس مقابلها حصص الليف المشترك. يخفّضها تصحيح الأخطاء."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "The driver cannot report its shapers' state."
 msgstr "لا يستطيع المشغّل الإبلاغ عن حالة مشكّلاته."
@@ -14085,6 +14142,16 @@ msgid "The full backup holds this part."
 msgstr "تحتوي النسخة الاحتياطية الكاملة على هذا الجزء."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"The furthest the OLT's grants to all modules on this fibre reached into the "
+"upstream frame in the last minute; gaps between grants and unused grants "
+"count."
+msgstr ""
+"أبعد نقطة وصلت إليها داخل الإطار الصاعد المِنَح التي يخصّصها OLT لكل الوحدات "
+"على هذا الليف في الدقيقة الأخيرة؛ تُحتسب الفجوات بين المِنَح والمِنَح غير "
+"المستخدمة."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "The highest share of the downstream in use in the last minute."
 msgstr "أعلى حصة مستخدمة من الاتجاه الهابط في الدقيقة الأخيرة."
 
@@ -14200,6 +14267,10 @@ msgstr "تكتب النواة إلى وحدة تحكم تسلسلية معطّل
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "The key is being made: it appears here in a few seconds."
 msgstr "جارٍ إنشاء المفتاح: يظهر هنا خلال ثوانٍ."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
+msgid "The key is shown only to a user who may change settings."
+msgstr "لا يظهر المفتاح إلا لمستخدم يحقّ له تغيير الإعدادات."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The kind of statement"
@@ -14939,6 +15010,14 @@ msgid ""
 msgstr ""
 "تستمر الوحدة في تشغيل هذا البرنامج الثابت؛ تُفحص النسخة قبل تعليمها كصالحة. "
 "نحو دقيقتين."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The module leaves the PON as if the fibre were unplugged: the laser is off "
+"and there is no service until this switch is turned off."
+msgstr ""
+"تغادر الوحدة شبكة PON كما لو كان الليف مفصولًا: يكون الليزر مطفأً ولا توجد "
+"خدمة حتى يُطفأ هذا المفتاح."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The module makes this entity itself."
@@ -16203,6 +16282,14 @@ msgstr ""
 "يتلقّى الموجّه هذه الخدمة بوسمين: VLAN الخارجية %d، وفي داخلها VLAN %d. تزيل "
 "الوحدة الوسم الخارجي قبل الإرسال إلى المشغّل."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The router has not read the module yet. If the board has its own EEPROM "
+"chip, the router gets that chip's identity, not this one."
+msgstr ""
+"لم يقرأ الموجّه الوحدة بعد. إذا كانت للوحة شريحة EEPROM خاصة بها، فسيحصل "
+"الموجّه على هوية تلك الشريحة، لا على هذه الهوية."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
 "The router has not yet read A0h. On the first read, the module responds only "
@@ -16761,6 +16848,14 @@ msgstr ""
 "يمسح الاختبار %s، ويكتب أنماط اختبار في كل كتلة، ثم يقرؤها ويمسح الصورة "
 "مجددًا. تواصل الوحدة العمل من %s. لا تختبر إلا صورة لم تعد تحتاج إليها، مثلًا "
 "قبل كتابة برنامج ثابت جديد."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
+msgid ""
+"The text for the agent holds its login: it is shown only to a user who may "
+"change settings."
+msgstr ""
+"يحتوي النص المخصّص للوكيل على بيانات دخوله: لذلك لا يظهر إلا لمستخدم يحقّ له "
+"تغيير الإعدادات."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid ""
@@ -17350,18 +17445,20 @@ msgstr ""
 "يمكن لهذا النوع من الطلبات تشغيل أوامر على الوحدة. يُسجَّل هنا للمرجع؛ لم يُنفَّذ "
 "شيء."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
-msgid "This unit's identity"
-msgstr "هوية هذا الجهاز"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 #, python-format
 msgid ""
-"This unit's own targets (%s) are stored where the optics tool never looks, "
-"so the laser runs on the defaults above, as in the original firmware."
+"This unit has transmit power targets of its own (%s), but they are stored "
+"where the optics tool does not read them. The laser therefore uses the "
+"defaults above, as it did with the original firmware."
 msgstr ""
-"الأهداف الخاصة بهذه الوحدة (%s) مخزّنة حيث لا تبحث أداة البصريات أبدًا، لذا "
-"يعمل الليزر على القيم الافتراضية أعلاه، كما في البرنامج الثابت الأصلي."
+"لهذه الوحدة أهداف خاصة بها لقدرة الإرسال (%s)، لكنها مخزّنة في مكان لا تقرؤه "
+"أداة البصريات. لذلك يستخدم الليزر القيم الافتراضية أعلاه، كما كان يفعل مع "
+"البرنامج الثابت الأصلي."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
+msgid "This unit's identity"
+msgstr "هوية هذا الجهاز"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "This was already sent a moment ago."
@@ -17954,15 +18051,6 @@ msgstr "الاتجاه الصاعد المخصّص على الليف (الأحد
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Upstream allocated on the fibre (peak, 1 min)"
 msgstr "الاتجاه الصاعد المخصّص على الليف (الذروة، دقيقة واحدة)"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
-msgid ""
-"Upstream allocation for all modules on this fibre, as a share of each frame. "
-"The dark segment shows this module's share. The marker shows the peak over "
-"the last minute."
-msgstr ""
-"التخصيص الصاعد لكل الوحدات على هذا الليف كحصة من كل إطار. يُظهر الجزء الداكن "
-"حصة هذه الوحدة. تُظهر العلامة الذروة في الدقيقة الأخيرة."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Upstream grant timing"
@@ -19298,6 +19386,10 @@ msgid "adding the settings"
 msgstr "جارٍ إضافة الإعدادات"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+msgid "addmisc is the board's own setting, so its options are read-only here:"
+msgstr "addmisc هو الإعداد الخاص باللوحة، لذا خياراته للقراءة فقط هنا:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "addmisc was changed by hand, so its options are read-only here:"
 msgstr "غُيّر addmisc يدويًا، لذا خياراته للقراءة فقط هنا:"
 
@@ -19941,6 +20033,11 @@ msgid "fixed"
 msgstr "ثابت"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+msgid ""
+"flashargs is the board's own setting, so its options are read-only here:"
+msgstr "flashargs هو الإعداد الخاص باللوحة، لذا خياراته للقراءة فقط هنا:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "flashargs was changed by hand, so its options are read-only here:"
 msgstr "غُيّر flashargs يدويًا، لذا خياراته للقراءة فقط هنا:"
 
@@ -19950,11 +20047,25 @@ msgstr "مُغرَق"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
+"for creating Astra, which joined the party late but quickly made decisive "
+"contributions."
+msgstr ""
+"على إنشاء Astra، الذي انضمّ إلينا متأخرًا لكنه سرعان ما قدّم إسهامات حاسمة."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
 "for creating Claude, the AI that built this firmware together with us — this "
 "project would not have been possible without it."
 msgstr ""
 "على إنشاء Claude، الذكاء الاصطناعي الذي بنى هذا البرنامج الثابت معنا — ما "
 "كان هذا المشروع ممكنًا بدونه."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
+"for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the "
+"code and the release with us."
+msgstr ""
+"على إنشاء Gemini: راجع Gemini Carbon، مع وكلاء Neon، الشيفرة والإصدار معنا."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "for creating Grok, and for the compute Claude runs on."
@@ -19967,6 +20078,16 @@ msgid ""
 msgstr ""
 "على نسخ البرامج الثابتة، وتسجيلات OMCI لأجهزة ONT الخاصة بمشغّليهم، والاختبار "
 "التجريبي والتقارير:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
+"for his careful review of the first public release — two reports that made "
+"the firmware safer, and the fixes he sent with them; and for testing Peter-"
+"Pon on his own fibre."
+msgstr ""
+"على مراجعته الدقيقة للإصدار العلني الأول — تقريران جعلا البرنامج الثابت أكثر "
+"أمانًا، والإصلاحات التي أرسلها معهما؛ وعلى اختباره Peter-Pon على خط الألياف "
+"الخاص به."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""

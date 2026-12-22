@@ -600,6 +600,10 @@ static void __init sfp_hp_run(void)
 		pr_info("[%s] the router's I2C bus before the emulation: 0x50 %s, 0x51 %s (%u tr%s%s)\n", SFP_I2C_NAME,
 			hp_verdict_name(r->verdict[0]), hp_verdict_name(r->verdict[1]), r->tries, r->tries == 1 ? "y" : "ies",
 			r->stuck ? ", a device holds the clock" : r->busy == r->tries ? ", the bus never idle" : "");
+	if (r->holds)
+		pr_info("[%s] a device held the router's I2C clock low %u time(s) during that check, the longest %s%lu us%s\n",
+			SFP_I2C_NAME, r->holds, r->hold_open ? "over " : "", r->hold_us,
+			r->hold_sda_low ? " (the data line low as well)" : "");
 }
 
 static DEFINE_MUTEX(sfp_cw_lock);
@@ -618,10 +622,12 @@ static int sfp_i2c_stats_show(struct seq_file *m, void *v)
 	mutex_unlock(&sfp_cw_data);
 	sfp_tc_stats_show(m);
 	seq_printf(m, "host_census: %s\nhost_a0: %s acks %u naks %u\nhost_a2: %s acks %u naks %u\n"
-		   "host_tries: %u lost %u busy %u stuck %u\nhost_a0_read: %s\nloaded: %u %u\n",
+		   "host_tries: %u lost %u busy %u stuck %u\nhost_hold: %u longest_us %lu%s sda_low %u\n"
+		   "host_a0_read: %s\nloaded: %u %u\n",
 		   !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
 		   hp_verdict_name(r->verdict[0]), r->acks[0], r->naks[0], hp_verdict_name(r->verdict[1]), r->acks[1], r->naks[1],
-		   r->tries, r->lost, r->busy, r->stuck, a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
+		   r->tries, r->lost, r->busy, r->stuck, r->holds, r->hold_us, r->hold_open ? "+" : "", r->hold_sda_low,
+		   a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
 	sfp_cw_stats_show(m);
 	sfp_early_stats_show(m);
 	return 0;

@@ -32,6 +32,10 @@ A GPON SFP module is a complete fibre terminal and a small Linux computer. The v
   PON Logger, Flash, Under the hood and About. English, and seven more languages as separate packages.
 - **Tools:** one program for everything (`omng`), the PON Logger (reports with personal data masked by default), a report
   form that opens an issue here, and an API for scripts and AI agents (`omng agent`).
+- **From a PC:** [ponfigurator](ponfigurator/README.md) (Linux, Windows, macOS; pages in the browser, or a console) reads the
+  module, makes the backup, shows what will be written, installs Peter-Pon after one confirmation and sets the module up. It has run
+  on a real MA5671A, from Linux and from Windows; not yet on a real Nokia G-010S-A or Zyxel PMG3000-D20B, nor on a Mac.
+  [add-languages](lang_repack/README.md) (Linux, Windows) builds a language of the web interface into a copy of the firmware file.
 - **Start-up:** the module answers on the LAN 21 s after the boot loader starts it, against 53 s for a community build of
   the vendor's firmware on the same module, while running far more.
 
@@ -40,7 +44,7 @@ A GPON SFP module is a complete fibre terminal and a small Linux computer. The v
 
 ## Where it stands
 
-It carries real GPON traffic, and people running it on their own lines have sent 161 reports so far, from OLTs of several makers.
+It carries real GPON traffic, and people running it on their own lines have sent more than 170 reports so far, from OLTs of several makers.
 
 | Module | State |
 |---|---|
@@ -118,9 +122,13 @@ image for every supported module). The seven translations are separate packages,
 System › Software › Upload Package... on the module and choose its file; install it again after each upgrade. If the pages
 stay in English, choose the language on System › System › Language and Style.
 
+The two PC programs have their own source and build steps, outside the firmware build: [ponfigurator/](ponfigurator/) (its
+`SOURCES.txt`) and [lang_repack/](lang_repack/) (its `README.md`). Both are built with one pinned Zig toolchain.
+
 ## Install or upgrade
 
-First, which module:
+From a PC with [ponfigurator](ponfigurator/README.md): give it the module's address and a release archive. By hand, the rest of
+this section. First, which module:
 
 - **Nokia G-010S-A, Zyxel PMG3000-D20B:** the first install converts the flash and follows that board's own guide, not the
   steps below: [install/G010SA.txt](install/G010SA.txt), [install/PMG3000.txt](install/PMG3000.txt). Once converted, both
@@ -161,6 +169,10 @@ addresses, host names, the equipment ID and versions of the module and the OLT) 
 personal data" option keeps it. For a public issue, make the report with that option off (the page's Personal data line reads
 "masked (no consent)", and so does the report's `INDEX.txt`) and look at what the file holds before you attach it. Open an issue here and attach it, or use Report to the project on the same page.
 
+A security problem: report it privately, on this repository's Security tab (Report a vulnerability), not in a public issue.
+One thing to know: a LuCI login given only read access to the GPON pages cannot change the module, but it does see the
+line's credentials (serial, PLOAM password, LOID). OpenWrt creates no such login by itself.
+
 ## Licences
 
 Each part keeps the licence of what it is or builds on, and every source file names its own. The copyright notices are in
@@ -178,6 +190,7 @@ not in this repository, and none of these licences covers them.
 | The EEPROM driver (`gpon-sfp-i2c-drv`), written to stand for the vendor's module | GPL-2.0-only OR BSD-2-Clause, as that module declares; its EEPROM engine (`src/engine/`) GPL-2.0-only |
 | The OMCI daemon and tools, the EEPROM engine, the logger, our kernel patches and build files, the watchcat override | GPL-2.0-only |
 | Two imported pieces the OMCI tools link (`package/gpon/omci-utils-ng/src`): the XZ decoder (`src/slot_inspect/xz-embedded`) and musl's SHA-512 crypt (`lib/sha512crypt`) | 0BSD and MIT, as their files say |
+| The two PC programs (`ponfigurator/`, `lang_repack/`) | GPL-2.0-only; what they link is listed in each folder's `SOURCES.txt` |
 | The LuCI pages, the translations, and our changes to LuCI and to its Footstrap theme | Apache-2.0, as LuCI |
 | This README, the guides under `docs/` and the pictures under `media/` | CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`): copy, adapt and republish them with credit to Peter-Pon and a link to this repository |
 
@@ -190,6 +203,8 @@ not in this repository, and none of these licences covers them.
 - **Daniil (shteudguy)** (https://github.com/shteudguy) — for working out the complete instruction set of the chip's packet
   engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling — to be
   included in Peter-Pon at a later time; and for testing Peter-Pon on his own fibre: his reports found real bugs.
+- **Optic00** (https://github.com/Optic00) — for his careful review of the first public release — two reports that made the
+  firmware safer, and the project's first pull requests, six fixes, all merged; and for testing Peter-Pon on his own fibre.
 - **Anthropic** — for creating Claude, the AI that built this firmware together with us — this project would not have been
   possible without it.
 - **SpaceX AI** — for creating Grok, and for the compute Claude runs on.
@@ -207,6 +222,6 @@ not in this repository, and none of these licences covers them.
   @AliBabacan_0 (Telegram), GBember, [@micallan17](https://github.com/micallan17), sudo,
   [@simonebortolin](https://github.com/simonebortolin), spektykles, [@Thaad-QR](https://github.com/Thaad-QR),
   [@KYTECHNGAMING](https://github.com/KYTECHNGAMING), [@Tersinemuhendis007](https://github.com/Tersinemuhendis007).
-- **Beta testers** — for running the firmware on their own lines and sending reports: [@Optic00](https://github.com/Optic00),
+- **Beta testers** — for running the firmware on their own lines and sending reports:
   Surveil, [essarouri](https://essarouri.com) (@essarouri, Discord), Pavel (@welder_pb, Telegram),
   DS8 ([@x5abeerx](https://github.com/x5abeerx)), Abdulrahman (@NetworksGuru, Telegram).

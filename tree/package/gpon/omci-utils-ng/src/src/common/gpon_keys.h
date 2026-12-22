@@ -780,6 +780,14 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT requests serial numbers but never assigns an ONU-ID (stuck in O3, no Assign_ONU-ID in events --kinds ploam_msg; assistant reg.power_stepping)"),
 	  .verify = GK_T("events --kinds ploam reaches O4 / O5"),
 	  .risk = GK_T("on an OLT that already receives the module it only slows registration") },
+	{ .key = "gpon.onu.power_level", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "olt|normal", .def = "|olt", .side = GKS_OLT,
+	  .meaning = GK_T("olt or empty (the default): the OLT's power-level requests (Upstream_Overhead power bits, "
+		  "Change_Power_Level) set the launch power, as in the original firmware; normal: not applied, the laser stays at "
+		  "full power (and no discovery power stepping)"),
+	  .detail = GK_T("The OLT can ask the module to transmit at a lower power. Switch this on to keep normal power. Off by"
+		  " default.")
+ },
 	{ .key = "gpon.onu.start_offset", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .rescue = true, .stage = "traffic", .label = GK_T("Upstream grant timing"),
 	  .helps = GK_T("The upload is far below the plan, and the line does not drop."),
@@ -849,6 +857,13 @@ const struct gpon_key GPON_KEYS[] = {
 		  " if the line's download speed is not above 1 Gbit/s: a faster download would fill the module's memory too and hold"
 		  " the router back.\nChoose Off if the router's link becomes unstable."),
 	  .also = GK_T("the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once") },
+	{ .key = "gpon.onu.line", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "on|off", .def = "|on", .side = GKS_OLT,
+	  .meaning = GK_T("on or empty (the default): the module is on the PON line; off: the line is taken down as if the fibre were "
+		  "unplugged (PLOAM O0, no upstream, no service) and stays down, across restarts, until it is on again"),
+	  .detail = GK_T("The module leaves the PON as if the fibre were unplugged: the laser is off and there is no service until this"
+		  " switch is turned off.")
+ },
 	{ .key = "gpon.onu.host_shaper", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit"),
@@ -1289,11 +1304,12 @@ const struct gpon_key GPON_KEYS[] = {
 	  .meaning = GK_T("1 = restore the default settings and reboot after 5 fibre losses within los_restore_window"),
 	  .detail = GK_T("After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then"
 		  " restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check"
-		  " cancels the restore. The address returns to 192.168.1.10 with the default netmask and gateway. The root"
-		  " password is removed. The module keeps its MAC address. Off by default."),
+		  " cancels the restore. The module's address and netmask return to the defaults, and its gateway is removed. The"
+		  " root password is removed. The module keeps its MAC address. Off by default."),
 	  .when = GK_T("never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses"),
 	  .verify = GK_T("get uci:gpon.onu.los_restore"),
-	  .risk = GK_T("the restore resets the U-Boot address variables (ipaddr, netmask, gateway) and removes the root password, then reboots;"
+	  .risk = GK_T("the restore resets the LCT address (network.lct and the U-Boot ipaddr, netmask, gatewayip: doc:monitor"
+		  " los.restore_address) and removes the root password, then reboots;"
 		  " kept after a trial, it can fire long after the trial ended") },
 	{ .key = "gpon.onu.los_restore_window", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
 	  .flags = GK_LUCI, .kind = GKF_UINT, .lo = 10u, .hi = 86400u, .def = "|600", .side = GKS_MODULE,

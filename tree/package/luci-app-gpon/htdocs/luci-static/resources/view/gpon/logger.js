@@ -12,6 +12,14 @@
 'require rpc';
 
 
+/* the AI agent and Monitoring cards: omci.agent page_keys (the ACL's write half) holds the text to paste with the agent's own
+ * login and the monitoring key; a login that may only read asks page, which holds neither (the cards then say who may see
+ * them) */
+const callAgentPageKeys = rpc.declare({ object: 'omci.agent', method: 'page_keys', params: [ 'address', 'last' ] });
+function agentPage() {
+	const call = (L.hasViewPermission() === true) ? callAgentPageKeys : gpon.callAgentPage;
+	return L.resolveDefault(call(window.location.hostname, 5), null);
+}
 /* the OMCI recording's downloads (moved from the Connection page: everything that leaves the module is downloaded here) */
 const callTrace = rpc.declare({ object: 'luci.gpon', method: 'trace_get', params: [ 'format', 'last', 'mask' ] });
 const callPcap = rpc.declare({ object: 'luci.gpon', method: 'trace_pcap' });
@@ -115,7 +123,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			L.resolveDefault(gpon.callLoggerStatus(), {}),
-			L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null),
+			agentPage(),
 			/* the OMCI log card's settings: Expert mode only (gpon.ui.expert; gpon loaded) — their help texts (gpon.keyText) read
 			 * only then */
 			gpon.loadMode().then(function(expert) { return expert === true ? gpon.loadKeyForms().then(function() { return true; }) : expert; })
@@ -288,7 +296,7 @@ return view.extend({
 		const askAgent = agentNow === true || this.agentOpen || this.agentTick === 0;
 		return Promise.all([
 			L.resolveDefault(gpon.callLoggerStatus(), {}),
-			askAgent ? L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null) : null
+			askAgent ? agentPage() : null
 		]).then(L.bind(function(res) {
 			const r = res[0], a = res[1];
 			this.data = r;
@@ -392,7 +400,14 @@ return view.extend({
 			if (!pk.exists)
 				throw new Error(_('there is no report archive yet'));
 			const st = (r && r.status) || {};
-			const tag = st.run_dir ? String(st.run_dir).replace(/^.*\//, '') : '';
+			let tag = st.run_dir ? String(st.run_dir).replace(/^.*\//, '') : '';
+			/* the run's tag is its start by the MODULE's clock (YYYYMMDDTHHMMSSZ-<id>); a clock time sync never set (a media
+			 * converter without NTP: the logger's clock_synced false) gives a wrong date, so the file is named by this
+			 * browser's clock, the run's id kept. INDEX.txt's clock_synced=no says the same inside the report */
+			if (st.clock_synced === false) {
+				const id = (tag.match(/-([0-9a-f]+)$/) || [])[1];
+				tag = new Date().toISOString().replace(/[-:]/g, '').replace(/\.[0-9]+Z$/, 'Z') + (id ? '-' + id : '');
+			}
 			return fs.read_direct('/tmp/pon_report.tgz', 'blob').then(function(blob) {
 				const url = URL.createObjectURL(blob);
 				const a = E('a', { 'href': url, 'download': tag ? 'pon_report_' + tag + '.tgz' : 'pon_report.tgz', 'style': 'display:none' });
@@ -623,12 +638,19 @@ return view.extend({
 			kids.push(E('p', { 'class': 'gpl-muted' }, [ _('Off. Switch it on and press Save & Apply: the text for the agent then appears here.') ]));
 			return E('div', {}, kids);
 		}
-		const pre = E('pre', { 'class': 'gpl-prompt' }, [ a.prompt || '' ]);
-		kids.push(E('div', { 'class': 'gpl-row gpl-row-top' }, [ E('span', {}, [ _('Paste this into the AI agent:') ]), copyButton(a.prompt || '', pre) ]), pre);
+		/* the text holds the agent's own login, which can change the module: a login that may only read gets page's answer,
+		 * without it (keys false) */
+		const shown = a.keys !== false;
+		if (shown) {
+			const pre = E('pre', { 'class': 'gpl-prompt' }, [ a.prompt || '' ]);
+			kids.push(E('div', { 'class': 'gpl-row gpl-row-top' }, [ E('span', {}, [ _('Paste this into the AI agent:') ]), copyButton(a.prompt || '', pre) ]), pre);
+		}
+		else
+			kids.push(E('p', { 'class': 'gpl-muted' }, [ _('The text for the agent holds its login: it is shown only to a user who may change settings.') ]));
 		const lg = a.login || {};
 		if (lg.ready === true && lg.off_in_s != null)
-			kids.push(E('p', { 'class': 'gpl-muted', 'title': _('The password in the text above works only for this module\'s agent access, and stops working when access is switched off.') },
-				[ _('Switches itself off in %s if the agent stops using it.').format(fmtDur(+lg.off_in_s)) ]));
+			kids.push(E('p', shown ? { 'class': 'gpl-muted', 'title': _('The password in the text above works only for this module\'s agent access, and stops working when access is switched off.') }
+				: { 'class': 'gpl-muted' }, [ _('Switches itself off in %s if the agent stops using it.').format(fmtDur(+lg.off_in_s)) ]));
 		const op = a.open;
 		if (op && op.id) {
 			const ch = (op.changes || []).map(function(c) {
@@ -679,6 +701,8 @@ return view.extend({
 			return E('p', { 'class': 'gpl-muted' }, [ _('This module\'s agent API has no monitoring key.') ]);
 		if (!mo.enabled)
 			return E('p', { 'class': 'gpl-muted' }, [ _('Off. Switch it on and press Save & Apply: the key then appears here.') ]);
+		if (a.keys === false)
+			return E('p', { 'class': 'gpl-muted' }, [ _('The key is shown only to a user who may change settings.') ]);
 		if (!mo.ready || !mo.token)
 			return E('p', { 'class': 'gpl-muted' }, [ _('The key is being made: it appears here in a few seconds.') ]);
 		/* the two calls of `omng agent help monitor` with this module's values: log in (the key), then read */

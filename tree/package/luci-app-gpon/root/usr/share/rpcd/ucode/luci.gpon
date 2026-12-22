@@ -414,7 +414,8 @@ function status() {
 		laser_temp_k: lv.o ? lv.o.laser_temp_k : num(/laser temperature[^\n]*[ \t]([0-9]+)K/, ot),
 		reboot_nono5: tmpnum('/tmp/reboottrynum'),
 		active_bank: sl.flash ? sl.current : 'ram',
-		iop_version: si.iop_version
+		iop_version: si.iop_version,
+		line_down: trim(readfile('/sys/module/mod_onu/parameters/pon_line') ?? '') == 'off'
 	};
 	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
 	status_ts = now;
@@ -1980,7 +1981,11 @@ function live_seqarg(v) {
 }
 
 const LIVE_PAGES_MAX = 16;              // calls per live_get at most: a page open needs ≤ 5 FAST (300 / 64) and ≤ 8 SLOW
-                                        // (1440 / 192) pages; the bound only stops a daemon whose `more` never ends
+                                        // (1440 / 192) pages, more when omci_ngd halves its pages to fit; the bound also stops a
+                                        // daemon whose `more` never ends
+// the answer's documents at most: ubus carries a message of 1 MiB (UBUS_MAX_MSGLEN), and a reply of omci_ngd holds up to 64 KiB
+// of documents (NGD_UB_DOCS_MAX) — no further page is asked once one more could pass it with the answer's other members
+const LIVE_DOCS_MAX = 1048576 - 65536 - 16384;
 
 // one call of omci_ngd's object on this plugin's connection (the OMCID-UBUS block's ubus_call: its reconnect rule) -> { reply }
 // or { status, error } (4 no object `omci_ngd`: not running, 7 timeout, -1 no connection)
@@ -2020,8 +2025,13 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 	if (!live_ok(R))
 		return { error: 'not_running' };
 	const pid = R.pid, docs = [ ...R.docs ];
-	let fseq = live_doc_seq(R.docs[0], 'live'), sseq = (length(R.docs) > 1) ? live_doc_seq(R.docs[1], 'live_slow') : null;
-	for (let n = 1; n < LIVE_PAGES_MAX && (R.more === true || R.slow_more === true); n++) {
+	// the SLOW cursor: the newest SLOW sample answered, or the caller's own while none was (a reply whose FAST page took the
+	// room carries no SLOW document and says slow_more)
+	let fseq = live_doc_seq(R.docs[0], 'live'), sseq = (length(R.docs) > 1) ? live_doc_seq(R.docs[1], 'live_slow') : a.slow_since;
+	let used = 0;
+	for (let d in docs)
+		used += length(d);
+	for (let n = 1; n < LIVE_PAGES_MAX && used <= LIVE_DOCS_MAX && (R.more === true || R.slow_more === true); n++) {
 		const b = {}, fmore = R.more === true;
 		if (fmore && fseq == null)
 			break;
@@ -2038,14 +2048,21 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 		R = x.reply;
 		if (fmore || R.seq != b.since) {
 			push(docs, R.docs[0]);
+			used += length(R.docs[0]);
 			fseq = live_doc_seq(R.docs[0], 'live') ?? fseq;
 		}
 		if (b.slow && length(R.docs) > 1) {
 			push(docs, R.docs[1]);
+			used += length(R.docs[1]);
 			sseq = live_doc_seq(R.docs[1], 'live_slow') ?? sseq;
 		}
 	}
-	return { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+	const out = { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+	// the SLOW part did not end in this answer (the call or byte bound, or a page left for the next call): the browser asks
+	// on from the newest SLOW sample it now holds at its next poll, not a minute later
+	if (slow_wanted && R.slow_more === true)
+		out.slow_more = true;
+	return out;
 }
 
 // since ABSENT (null) = no cursor: the newest sample, never the FAST ring. The call is omci_ngd's heartbeat
@@ -3187,7 +3204,8 @@ const methods = {
 		call: function(req) { const a = req.args ?? {}; return olt_fw_image_delete(a.confirm); }
 	},
 
-	// the U-Boot page (UBOOT-BEGIN block): read ACL = uboot_state, uboot_value; write ACL = uboot_apply, uboot_undo
+	// the U-Boot page (UBOOT-BEGIN block): read ACL = uboot_state; write ACL = uboot_value (its answer may be a credential), uboot_apply,
+	// uboot_undo
 	uboot_state: { call: function() { return uboot_state(); } },
 
 	uboot_value: {

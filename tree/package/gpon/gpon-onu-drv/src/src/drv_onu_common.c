@@ -44,6 +44,9 @@
 #include "drv_onu_ll_sce.h"
 #include "drv_onu_ll_cop.h"
 #include "drv_onu_ll_ssb.h"
+#include <linux/moduleparam.h>
+#include <linux/sysfs.h>
+#include <gpon_island.h>
 
 
 static uint8_t tm_omci_download_enable;
@@ -1090,6 +1093,9 @@ enum onu_errorcode ploam_ds_insert(struct onu_device *p_dev,
 	return ret;
 }
 
+STATIC bool line_off_set;	/* the switch: true = the line stays down; written on the island */
+STATIC bool line_asked;		/* the last FIO_ONU_LINE_ENABLE_SET asked the line up (enable == 1) */
+
 enum onu_errorcode onu_line_enable_set(struct onu_device *p_dev,
 				       const struct onu_enable *param)
 {
@@ -1101,6 +1107,7 @@ enum onu_errorcode onu_line_enable_set(struct onu_device *p_dev,
 	};
 
 	ctrl->ploam_fsm_enable = param->enable;
+	line_asked = param->enable == true;
 
 	if (param->enable == true) {
 		if (once == false) {
@@ -1117,25 +1124,28 @@ enum onu_errorcode onu_line_enable_set(struct onu_device *p_dev,
 			onu_timer_start(ONU_TIMER_STUCK_WD, 
 				ONU_TIMER_STUCK_WD_VALUE);
 		}
-		fsm.state = PLOAM_STATE_O0;
-		ploam_state_set(p_dev, &fsm);
-		onu_timer_start(ONU_TIMER_TO0, 1);
-		onu_irq_enable(ctrl, IRQ_TMU_FLAG |
-			       IRQ_GTC_US_FlAG | IRQ_GTC_DS_FLAG | IRQ_LINK_FLAG |
-			       IRQ_SCE_FLAG);
-	} else {
-		onu_irq_enable(ctrl, IRQ_TMU_FLAG | IRQ_LINK_FLAG);
-		gtc_tx_control(false, 1);
-		onu_timer_stop(ONU_TIMER_TO0);
-		onu_timer_stop(ONU_TIMER_TO1);
-		onu_timer_stop(ONU_TIMER_TO2);
-		fsm.state = PLOAM_STATE_O0;
-		ploam_state_set(p_dev, &fsm);
-#ifdef ONU_LIBRARY
-		/*gtc_downstream_imask_set(0);*/
-#endif
-		onu_hot_plug_state(0, 0);
+		if (!line_off_set) {
+			fsm.state = PLOAM_STATE_O0;
+			ploam_state_set(p_dev, &fsm);
+			onu_timer_start(ONU_TIMER_TO0, 1);
+			onu_irq_enable(ctrl, IRQ_TMU_FLAG |
+				       IRQ_GTC_US_FlAG | IRQ_GTC_DS_FLAG | IRQ_LINK_FLAG |
+				       IRQ_SCE_FLAG);
+			return ONU_STATUS_OK;
+		}
+		ctrl->ploam_fsm_enable = false;
 	}
+	onu_irq_enable(ctrl, IRQ_TMU_FLAG | IRQ_LINK_FLAG);
+	gtc_tx_control(false, 1);
+	onu_timer_stop(ONU_TIMER_TO0);
+	onu_timer_stop(ONU_TIMER_TO1);
+	onu_timer_stop(ONU_TIMER_TO2);
+	fsm.state = PLOAM_STATE_O0;
+	ploam_state_set(p_dev, &fsm);
+#ifdef ONU_LIBRARY
+	/*gtc_downstream_imask_set(0);*/
+#endif
+	onu_hot_plug_state(0, 0);
 
 	return ONU_STATUS_OK;
 }
@@ -1144,9 +1154,69 @@ enum onu_errorcode onu_line_enable_get(struct onu_device *p_dev,
 				       struct onu_enable *param)
 {
 	struct onu_control *ctrl = p_dev->ctrl;
-	param->enable = ctrl->ploam_fsm_enable;
+	param->enable = line_off_set ? line_asked : ctrl->ploam_fsm_enable;
 	return ONU_STATUS_OK;
 }
+
+STATIC long line_off_apply(void *arg)
+{
+	struct onu_control *ctrl = &onu_control[0];
+	const struct onu_enable up = { 1 };
+	const bool off = *(const bool *)arg;
+
+	if (off == line_off_set)
+		return 0;
+	line_off_set = off;
+	if (!line_asked)
+		return 0;
+	if (ctrl->p_dev_head) {
+		(void)onu_line_enable_set(ctrl->p_dev_head, &up);
+	} else if (off) {
+		ctrl->ploam_fsm_enable = false;
+		onu_irq_enable(ctrl, IRQ_TMU_FLAG | IRQ_LINK_FLAG);
+		gtc_tx_control(false, 1);
+		onu_timer_stop(ONU_TIMER_TO0);
+		onu_timer_stop(ONU_TIMER_TO1);
+		onu_timer_stop(ONU_TIMER_TO2);
+		ploam_fsm_state_set(&ctrl->ploam_ctx, PLOAM_STATE_O0);
+		onu_hot_plug_state(0, 0);
+	} else {
+		ctrl->ploam_fsm_enable = true;
+		ploam_fsm_state_set(&ctrl->ploam_ctx, PLOAM_STATE_O0);
+		onu_timer_start(ONU_TIMER_TO0, 1);
+		onu_irq_enable(ctrl, IRQ_TMU_FLAG | IRQ_GTC_US_FlAG | IRQ_GTC_DS_FLAG | IRQ_LINK_FLAG | IRQ_SCE_FLAG);
+	}
+	ONU_DEBUG_MSG("PON line %s (pon_line)", off ? "taken down" : "back on");
+	return 0;
+}
+
+STATIC int pon_line_set(const char *val, const struct kernel_param *kp)
+{
+	bool off;
+
+	(void)kp;
+	if (sysfs_streq(val, "on"))
+		off = false;
+	else if (sysfs_streq(val, "off"))
+		off = true;
+	else
+		return -EINVAL;
+	return (int)gpon_island_call(line_off_apply, &off, "onu pon_line");
+}
+
+STATIC int pon_line_get(char *buf, const struct kernel_param *kp)
+{
+	(void)kp;
+	return sysfs_emit(buf, "%s\n", line_off_set ? "off" : "on");
+}
+
+static const struct kernel_param_ops pon_line_ops = {
+	.set = pon_line_set,
+	.get = pon_line_get,
+};
+module_param_cb(pon_line, &pon_line_ops, NULL, 0644);
+MODULE_PARM_DESC(pon_line,
+	"The PON line: on (default) or off (the module leaves the PON as if the fibre were unplugged: upstream off, PLOAM at O0)");
 
 STATIC void onu_counter_reset(struct onu_control *ctrl)
 {

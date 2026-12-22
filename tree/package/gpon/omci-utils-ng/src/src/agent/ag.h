@@ -155,6 +155,7 @@ struct ag_line {
 void ag_line_read(struct ag_line *L);
 void ag_line_put(strbuf *sb, const struct ag_line *L);   /* ,"line":{…} */
 bool ag_door(void);                              /* agent.c: this call came through the HTTP door (--argv-file) */
+u32 ag_door_wait_ms(void);                       /* agent.c: how long a call through the door may wait (25 s; OMNG_AGENT_DOOR_MS: a test's shorter wait) */
 int ag_issue(int argc, char **argv);             /* ag_issue.c: a bug report / feature request drafted from the module */
 /* agent.c: agent.uc and the ucode interpreter that runs it (OMNG_AGENT_LIB / OMNG_AGENT_UCODE: the tests' copies) */
 void ag_ucode_paths(char *prog, u32 pcap, char *bin, u32 bcap);

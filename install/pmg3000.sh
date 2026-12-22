@@ -1,11 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# pmg3000.sh (v3) — EXPERIMENTAL: the
+# pmg3000.sh (v5) — EXPERIMENTAL: the
 # reversible conversion of a Zyxel PMG3000-D20B (a T&W FALC ON GPON SFP, 8 MiB flash) to OUR firmware — the same
 # …-erofs-sysupgrade.bin every stick gets — in one slot, and the way back to the module's original flash, byte for byte, from a
 # backup the owner keeps on a PC. Run ON the module, as root:
 #
 #     sh /tmp/pmg3000.sh status | backup | read NAME | verify-backup [NAME…] | convert IMAGE | restore | recovery  [--dry-run]
+#                                                                                                       [--machine]
 #
 # Tested off the board on a simulated module (its flash, its env, a model of T&W's U-Boot and of the two firmwares'
 # dependencies): both directions end to end, a power cut at every flash write, the guide's recovery at the prompt, the
@@ -73,13 +74,55 @@
 #   checked here).
 # EXIT  0 done (or nothing to do) · 1 a write or a read-back failed (the message says the state) · 2 refused, nothing written ·
 #       3 usage · 129 / 130 / 143 stopped by a signal (HUP / INT / TERM; the closing account says where)
+# MACHINE RECORDS (--machine; the RAM stage, which reports on the serial console and in its log, prints none) — the contract a
+#   PC program is written against. Every human line stays exactly as it is; the run ALSO prints, one per line, "@pp " followed
+#   by one JSON object (strings escape backslash, double quote and every control character; no record holds an identity value:
+#   no serial, password, LOID, MAC or calibration — ethaddr is named, its value never), on stdout — and on stderr for read,
+#   whose stdout is the partition's bytes. Without --machine none prints.
+#   type     when                                   fields
+#   facts    once, after the read-only checks      script, version, command, board (null: not a PMG3000-D20B), boot_loader,
+#            (absent when refused before them,      boot_build, firmware (stock · ours · other), phase, running_slot {id A ·
+#            and for read)                          B, name ImageA · ImageB} or null (our firmware runs), target, image
+#                                                   {path, bytes, md5, kernel_span} or null, env_ok, record, memory, ours,
+#                                                   release, experimental (true), experimental_text (the sentence),
+#                                                   backup {required (how many verified copies convert needs), verified
+#                                                   [partitions verified this start], complete (convert has its copies:
+#                                                   all verified, or the record)}, boot_env {name: value}
+#   backup   backup, after its lines               required, partitions [{name, dev, offset, bytes, md5, keep exact ·
+#                                                   as_read}] in flash order (name: the file's, NAME.bin; keep: how
+#                                                   verify-backup and convert compare the copy, as the lines say), upload
+#                                                   (the folder verify-backup reads NAME.bin from), crc32 [imageb] (the
+#                                                   names whose CRC32 the PC adds to manifest.txt as "NAME.bin CRC32
+#                                                   xxxxxxxx", as the lines ask: the serial recovery needs it)
+#   read     read, after the bytes (on stderr)     name, dev, bytes, md5 (of the bytes sent, the md5 its last line says)
+#   plan     once, before the first write, and     mode (convert · restore · restore-finish), dry_run, steps [{id, text,
+#            in a dry run                           done}] in order (the ids of the step records; done: the run will find
+#                                                   the step done and skip it), flash [{region, dev, bytes, by, from}] in
+#                                                   order (by: mtd here, or the RAM stage after the hand-over),
+#                                                   boot_settings [{key, now, to}] in order (ethaddr: now and to null),
+#                                                   runtime [], next_boot {id ours · vendor, name Peter-Pon · the vendor
+#                                                   firmware}, restart (script: the RAM stage restarts the module),
+#                                                   restart_command (null), address, undo [commands]
+#   step     at the start and the end of a stage   id (a plan step's id: M · W1 · W23 · R), state (start · done · failed);
+#                                                   W23 and R have no done here: the RAM stage takes over; a stage found
+#                                                   done already has no start
+#   refused  when it refuses                        code (2 refused · 3 usage), reason (the sentence), command (the one
+#                                                   command the sentence names, or null)
+#   end      last                                   rc, outcome (done · dry · refused · stopped; verified for a
+#                                                   verify-backup whose copies all matched; null for status, backup, read
+#                                                   that end well: no account), heading, changed [lines], not_done [lines],
+#                                                   now, next, back (the way back, or null), error, handed_to (the RAM
+#                                                   stage's job, when it took over), verified [the partitions this run
+#                                                   verified, in order]
 
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/libexec/omci-ng:/opt/lantiq/bin:/usr/local/bin:$PATH
 export PATH
 
 ME=pmg3000
-VERSION=3
+VERSION=5
+# what the machine records say of this tool's state (the guide's own words)
+EXPERIMENTAL_TEXT="EXPERIMENTAL. Peter-Pon runs on real modules in this single-image layout; the conversion steps are tested on a simulated module only. Before you start, connect a serial adapter (3.3 V TTL, 115200 8N1) to the module's UART pins and have a terminal program that can send a file with YMODEM: it is the only way back from a power cut at the wrong moment."
 DIR=/tmp/pmg3000
 BLK=65536
 BB=/bin/busybox
@@ -104,8 +147,101 @@ CHAIN_NAMES="bootcmd boot_image0 kernel0_from_sf kernel0_offs max_kernel_size ra
 
 say()  { echo "[$ME] $*"; }
 err()  { echo "[$ME] $*" >&2; }
-die()  { echo "[$ME] ERROR: $2" >&2; exit "$1"; }
+# die RC SENTENCE [COMMAND]: COMMAND = the one command the sentence names (the machine record's; the sentence is unchanged)
+die()  { echo "[$ME] ERROR: $2" >&2; pp_refused "$1" "$2" "${3:-}"; exit "$1"; }
 md5of() { md5sum | cut -d' ' -f1; }
+
+# ---------------------------------------------------------------- --machine: the records (the table in the header)
+# One line each on stdout, "@pp " and a JSON object, printed beside the human lines from the same variables. They go to fd 3, a
+# copy of stdout taken here, so that a record made inside a $( ) reaches the reader too; the jobs started in the background
+# close it (3>&-). Without --machine PP stays 0: nothing below prints and fd 3 is never opened.
+PP=0
+for _a in "$@"; do if [ "$_a" = --machine ]; then PP=1; fi; done
+PP_SED=""; PP_STEP=""; PP_FACTS=0; PP_VOK=""; PP_SEC=""; PP_HEAD=""; PP_NOW=""; PP_NEXT=""; PP_BACK=""; PP_MSG=""; PP_HANDED=""; PP_EXEC=0
+if [ "$PP" = 1 ]; then
+	exec 3>&1
+	# the sed script that writes each control character as JSON does (tab \t, CR \r, the others \u00XX; a newline joins lines)
+	_i=1
+	while [ "$_i" -lt 32 ]; do
+		case "$_i" in
+			9) PP_SED="$PP_SED;s/$(printf '\011')/\\\\t/g" ;;
+			10) ;;
+			13) PP_SED="$PP_SED;s/$(printf '\015')/\\\\r/g" ;;
+			*) PP_SED="$PP_SED;s/$(printf "\\$(printf '%03o' "$_i")")/\\\\u00$(printf '%02x' "$_i")/g" ;;
+		esac
+		_i=$(( _i + 1 ))
+	done
+	PP_SED=${PP_SED#;}
+fi
+# pp_s VALUE: a JSON string · pp_sn VALUE: the same, null when empty · pp_n VALUE: a JSON number, null when not one · pp_b 0|1
+pp_s() {
+	printf '"'
+	printf '%s\n' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "$PP_SED" | {
+		_pf=1; while IFS= read -r _pl; do if [ "$_pf" = 0 ]; then printf '\\n'; fi; _pf=0; printf '%s' "$_pl"; done; }
+	printf '"'
+}
+pp_sn() { if [ -z "$1" ]; then printf 'null'; else pp_s "$1"; fi; }
+pp_n() { case "$1" in ""|*[!0-9]*|0?*) printf 'null' ;; *) printf '%s' "$1" ;; esac; }
+pp_b() { if [ "$1" = 1 ]; then printf 'true'; else printf 'false'; fi; }
+# pp_lines TEXT: its lines, leading blanks dropped, empty ones left out, as a JSON list of strings
+pp_lines() {
+	printf '%s\n' "$1" | {
+		_pc=""; printf '['
+		while IFS= read -r _pl; do
+			while :; do case "$_pl" in " "*) _pl=${_pl# } ;; *) break ;; esac; done
+			if [ -z "$_pl" ]; then continue; fi
+			printf '%s%s' "$_pc" "$(pp_s "$_pl")"; _pc=,
+		done
+		printf ']'; }
+}
+# pp_sentence TEXT: TEXT as a record's sentence — its first letter a capital, a full stop at its end ("" stays "")
+pp_sentence() {
+	if [ -z "$1" ]; then return 0; fi
+	_ps1=$(printf '%s' "$1" | cut -c1 | tr 'a-z' 'A-Z'); _psr=${1#?}
+	case "$1" in *[.!?:]) printf '%s%s' "$_ps1" "$_psr" ;; *) printf '%s%s.' "$_ps1" "$_psr" ;; esac
+}
+pp_rec() { if [ "$PP" = 1 ]; then printf '@pp {"type":"%s"%s}\n' "$1" "${2:+,$2}" >&3; fi; return 0; }
+pp_step() { # ID start|done|failed
+	[ "$PP" = 1 ] || return 0
+	if [ "$2" = start ]; then PP_STEP=$1; elif [ "$PP_STEP" = "$1" ]; then PP_STEP=""; fi
+	pp_rec step "\"id\":$(pp_s "$1"),\"state\":\"$2\""
+}
+pp_refused() { # RC SENTENCE COMMAND (from die)
+	[ "$PP" = 1 ] || return 0
+	PP_MSG=$2
+	case "$1" in 2|3) pp_rec refused "\"code\":$1,\"reason\":$(pp_s "$2"),\"command\":$(pp_sn "$3")" ;; esac
+	return 0
+}
+# pp_acc LINE: a line of the closing account as acc_line prints it — the heading, Now and Next are kept for the end record
+pp_acc() {
+	[ "$PP" = 1 ] || return 0
+	case "$PP_SEC:$1" in
+		*:"---- what this run did ----") PP_SEC=head ;;
+		head:*) PP_HEAD=$1; PP_SEC=body ;;
+		*:"Now: "*) PP_NOW=${1#Now: }; PP_SEC=now ;;
+		*:"Next: "*) PP_NEXT=${1#Next: }; PP_SEC=next ;;
+		*:"Changed:"*|*:"Not done:"*) PP_SEC=body ;;
+		now:"  "*) PP_NOW="$PP_NOW ${1#  }" ;;
+		next:"  "*) PP_NEXT="$PP_NEXT ${1#  }" ;;
+	esac
+	return 0
+}
+# pp_end RC: the last record, from the closing account's own variables (acc_print's _ch and _todo, ACC_KIND); a step still
+# open when the run ends with an error is closed as failed first
+pp_end() {
+	[ "$PP" = 1 ] || return 0
+	if [ -n "$PP_STEP" ] && [ "$1" != 0 ]; then pp_step "$PP_STEP" failed; fi
+	_pt=""; if [ "${ACC_KIND:-}" = stopped ]; then _pt=${_todo:-}; fi
+	_prc=$(pp_n "$1"); if [ "$PP_EXEC" = 1 ]; then _prc=null; fi
+	# a verify-backup that ends well prints no account: its outcome is said here (every copy it was given matched)
+	_po=${ACC_KIND:-}; if [ -z "$_po" ] && [ "${CMD:-}" = verify-backup ] && [ "$1" = 0 ]; then if [ "${DRY:-0}" = 1 ]; then _po=dry; else _po=verified; fi; fi
+	_pv=""; for _n in $PP_VOK; do _pv="$_pv${_pv:+,}$(pp_s "$_n")"; done
+	PP_HEAD=$(pp_sentence "$PP_HEAD"); PP_NOW=$(pp_sentence "$PP_NOW"); PP_NEXT=$(pp_sentence "$PP_NEXT")
+	pp_rec end "\"rc\":$_prc,\"outcome\":$(pp_sn "$_po"),\"heading\":$(pp_sn "$PP_HEAD"),\"changed\":$(pp_lines "${_ch:-}"),\"not_done\":$(pp_lines "$_pt"),\"now\":$(pp_sn "$PP_NOW"),\"next\":$(pp_sn "$PP_NEXT"),\"back\":$(pp_sn "$PP_BACK"),\"error\":$(pp_sn "$PP_MSG"),\"handed_to\":$(pp_sn "$PP_HANDED"),\"verified\":[$_pv]"
+	PP=0
+	return 0
+}
+
 
 # ---------------------------------------------------------------------------------------------------------------- the closing account
 # Every run ends with ONE block, after every other message, saying what THIS run did: the outcome; each change in the order made
@@ -133,14 +269,17 @@ acc_changed() { ACC_CHANGED="${ACC_CHANGED}  $1
 "; }
 acc_plan() { ACC_PLAN="${ACC_PLAN}$1|$2
 "; }
-acc_done() { ACC_OK="$ACC_OK$1 "; }
+acc_done() { ACC_OK="$ACC_OK$1 "; case "
+$ACC_PLAN" in *"
+$1|"*) pp_step "$1" done ;; esac; }
 acc_line() {
 	case "$CMD" in __stage2|__stage3) note "$*" ;; *) if [ "$ACC_FD" = 2 ]; then echo "[$ME] $*" >&2; else echo "[$ME] $*"; fi ;; esac
+	pp_acc "$*"
 }
 acc_print() { # RC
 	[ "$ACC_SHOWN" = 0 ] || return 0
 	ACC_SHOWN=1
-	case "$CMD:$1" in read:0|verify-backup:0|status:0) return 0 ;; esac
+	case "$CMD:$1" in read:0|verify-backup:0|status:0) pp_end "$1"; return 0 ;; esac
 	ACC_FD=1; if [ "$1" != 0 ] || [ "$CMD" = read ]; then ACC_FD=2; fi
 	_ch=$ACC_CHANGED
 	if [ -n "$ACC_PART" ]; then _ch="$_ch  $ACC_PART
@@ -153,13 +292,13 @@ acc_print() { # RC
 	else ACC_KIND=stopped; fi
 	acc_line "---- what this run did ----"
 	case "$ACC_KIND" in
-		done) if [ -n "$ACC_VBAD" ]; then acc_line "done, but these copies did not match (above):$ACC_VBAD"
+		done) if [ -n "$ACC_VBAD" ]; then acc_line "done, but these copies did not match:$ACC_VBAD"
 			elif [ -n "$ACC_HANDED" ]; then acc_line "done: this command's part; the rest runs by itself from memory (its end is not seen here)"
 			else acc_line "done"; fi ;;
 		dry) acc_line "dry run: nothing was changed" ;;
-		refused) acc_line "nothing was changed (refused: the reason is above)" ;;
-		*) if [ -n "$ACC_SIG" ]; then acc_line "STOPPED PART-WAY: $ACC_SIG${ACC_STEP:+ while $ACC_STEP}"
-			else acc_line "STOPPED PART-WAY${ACC_STEP:+ while $ACC_STEP} (the error is above)"; fi ;;
+		refused) acc_line "nothing was changed: the conversion was refused" ;;
+		*) if [ -n "$ACC_SIG" ]; then acc_line "Stopped part-way: $ACC_SIG${ACC_STEP:+ while $ACC_STEP}"
+			else acc_line "Stopped part-way${ACC_STEP:+ while $ACC_STEP}"; fi ;;
 	esac
 	if [ -z "$_ch" ]; then
 		case "$CMD" in status|backup|recovery) acc_line "Changed: nothing (this command only reads)" ;; *) acc_line "Changed: nothing" ;; esac
@@ -169,6 +308,7 @@ acc_print() { # RC
 		if [ -n "$_todo" ]; then acc_line "Not done:"; printf '%s\n' "$_todo" | while IFS= read -r _l; do acc_line "$_l"; done; fi
 	fi
 	acc_state "$1"
+	pp_end "$1"
 	return 0
 }
 # acc_envnow: one line on the boot loader settings block as it reads NOW (a read of the flash; its checksum)
@@ -186,26 +326,26 @@ acc_state() { # RC
 	refused|status|backup|read|recovery)
 		acc_line "Now: as before this run: nothing on the flash was written."
 		case "$_c" in
-			status) acc_line "Next: nothing restarts. The next step is the one named above (next: ...)." ;;
-			backup) acc_line "Next: nothing restarts. Copy each partition to the PC with the commands above." ;;
+			status) acc_line "Next: nothing restarts. The status names the next step." ;;
+			backup) acc_line "Next: nothing restarts. Copy each partition to the PC with the commands the backup printed." ;;
 			recovery) acc_line "Next: nothing restarts. Keep these lines with the backup." ;;
-			*) acc_line "Next: nothing restarts. What to do is in the message above." ;;
+			*) acc_line "Next: nothing restarts. What to do is said with the refusal." ;;
 		esac ;;
 	verify-backup)
 		acc_line "Now: the flash is untouched; a verified copy counts for this start only (memory)."
-		acc_line "Next: nothing restarts. What is still to verify, or that convert can run, is said above." ;;
+		acc_line "Next: nothing restarts. The check says what is still to verify, or that convert can run." ;;
 	convert|restore)
 		if [ "$ACC_KIND" = dry ]; then
 			acc_line "Now: as before this run: nothing on the flash was written; $(boot_desc) runs."
 			acc_line "Next: nothing restarts. To run it, the same command without --dry-run."
 		elif [ "$ACC_KIND:$ACC_HANDED" = done:convert ]; then
-			acc_line "Now: W2 and W3 go on by themselves from memory: the vendor firmware is stopped,"
-			acc_line "  the rest of our firmware goes over Image$RUN, then the boot chain; then the module"
-			acc_line "  restarts by itself. This command does not see their end. From W2's first block"
-			acc_line "  to the end of W3, a power cut leaves no firmware the boot loader starts."
-			acc_line "Next: do NOT power it off; the serial console shows the progress. Afterwards our"
-			acc_line "  firmware answers on 192.168.1.1 (GPON > About shows the revision). The way back,"
-			acc_line "  later, with the six files: sh $SELF restore"
+			acc_line "Now: the rest goes on by itself from memory: the vendor firmware is stopped,"
+			acc_line "  the rest of Peter-Pon goes over Image$RUN, then the boot chain; then the module"
+			acc_line "  restarts by itself. This command does not see their end. From the first block of"
+			acc_line "  that write to the end of the boot chain, a power cut leaves no firmware the boot loader starts."
+			acc_line "Next: do NOT power it off; the serial console shows the progress. Afterwards Peter-Pon"
+			acc_line "  answers on 192.168.1.1 (GPON > About shows the revision). The way back,"
+			acc_line "  later, with the six files: sh $SELF restore"; PP_BACK="sh $SELF restore"
 		elif [ "$ACC_KIND" = done ] && [ -n "$ACC_HANDED" ]; then
 			acc_line "Now: the way back goes on by itself from memory (${PLAN:-Config, settings, ImageB, ImageA});"
 			acc_line "  then the module restarts into the vendor firmware by itself. This"
@@ -217,26 +357,26 @@ acc_state() { # RC
 			acc_line "  $(acc_envnow)"
 			acc_line "Next: nothing restarts. There is nothing to go back from."
 		else
-			acc_line "Now: $(boot_desc) still runs, from a slot this run did not write;"
+			acc_line "Now: $(boot_desc) still runs, from an image this run did not write;"
 			acc_line "  $(acc_envnow)"
 			acc_line "Next: nothing restarts by itself. Safest next step: run the same command again before"
 			acc_line "  any restart; if it stops at the same step again, send this output."
 		fi ;;
 	__stage2)
 		acc_line "Now: nothing was written in this step: the module restarts into the firmware it was running."
-		acc_line "Next: it restarts by itself now. Send the line above; then the same command again." ;;
+		acc_line "Next: it restarts by itself now. Send this output; then run the same command again." ;;
 	__stage3)
 		case "$ACC_KIND:$JOB" in
 			done:convert)
-				acc_line "Now: our firmware and its boot chain are on the flash, read back: it restarts into it."
-				acc_line "Next: it restarts by itself now; our firmware then answers on 192.168.1.1." ;;
+				acc_line "Now: Peter-Pon and its boot chain are on the flash, read back: it restarts into it."
+				acc_line "Next: it restarts by itself now; Peter-Pon then answers on 192.168.1.1." ;;
 			done:*)
 				if [ -n "${ACC_AFAIL:-}" ]; then acc_line "Now: ImageB holds the vendor firmware again and starts; ImageA did not read back."
 				else acc_line "Now: the vendor firmware is back from the backup: the module restarts into it."; fi
 				acc_line "Next: it restarts by itself now; then, from the vendor firmware, run restore once more." ;;
 			*)
 				if [ "${ACC_SAFE:-0}" = 1 ]; then
-					acc_line "Now: nothing of the firmware was touched in this step: the module restarts into our firmware."
+					acc_line "Now: nothing of the firmware was touched in this step: the module restarts into Peter-Pon."
 					acc_line "Next: it restarts by itself now; then run restore again."
 				elif [ "${ACC_WIN:-0}" != 1 ]; then
 					acc_line "Now: nothing was written in this step: the firmware it was running is whole and starts again."
@@ -279,6 +419,7 @@ usage() { # --help: stdout, rc 0; a usage error: stderr, rc 3
 	if [ "${1:-3}" = 0 ]; then ACC_SHOWN=1; fi      # the help is not a run: no account after it
 	if [ "${1:-3}" = 0 ]; then usage_text; exit 0; fi
 	usage_text >&2
+	pp_refused "${1:-3}" "no command given" "sh $0 --help"
 	exit "${1:-3}"
 }
 usage_text() {
@@ -300,13 +441,16 @@ CMD=""; DRY=0; ARGS=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--dry-run|-n) DRY=1 ;;
+		--machine) ;;                               # the records (taken before this loop: PP)
 		-h|--help|help) usage 0 ;;
-		-*) die 3 "unknown option $1 (try: sh $0 --help)" ;;
+		-*) die 3 "unknown option $1 (try: sh $0 --help)" "sh $0 --help" ;;
 		*) if [ -z "$CMD" ]; then CMD=$1; else ARGS="$ARGS $1"; fi ;;
 	esac
 	shift
 done
-case "$CMD" in status|backup|read|verify-backup|convert|restore|recovery|__stage2|__stage3) ;; "") usage 3 ;; *) die 3 "unknown command '$CMD' (try: sh $0 --help)" ;; esac
+case "$CMD" in status|backup|read|verify-backup|convert|restore|recovery|__stage2|__stage3) ;; "") usage 3 ;; *) die 3 "unknown command '$CMD' (try: sh $0 --help)" "sh $0 --help" ;; esac
+case "$CMD" in __stage2|__stage3) if [ "$PP" = 1 ]; then PP=0; exec 3>&-; fi ;; esac      # the RAM stage prints no record
+if [ "$CMD" = read ] && [ "$PP" = 1 ]; then exec 3>&2; fi      # read's stdout is the partition's bytes: its records go to stderr
 if [ "$CMD" = __stage3 ]; then STAGE_OWN=1; fi      # (stage 2 holds the job once it took it: the hand-over below)
 
 # ---------------------------------------------------------------------------------------------------------------- tools
@@ -510,6 +654,66 @@ case "$FW" in
 	*) PHASE=other ;;
 esac
 
+# ---- the machine records' facts and plan (pmg3000.sh's)
+# the boot loader settings this tool reads or writes; ethaddr (a MAC) and every identity value are never in a record
+PP_ENV_NAMES="bootcmd active_image softMode boot_image0 kernel0_from_sf kernel0_offs max_kernel_size ram_addr flashargs addmtdparts0 addmisc machtype ver"
+pp_facts() { # TARGET: once, after the read-only checks
+	[ "$PP" = 1 ] && [ "$PP_FACTS" = 0 ] || return 0
+	PP_FACTS=1
+	_pe=""; for _k in $PP_ENV_NAMES; do _pe="$_pe${_pe:+,}$(pp_s "$_k"):$(pp_sn "$(getenv "$_k")")"; done
+	_pv=""; for _n in $NAMES; do if [ -f "$DIR/ok.$_n" ]; then _pv="$_pv${_pv:+,}$(pp_s "$_n")"; fi; done
+	_pi=null
+	if [ -n "${IMAGE:-}" ]; then _pi="{\"path\":$(pp_s "$IMAGE"),\"bytes\":$(pp_n "${IMG_SIZE:-}"),\"md5\":$(pp_sn "${IMG_MD5:-}"),\"kernel_span\":$(pp_n "${SPAN:-}")}"; fi
+	_pr=""; if [ -f /etc/peterpon_release ]; then _pr=$(sed -n 's/^PETERPON_REVISION="\(.*\)"$/\1/p' /etc/peterpon_release | sed -n 1p); fi
+	_po=0; if [ "$FW" = ours ]; then _po=1; fi
+	_pb=""; if [ "$IS_TW" = 1 ]; then _pb="Zyxel PMG3000-D20B"; fi
+	_pm=0; if [ -n "$MARK" ]; then _pm=1; fi
+	_pc=0; if [ -n "$MARK" ] || [ "$(pp_count "$_pv")" = "$(pp_need)" ]; then _pc=1; fi
+	pp_rec facts "\"script\":\"pmg3000.sh\",\"version\":$(pp_s "$VERSION"),\"command\":$(pp_s "$CMD"),\"board\":$(pp_sn "$_pb"),\"boot_loader\":$(pp_sn "$VER"),\"boot_build\":$(pp_sn "$BOOT_REL"),\"firmware\":$(pp_s "$FW"),\"phase\":$(pp_s "$PHASE"),\"running_slot\":$(pp_slot "$RUN"),\"target\":$(pp_sn "$1"),\"image\":$_pi,\"env_ok\":$(pp_b "$ENV_OK"),\"record\":$(pp_b "$_pm"),\"memory\":$(pp_sn "$MEMARG"),\"ours\":$(pp_b "$_po"),\"release\":$(pp_sn "$_pr"),\"experimental\":true,\"experimental_text\":$(pp_s "$EXPERIMENTAL_TEXT"),\"backup\":{\"required\":$(pp_need),\"verified\":[$_pv],\"complete\":$(pp_b "$_pc")},\"boot_env\":{$_pe}"
+}
+pp_steps() { # the planned steps (ACC_PLAN, the account's own list) as [{id, text, done}]
+	printf '%s' "$ACC_PLAN" | {
+		_pc=""; printf '['
+		while IFS='|' read -r _k _t; do if [ -z "$_k" ]; then continue; fi; printf '%s{"id":%s,"text":%s,"done":%s}' "$_pc" "$(pp_s "$_k")" "$(pp_s "$_t")" "$(pp_b "$(pp_done "$_k")")"; _pc=,; done
+		printf ']'; }
+}
+# pp_done ID -> 1 when the run will find the step done and skip it, by the test the step itself makes: M when the settings
+# hold the record already, W1 when the slot the vendor firmware is not running from holds its part; 0 for the others
+pp_done() {
+	case "$1" in
+		M) if [ "$(getenv pmg3000_backup)" = "${MARK:-${NEWMARK:-}}" ]; then echo 1; else echo 0; fi ;;
+		W1) if [ "$RUN" = B ]; then if w_done ImageA 0 "$A_N"; then echo 1; else echo 0; fi
+			elif [ "$B_N" = 0 ] || w_done ImageB $SLOT_BLOCKS "$B_N"; then echo 1; else echo 0; fi ;;
+		*) echo 0 ;;
+	esac
+}
+# pp_slot A|B: the vendor slot as {id, name} (Image<A|B>, as the lines name it), null when none runs (our firmware)
+pp_slot() { case "$1" in A|B) printf '{"id":"%s","name":"Image%s"}' "$1" "$1" ;; *) printf 'null' ;; esac; }
+# pp_boot ours|vendor: what starts next as {id, name}
+pp_boot() { case "$1" in ours) printf '{"id":"ours","name":"Peter-Pon"}' ;; vendor) printf '{"id":"vendor","name":"the vendor firmware"}' ;; *) printf 'null' ;; esac; }
+# pp_need: how many verified copies convert needs (one per partition) · pp_count LIST: the entries of a JSON list's body
+pp_need() { set -- $NAMES; echo $#; }
+pp_count() { if [ -z "$1" ]; then echo 0; else printf '%s\n' "$1" | tr ',' '\n' | wc -l | sed 's/[^0-9]//g'; fi; }
+# pp_kv: "name=value" lines on stdin (what goes into the boot loader settings block) as {key, now, to} entries, comma-separated;
+# ethaddr's values (a MAC) are null
+pp_kv() {
+	_ps=""
+	while IFS= read -r _l; do
+		_n=${_l%%=*}; _v=${_l#*=}
+		if [ -z "$_n" ]; then continue; fi
+		if [ "$_n" = ethaddr ]; then _ps="$_ps${_ps:+,}{\"key\":\"ethaddr\",\"now\":null,\"to\":null}"; continue; fi
+		_ps="$_ps${_ps:+,}{\"key\":$(pp_s "$_n"),\"now\":$(pp_sn "$(getenv "$_n" </dev/null)"),\"to\":$(pp_s "$_v")}"
+	done
+	printf '%s' "$_ps"
+}
+pp_region() { # NAME DEV BYTES BY FROM -> one flash region of a plan
+	printf '{"region":%s,"dev":%s,"bytes":%s,"by":%s,"from":%s}' "$(pp_s "$1")" "$(pp_sn "$2")" "$(pp_n "$3")" "$(pp_s "$4")" "$(pp_s "$5")"
+}
+pp_plan() { # MODE FLASH SETTINGS NEXT_BOOT ADDRESS UNDO (JSON lists already)
+	[ "$PP" = 1 ] || return 0
+	pp_rec plan "\"mode\":\"$1\",\"dry_run\":$(pp_b "$DRY"),\"steps\":$(pp_steps),\"flash\":$2,\"boot_settings\":$3,\"runtime\":[],\"next_boot\":$(pp_boot "$4"),\"restart\":\"script\",\"restart_command\":null,\"address\":$(pp_sn "$5"),\"undo\":$6"
+}
+
 stock_name() { case "$1" in boot) echo Boot ;; env) echo Env ;; imagea) echo ImageA ;; imageb) echo ImageB ;; config) echo Config ;; egis) echo SECTION_EGIS ;; esac; }
 size_of() { for _p in $TW_SIZES; do if [ "${_p%%:*}" = "$(stock_name "$1")" ]; then printf '%d' "0x${_p#*:}"; fi; done; return 0; }
 dev_of() { mtd_dev "$(stock_name "$1")"; }
@@ -571,6 +775,7 @@ if [ "$CMD" = read ]; then
 	case "$_m" in [0-9a-f]*) ;; *) rm -f "$DIR/read.$1.new"; die 1 "reading $1: no md5 of the bytes sent" ;; esac
 	mv "$DIR/read.$1.new" "$DIR/read.$1"
 	err "read $1 md5 $_m"
+	if [ "$PP" = 1 ]; then pp_rec read "\"name\":$(pp_s "$1"),\"dev\":$(pp_s "$_d"),\"bytes\":$(pp_n "$(size_of "$1")"),\"md5\":$(pp_s "$_m")"; fi
 	exit 0
 fi
 
@@ -586,6 +791,7 @@ next_step() {
 	esac
 }
 if [ "$CMD" = status ]; then
+	pp_facts ""
 	say "v$VERSION (EXPERIMENTAL) · boot loader: ${VER:-<unset>} · build ${BOOT_REL:-not known to this tool (md5 ${BOOT_MD5:-?})}"
 	say "this start: $(boot_desc) · state $PHASE · record of a verified backup: $([ -n "$MARK" ] && echo yes || echo no)"
 	if [ "$ENV_OK" = 1 ]; then
@@ -729,7 +935,7 @@ launch_stage2() { # JOB: detached from this login; it reports on the serial cons
 	ram_prepare || die 1 "could not copy the programs into memory (is /tmp full?) — nothing was written in this step; run the same command again"
 	# detached by the shell itself (no setsid: neither vendor firmware has one on its PATH): HUP, INT, QUIT and TERM ignored from
 	# its start — a shell started with a signal ignored cannot trap it again — so the end of this login cannot end the stage
-	( trap '' HUP INT QUIT TERM; exec "$BB" ash "$SELF" __stage2 ) </dev/null >/dev/null 2>&1 &
+	( trap '' HUP INT QUIT TERM; exec "$BB" ash "$SELF" __stage2 ) </dev/null >/dev/null 2>&1 3>&- &
 	# the hand-over: the stage takes the job by creating stage.claim (mkdir: only one of the two can). Not taken within 30 s, this
 	# command takes it — the stage, should it start later, then ends before doing anything — and says that the step did not start
 	_i=0
@@ -738,7 +944,7 @@ launch_stage2() { # JOB: detached from this login; it reports on the serial cons
 		die 1 "the step that runs from memory did not start — nothing more was written and nothing was stopped: $(boot_desc) runs and starts again at a restart. Run the same command again; if it stops here again, send this output"
 	fi
 	say "from here the module works by itself and restarts when it is done. Do NOT power it off. This login stops answering now; the serial console shows each step."
-	ACC_HANDED=$1
+	ACC_HANDED=$1; PP_HANDED="the step that runs from memory ($1)"
 	exit 0
 }
 if [ "$CMD" = __stage2 ]; then
@@ -828,26 +1034,26 @@ if [ "$CMD" = __stage3 ]; then
 		fi
 	fi
 	if [ "$JOB" = convert ]; then
-		acc_plan W2 "W2 the rest of our firmware, read back whole"
-		acc_plan W3 "W3 the boot chain in the boot loader settings, read back"
+		acc_plan W2 "The rest of Peter-Pon, read back whole."
+		acc_plan W3 "The boot chain in the boot loader settings, read back."
 		if ! img_check "$IMAGE"; then
 			note "STOPPED before any write of this step: the image in memory no longer passes its checks ($IMG_WHY). The module restarts into the firmware it was running. Send this line."
 			restart_now; exit 1
 		fi
-		ACC_STEP="writing the rest of our firmware (W2)"
+		ACC_STEP="writing the rest of Peter-Pon"
 		note "W2: the vendor firmware is stopped; writing the rest of our firmware — do NOT power off"
-		ACC_WIN=1; ACC_PART="the rest of our firmware: being written when the stage stopped: not read back as written"
+		ACC_WIN=1; ACC_PART="the rest of Peter-Pon: being written when the stage stopped: not read back as written"
 		if [ "$RUN" = A ]; then w_range ImageA 0 "$A_N" || fail_window "ImageA did not read back"
 		elif [ "$B_N" -gt 0 ]; then w_range ImageB $SLOT_BLOCKS "$B_N" || fail_window "ImageB did not read back"; fi
-		if [ "$RUN" = A ]; then acc_changed "ImageA: the rest of our firmware written over the vendor firmware ($A_N blocks), read back"
-		elif [ "$B_N" -gt 0 ]; then acc_changed "ImageB: the rest of our firmware written over the vendor firmware ($B_N blocks), read back"; fi
+		if [ "$RUN" = A ]; then acc_changed "ImageA: the rest of Peter-Pon written over the vendor firmware ($A_N blocks), read back"
+		elif [ "$B_N" -gt 0 ]; then acc_changed "ImageB: the rest of Peter-Pon written over the vendor firmware ($B_N blocks), read back"; fi
 		if [ "$C_N" -gt 0 ]; then w_range Config $(( 2 * SLOT_BLOCKS )) "$C_N" || fail_window "Config did not read back"; fi
-		if [ "$C_N" -gt 0 ]; then acc_changed "Config: the end of our firmware written over it ($C_N blocks), read back"; fi
+		if [ "$C_N" -gt 0 ]; then acc_changed "Config: the end of Peter-Pon written over it ($C_N blocks), read back"; fi
 		# the whole image once more, as the boot loader and the kernel will read it: the boot chain is written only over a whole image
 		w_done ImageA 0 "$A_N" || fail_window "ImageA does not read back as our image"
 		if [ "$B_N" -gt 0 ]; then w_done ImageB $SLOT_BLOCKS "$B_N" || fail_window "ImageB does not read back as our image"; fi
 		if [ "$C_N" -gt 0 ]; then w_done Config $(( 2 * SLOT_BLOCKS )) "$C_N" || fail_window "Config does not read back as our image"; fi
-		ACC_PART=""; acc_done W2; ACC_STEP="writing the boot chain (W3)"
+		ACC_PART=""; acc_done W2; ACC_STEP="writing the boot chain"
 		note "W3: our firmware reads back whole; the boot chain into the boot loader settings, last"
 		env_load "$(mtd_dev Env)" "$DIR/env.txt" || fail_window "the boot loader settings do not read (their checksum fails)"
 		env_chain "$DIR/env.txt" "$DIR/env.new" "$MAC" "$MKS"
@@ -862,8 +1068,8 @@ if [ "$CMD" = __stage3 ]; then
 	if [ "$JOB" = restore ]; then
 		# from our firmware: one partition, "linux" = ImageA (57 blocks) + ImageB (57) + Config (6)
 		note "the way back: our firmware is stopped; writing the vendor firmware back — do NOT power off"
-		acc_plan C "Config: the backup's copy, read back"; acc_plan E "the boot loader settings: the backup's copy, read back"
-		acc_plan B "ImageB: the backup's copy, read back"; acc_plan A "ImageA: the backup's copy, read back"
+		acc_plan C "Config: the backup's copy, read back."; acc_plan E "The boot loader settings: the backup's copy, read back."
+		acc_plan B "ImageB: the backup's copy, read back."; acc_plan A "ImageA: the backup's copy, read back."
 		ACC_STEP="writing Config"; ACC_SAFE=1
 		f_range "$DIR/config.bin" 0 6 linux $(( 2 * SLOT_BLOCKS )) || { note "Config did not read back: stopping before the firmware is touched. Restarting into our firmware; run restore again."; restart_now; exit 1; }
 		ACC_SAFE=0; acc_done C; acc_changed "Config: the backup's copy written back (6 blocks), read back"
@@ -919,13 +1125,14 @@ if [ "$CMD" = __stage3 ]; then
 fi
 
 need_tw
+if [ "$CMD" != convert ]; then pp_facts ""; fi
 
 # ---------------------------------------------------------------------------------------------------------------- recovery
 if [ "$CMD" = recovery ]; then
 	set -- $ARGS
 	case "$FW" in
-		stock) die 2 "the vendor firmware runs: there are no lines to type at the boot loader's prompt for it (it starts with tw_boot). Our firmware prints them once it runs: sh $0 recovery. Lines typed before our firmware is whole on the flash start a half image." ;;
-		ours) [ $# = 0 ] || die 3 "on our firmware recovery takes no argument (it reads the kernel on the flash)"
+		stock) die 2 "the vendor firmware runs: there are no lines to type at the boot loader's prompt for it (it starts with tw_boot). Peter-Pon prints them once it runs: sh $0 recovery. Lines typed before Peter-Pon is whole on the flash start a half image." ;;
+		ours) [ $# = 0 ] || die 3 "on Peter-Pon recovery takes no argument (it reads the kernel on the flash)"
 			_l=$(mtd_dev linux)
 			[ "$(hex_at "$_l" 0 4)" = 27051956 ] || die 2 "the partition linux does not start with a kernel: nothing to print"
 			SPAN=$(( 64 + $(be4 "$_l" 12) )) ;;
@@ -944,10 +1151,11 @@ if [ "$CMD" = backup ]; then
 		[ -z "$_b" ] || die 2 "$_b does not hold the vendor firmware (a conversion or a way back stopped part-way): a backup now would not be the module's original. Restore from your earlier backup first (sh $0 status says how)"
 	fi
 	say "this module's flash (8 MiB), one file per partition:"
-	off=0
+	off=0; _pp=""
 	for n in $NAMES; do
-		d=$(dev_of "$n"); s=$(size_of "$n")
-		say "  $(printf '%-8s %-13s %-11s 0x%06x %8d B' "$n" "$(stock_name "$n")" "$d" "$off" "$s")  md5 $(part_md5 "$d")"
+		d=$(dev_of "$n"); s=$(size_of "$n"); m=$(part_md5 "$d")
+		say "  $(printf '%-8s %-13s %-11s 0x%06x %8d B' "$n" "$(stock_name "$n")" "$d" "$off" "$s")  md5 $m"
+		if [ "$PP" = 1 ]; then _k=exact; if as_read "$n"; then _k=as_read; fi; _pp="$_pp${_pp:+,}{\"name\":$(pp_s "$n"),\"dev\":$(pp_sn "$d"),\"offset\":$off,\"bytes\":$(pp_n "$s"),\"md5\":$(pp_s "$m"),\"keep\":\"$_k\"}"; fi
 		off=$(( off + s ))
 	done
 	say "the settings/log partition (config) changes while the vendor firmware runs: it is backed up as it was at the moment of reading"
@@ -961,6 +1169,7 @@ if [ "$CMD" = backup ]; then
 	say "then, on the PC in that folder, add imageb.bin's CRC32 as the last line of manifest.txt, with the python3 line of PMG3000.txt"
 	say "  (its part \"NO ssh (telnet only), or Windows\"): the serial recovery needs it. Do not convert without it (pmg3000_pc.sh backup adds it itself)."
 	say "Keep the six files and manifest.txt (twice, e.g. a second disk): they are the only way back, and the only other copy of this module's laser calibration and identity — never send them to anyone."
+	if [ "$PP" = 1 ]; then pp_rec backup "\"required\":$(pp_need),\"partitions\":[$_pp],\"upload\":$(pp_s "$DIR"),\"crc32\":[\"imageb\"]"; fi
 	exit 0
 fi
 
@@ -978,12 +1187,12 @@ if [ "$CMD" = verify-backup ]; then
 		if dd if="$d" bs=$BLK 2>/dev/null | cmp -s - "$f"; then
 			if [ "$DRY" = 1 ]; then say "  $n: the copy equals the flash (dry run: not recorded)"; continue; fi
 			m=$(md5sum "$f" | cut -d' ' -f1)
-			echo "$m" > "$DIR/ok.$n"; rm -f "$f"
+			echo "$m" > "$DIR/ok.$n"; rm -f "$f"; PP_VOK="$PP_VOK $n"
 			say "  $n: the copy equals the flash (md5 $m) — recorded, upload deleted"
 			acc_changed "$n: its copy recorded as verified for this start (memory), the upload deleted"
 		elif [ -n "$sent" ] && [ "$(md5sum "$f" | cut -d' ' -f1)" = "$sent" ]; then
 			if [ "$DRY" = 1 ]; then say "  $n: the copy is what the module sent when it was read (dry run: not recorded)"; continue; fi
-			echo "$sent" > "$DIR/ok.$n"; rm -f "$f"
+			echo "$sent" > "$DIR/ok.$n"; rm -f "$f"; PP_VOK="$PP_VOK $n"
 			say "  $n: the copy is what the module sent when it was read (md5 $sent; the vendor firmware has written it since) — recorded, upload deleted"
 			acc_changed "$n: its copy recorded as verified for this start (memory), the upload deleted"
 		else
@@ -1003,22 +1212,22 @@ fi
 if [ "$CMD" = convert ]; then
 	case "$PHASE" in
 		original|converting) ;;
-		converted) die 2 "this module already runs our firmware — nothing was written. Next: $(next_step)" ;;
+		converted) die 2 "this module already runs Peter-Pon — nothing was written. Next: $(next_step)" ;;
 		*) die 2 "a firmware and layout this tool does not convert — nothing was written. Send the maintainer: sh $0 status ; cat /proc/mtd /proc/cmdline" ;;
 	esac
 	need_map stock
 	set -- $ARGS
-	[ $# -le 1 ] || die 3 "convert takes one argument: our firmware image (…-erofs-sysupgrade.bin) copied to /tmp"
+	[ $# -le 1 ] || die 3 "convert takes one argument: Peter-Pon's firmware image (…-erofs-sysupgrade.bin) copied to /tmp"
 	IMAGE=${1:-}
-	[ -n "$IMAGE" ] || die 2 "convert needs our firmware image on the module: scp -O <…>-erofs-sysupgrade.bin root@<module>:/tmp/ then sh $0 convert /tmp/<…>-erofs-sysupgrade.bin — nothing was written"
+	[ -n "$IMAGE" ] || die 2 "convert needs Peter-Pon's firmware image on the module: scp -O <…>-erofs-sysupgrade.bin root@<module>:/tmp/ then sh $0 convert /tmp/<…>-erofs-sysupgrade.bin — nothing was written"
 	[ -f "$IMAGE" ] || die 2 "$IMAGE is not on the module (/tmp is emptied at every start: copy it again) — nothing was written"
 	case "$IMAGE" in /tmp/*) ;; *) die 2 "$IMAGE: the image must be in /tmp (memory) — nothing was written" ;; esac
 	[ "$ENV_OK" = 1 ] || die 2 "the boot loader settings do not read (their checksum fails) — nothing was written. Restart the module once and look at: sh $0 status"
 	[ "$BOOTCMD" = tw_boot ] || die 2 "this module's boot loader starts images with '$BOOTCMD', not with tw_boot: a set-up this tool does not know — nothing was written. Send the maintainer: sh $0 status"
 	[ "$(getenv softMode)" = NORMAL ] || die 2 "the boot loader's softMode is '$(getenv softMode)', not NORMAL (a factory mode): refusing — nothing was written"
 	[ -n "$RUN" ] || die 2 "the kernel's command line does not say which image runs (no ACTIVE=): not started by tw_boot — nothing was written"
-	[ "$MEMARG" = 63M ] || die 2 "the boot loader reports mem=$MEMARG: this module does not have the 64 MiB of memory our firmware is built for — nothing was written. Send the maintainer: cat /proc/cmdline /proc/meminfo"
-	img_check "$IMAGE" || die 2 "$IMAGE is not our firmware image: $IMG_WHY — nothing was written"
+	[ "$MEMARG" = 63M ] || die 2 "the boot loader reports mem=$MEMARG: this module does not have the 64 MiB of memory Peter-Pon is built for — nothing was written. Send the maintainer: cat /proc/cmdline /proc/meminfo"
+	img_check "$IMAGE" || die 2 "$IMAGE is not Peter-Pon's firmware image: $IMG_WHY — nothing was written"
 	egis_cal "$EGIS_DEV" || die 2 "the module's factory record (SECTION_EGIS): $EGIS_WHY. A module whose laser calibration cannot be read is not converted — nothing was written. Send the maintainer: sh $0 status"
 	MAC=$(egis_mac "$EGIS_DEV"); MKS=$(mks "$SPAN")
 	stage_tools || die 2 "this firmware lacks what the step that runs from memory needs: $STAGE_MISSING — nothing was written. Send the maintainer: busybox --list ; cat /proc/modules"
@@ -1044,8 +1253,10 @@ if [ "$CMD" = convert ]; then
 		say "a conversion that already began: going on from its record (the way back writes every partition from the backup, as it was before the conversion began)"
 	fi
 	if [ "$RUN" = A ]; then OTHER=B; else OTHER=A; fi
+	IMG_MD5=$(md5sum "$IMAGE" | cut -d' ' -f1)
+	pp_facts linux
 	say "v$VERSION · Zyxel PMG3000-D20B · the vendor firmware runs from Image$RUN · its backup: verified ($([ -n "$MARK" ] && echo "recorded in the boot loader settings" || echo "this start"))"
-	say "our firmware: $IMAGE ($IMG_SIZE B, $IMG_BLOCKS blocks, md5 $(md5sum "$IMAGE" | cut -d' ' -f1))"
+	say "our firmware: $IMAGE ($IMG_SIZE B, $IMG_BLOCKS blocks, md5 $IMG_MD5)"
 	say "the plan:"
 	say "  M  one write of the boot loader settings block: the md5 of the six verified copies (pmg3000_backup); nothing else changes"
 	say "  W1 our firmware's part in Image$OTHER, the slot the vendor firmware is not running from — a power cut here starts the vendor firmware again"
@@ -1053,15 +1264,29 @@ if [ "$CMD" = convert ]; then
 	say "  W3 last: one write of the boot loader settings block — the boot chain that starts our firmware"
 	say "  from the first block of W2 to the end of W3 (about 50 blocks) a power cut leaves NO firmware the boot loader starts: it stops at its prompt (serial recovery: the guide)"
 	say "  then: the module restarts by itself into our firmware. Boot and SECTION_EGIS are never written."
+	acc_plan M "The record of the six verified backup copies, in the boot loader settings."
+	acc_plan W1 "Peter-Pon's first part in Image$OTHER, read back."
+	acc_plan W23 "From memory: the rest of Peter-Pon over Image$RUN, then the boot chain, then the restart."
+	if [ "$PP" = 1 ]; then
+		# M, W1 (the slot the vendor firmware does not run from: ImageA's A_N blocks, or ImageB's B_N), then the RAM stage's W2
+		# (the rest over Image$RUN and Config) and W3 (the settings block: the chain)
+		if [ "$OTHER" = A ]; then _pw=$(pp_region ImageA "$(mtd_dev ImageA)" $(( A_N * BLK )) mtd "Peter-Pon's first part")
+		else _pw=$(pp_region ImageB "$(mtd_dev ImageB)" $(( B_N * BLK )) mtd "Peter-Pon's second part"); fi
+		_pf="$(pp_region Env "$ENV_DEV" $BLK mtd "the boot loader settings with the record of the six verified backup copies"),$_pw"
+		_pf="$_pf,$(pp_region "Image$RUN" "$(mtd_dev "Image$RUN")" $(( SLOT_BLOCKS * BLK )) "the RAM stage" "the rest of Peter-Pon")"
+		if [ "$C_N" -gt 0 ]; then _pf="$_pf,$(pp_region Config "$(mtd_dev Config)" $(( C_N * BLK )) "the RAM stage" "the end of Peter-Pon")"; fi
+		_pf="$_pf,$(pp_region Env "$ENV_DEV" $BLK "the RAM stage" "the boot loader settings with the boot chain")"
+		_pk=$(echo "pmg3000_backup=${MARK:-$NEWMARK}" | pp_kv)
+		_pk="$_pk,$(chain "$MAC" "$MKS" | pp_kv)"
+		pp_plan convert "[$_pf]" "[$_pk]" ours 192.168.1.1 "[$(pp_s "sh $SELF restore")]"
+	fi
 	if [ "$DRY" = 1 ]; then ACC_DRY=1; fi
 	if [ "$DRY" = 1 ]; then say "DRY RUN — nothing was written. Keep this output with your backup. To convert: sh $0 convert $IMAGE"; exit 0; fi
-	acc_plan M "M  the record of the six verified copies, in the boot loader settings"
-	acc_plan W1 "W1 our firmware's first part in Image$OTHER, read back"
-	acc_plan W23 "W2 + W3, from memory: the rest of our firmware over Image$RUN, then the boot chain, then the restart"
 	# M
 	if [ "$(getenv pmg3000_backup)" != "${MARK:-$NEWMARK}" ]; then
 		say "M  writing the boot loader settings — do NOT power off"
-		ACC_STEP="writing the record (M)"; ACC_OLDREC=$(getenv pmg3000_backup)
+		pp_step M start
+		ACC_STEP="writing the record of the verified backup copies"; ACC_OLDREC=$(getenv pmg3000_backup)
 		ACC_PART="the boot loader settings block: being written when the run stopped: not read back as written"
 		grep -v -e '^pmg3000_backup=' "$DIR/env.txt" > "$DIR/env.new" || true
 		echo "pmg3000_backup=${MARK:-$NEWMARK}" >> "$DIR/env.new"
@@ -1074,21 +1299,22 @@ if [ "$CMD" = convert ]; then
 		ACC_PART=""; acc_done M
 		acc_changed "boot setting pmg3000_backup: ${ACC_OLDREC:+an older record}${ACC_OLDREC:-<unset>} -> the md5 of the six verified copies (read back)"
 	else say "M  the boot loader settings already hold the record"; acc_done M; fi
-	ACC_STEP="writing our firmware's first part (W1)"
-	ACC_PART="Image$OTHER: being written with our firmware's first part when the run stopped: not read back as written"
-	# W1: the slot the vendor firmware does not run from
+	ACC_STEP="writing Peter-Pon's first part"
+	ACC_PART="Image$OTHER: being written with Peter-Pon's first part when the run stopped: not read back as written"
+	# W1: the slot the vendor firmware does not run from (its step record starts only when it is written: one found done has none)
 	if [ "$RUN" = B ]; then
 		if w_done ImageA 0 "$A_N"; then say "W1 ImageA holds its part of our firmware already"; ACC_W1=had
-		else say "W1 writing ImageA — do NOT power off"; w_range ImageA 0 "$A_N" || die 1 "ImageA does not read back as written ($(flash_note ImageA "$(mtd_dev ImageA)")). The vendor firmware still starts; run the same command again"; say "W1 written and read back"; fi
+		else pp_step W1 start; say "W1 writing ImageA — do NOT power off"; w_range ImageA 0 "$A_N" || die 1 "ImageA does not read back as written ($(flash_note ImageA "$(mtd_dev ImageA)")). The vendor firmware still starts; run the same command again"; say "W1 written and read back"; fi
 	else
 		if [ "$B_N" = 0 ] || w_done ImageB $SLOT_BLOCKS "$B_N"; then say "W1 ImageB holds its part of our firmware already"; ACC_W1=had
-		else say "W1 writing ImageB — do NOT power off"; w_range ImageB $SLOT_BLOCKS "$B_N" || die 1 "ImageB does not read back as written ($(flash_note ImageB "$(mtd_dev ImageB)")). The vendor firmware still starts; run the same command again"; say "W1 written and read back"; fi
+		else pp_step W1 start; say "W1 writing ImageB — do NOT power off"; w_range ImageB $SLOT_BLOCKS "$B_N" || die 1 "ImageB does not read back as written ($(flash_note ImageB "$(mtd_dev ImageB)")). The vendor firmware still starts; run the same command again"; say "W1 written and read back"; fi
 	fi
 	ACC_PART=""; acc_done W1
-	if [ "$ACC_W1" != had ] && [ "$OTHER" = A ]; then acc_changed "ImageA (not the running slot): our firmware's first part written ($A_N blocks), read back"
-	elif [ "$ACC_W1" != had ]; then acc_changed "ImageB (not the running slot): our firmware's second part written ($B_N blocks), read back"; fi
-	ACC_STEP="starting W2 from memory"
+	if [ "$ACC_W1" != had ] && [ "$OTHER" = A ]; then acc_changed "ImageA (not the running image): Peter-Pon's first part written ($A_N blocks), read back"
+	elif [ "$ACC_W1" != had ]; then acc_changed "ImageB (not the running image): Peter-Pon's second part written ($B_N blocks), read back"; fi
+	ACC_STEP="starting the rest from memory"
 	say "W2 starts now"
+	pp_step W23 start
 	launch_stage2 convert
 fi
 
@@ -1117,10 +1343,15 @@ if [ "$CMD" = restore ]; then
 		case " $VALID " in *" imageb "*) ;; *) die 2 "imageb.bin is not an image the boot loader would start (the way back makes ImageB startable first) — nothing was written. Send the maintainer this line." ;; esac
 		say "v$VERSION · Zyxel PMG3000-D20B · our firmware runs · the six files are this module's backup"
 		say "the plan (from memory, our firmware stopped): Config · the boot loader settings (the backup's) · ImageB, its first block last — while it is written a power cut leaves NO firmware the boot loader starts (serial recovery: the guide) · ImageA · restart into the vendor firmware"
+		acc_plan R "The way back, from memory: Config, the boot loader settings, ImageB, ImageA, then the restart."
+		if [ "$PP" = 1 ]; then
+			_ld=$(mtd_dev linux)
+			pp_plan restore "[$(pp_region Config "$_ld" $(( 6 * BLK )) "the RAM stage" "$DIR/config.bin"),$(pp_region Env "$ENV_DEV" $BLK "the RAM stage" "$DIR/env.bin"),$(pp_region ImageB "$_ld" $(( SLOT_BLOCKS * BLK )) "the RAM stage" "$DIR/imageb.bin"),$(pp_region ImageA "$_ld" $(( SLOT_BLOCKS * BLK )) "the RAM stage" "$DIR/imagea.bin")]" "[]" vendor "" "[]"
+		fi
 		if [ "$DRY" = 1 ]; then ACC_DRY=1; fi
 		if [ "$DRY" = 1 ]; then say "DRY RUN — nothing was written. To go back: sh $0 restore"; exit 0; fi
-		acc_plan R "the way back, from memory: Config, the boot loader settings, ImageB, ImageA, then the restart"
 		ACC_STEP="starting the way back from memory"
+		pp_step R start
 		launch_stage2 restore
 	fi
 	# from the vendor firmware: what still differs, the running slot excepted
@@ -1128,7 +1359,7 @@ if [ "$CMD" = restore ]; then
 	if [ "$RUN" = A ]; then _run=imagea; else _run=imageb; fi
 	for n in imagea imageb env; do
 		if dd if="$(dev_of "$n")" bs=$BLK 2>/dev/null | cmp -s - "$DIR/$n.bin"; then continue; fi
-		if [ "$n" = "$_run" ]; then die 2 "the slot the vendor firmware runs from (Image$RUN) is not the backup's: it cannot be rewritten while it runs. Make the other slot the active one first (it is written by this command when $n is left out): send the maintainer this output — nothing was written"; fi
+		if [ "$n" = "$_run" ]; then die 2 "the image the vendor firmware runs from (Image$RUN) is not the backup's: it cannot be rewritten while it runs. Make the other image the active one first (it is written by this command when $n is left out): send the maintainer this output — nothing was written"; fi
 		PLAN="$PLAN $n"
 	done
 	PLAN=${PLAN# }
@@ -1138,10 +1369,15 @@ if [ "$CMD" = restore ]; then
 	if [ -z "$PLAN" ]; then say "boot, env, imagea, imageb and egis equal the backup: the way back is complete$CFG_NOTE"; exit 0; fi
 	say "v$VERSION · Zyxel PMG3000-D20B · the vendor firmware runs from Image$RUN · still different from the backup: $PLAN"
 	say "the plan (from memory, the vendor firmware stopped): write $PLAN from the backup, each read back; restart"
+	acc_plan R "From memory: $PLAN written from the backup, then the restart."
+	if [ "$PP" = 1 ]; then
+		_pf=""; for _n in $PLAN; do _pf="$_pf${_pf:+,}$(pp_region "$(stock_name "$_n")" "$(dev_of "$_n")" "$(size_of "$_n")" "the RAM stage" "$DIR/$_n.bin")"; done
+		pp_plan restore-finish "[$_pf]" "[]" vendor "" "[]"
+	fi
 	if [ "$DRY" = 1 ]; then ACC_DRY=1; fi
 	if [ "$DRY" = 1 ]; then say "DRY RUN — nothing was written. To write them: sh $0 restore"; exit 0; fi
-	acc_plan R "from memory: $PLAN written from the backup, then the restart"
 	ACC_STEP="starting the way back from memory"
+	pp_step R start
 	launch_stage2 finish
 fi
 exit 0

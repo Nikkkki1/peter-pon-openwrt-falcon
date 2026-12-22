@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# install.sh (v5.7) — THE one installer of Peter-Pon (OpenWrt) for a Lantiq Falcon GPON SFP stick (Huawei MA5671A,
+# install.sh (v5.10) — THE one installer of Peter-Pon (OpenWrt) for a Lantiq Falcon GPON SFP stick (Huawei MA5671A,
 # Nokia/Alcatel-Lucent G-010S-P and relatives): run ON the stick, as root, from whatever it runs now:
 #
 #     sh /tmp/install.sh
@@ -22,7 +22,8 @@
 #   settings layout other than ours (/etc/fw_env.config must name two 0x10000 copies at uboot_env+0x0 / +0x40000, and
 #   env_offs / env_offs_redund, when set, must agree), since an env written in another layout is not the one U-Boot reads; a
 #   boot counter that could switch back to the old firmware by itself (bootlimit / altbootcmd / upgrade_available /
-#   bootcount); a boot chain it cannot model. The slot it runs from comes from what U-Boot told the kernel (/proc/cmdline
+#   bootcount); a boot chain it cannot model; boot settings that already start the free slot it must write (a power cut
+#   during the write would leave nothing to start). The slot it runs from comes from what U-Boot told the kernel (/proc/cmdline
 #   mtdparts, cross-checked with /proc/mtd), never from `committed_image`, and U-Boot's next choice is MODELLED from the env
 #   (bootcmd -> flash_flash -> select_image -> boot_image<N>): a `bootcmd` that boots a slot directly (run boot_image0/1, as
 #   some Alcatel-Lucent units ship) never reads `committed_image`, so it becomes `run flash_flash`, the chain the env already
@@ -31,7 +32,8 @@
 #   failure and never switch. Before a free-slot write it switches off the GPON driver's no-fibre restart (`onu
 #   gtc_watchdog_set 0`, this boot only): a vendor firmware turns it on for every calibrated stick, which then restarts about
 #   two minutes into every boot without fibre — in the middle of the erase. The free slot is written and read back BEFORE the
-#   env is touched, and the env is written last (the invariants below), so a stop at any point leaves a stick that boots.
+#   env is touched, and the env is written last, one variable per write in an order checked for this stick before anything
+#   is written (the invariants below), so a stop at any point leaves a stick that boots.
 #   Every install commits (there is no boot-once trial: an automatic revert reads as "the new firmware does not work"), and
 #   the closing text prints, with the real slot numbers, the command that goes back to the old firmware and the one that
 #   comes back to ours. Every run ends with ONE closing account: the outcome (done / nothing was changed / STOPPED PART-WAY /
@@ -45,7 +47,9 @@
 #  The FREE-SLOT install (any firmware that is not one of our releases booted from flash, or --free-slot):
 #    1. It writes ONLY the FREE slot (the one the running system did NOT boot), never the running slot.
 #    2. The env is written only after the free slot is written and read back equal to the image. Every prefix of the env
-#       writes leaves a normal boot on the running slot or on the verified new one.
+#       writes leaves a normal boot on the running slot, on the verified new one with everything it needs, or on what the env
+#       started before the run; the free slot is never written while the env starts it. This is checked on the stick's own
+#       env before anything is written (walk_plan), and refused (rc 2, nothing written) when it does not hold.
 #  The IN-PLACE upgrade (one of our releases, booted from flash, any slot layout): the RUNNING slot is handed to OpenWrt's
 #    sysupgrade, which writes it and keeps the settings; the other slot is not written. Before that hand-over the script's one
 #    possible write, on two slots and only after `sysupgrade -T` accepted the image, is max_kernel_size, raised (fw_setenv,
@@ -65,8 +69,41 @@
 #   /tmp/fw.bin and a *sysupgrade*.bin are both there, or two *sysupgrade*.bin: name the one to install).
 #   --go and --fix-bootcmd are accepted and change nothing (installing and fixing bootcmd are what it does anyway); --trial and
 #   --commit are refused (rc 3).
+#   sh install.sh [IMAGE] [OPTIONS] --machine   the same run, and records for a program on a PC (below)
+# MACHINE RECORDS (--machine) — the contract a PC program is written against. Every human line stays exactly as it is; the run
+#   ALSO prints on stdout, one per line, "@pp " followed by one JSON object (strings escape backslash, double quote and every
+#   control character; no record holds an identity value: no serial, password, LOID or MAC). Without --machine none prints.
+#   type     when                                   fields
+#   facts    once, after the read-only checks      script, version, board (null: not known), layout {kind two_slots ·
+#            (absent when refused before them)      one_slot, mtdparts}, running_slot {id 0 · 1, name image0 · image1}
+#                                                   (null: a one-slot layout), target, image {path, bytes, md5,
+#                                                   kernel_span}, ours, release, upgrade_in_place, experimental (false),
+#                                                   experimental_text (null), backup {required 0, verified [], complete
+#                                                   true: this script needs no copy on a PC}, boot_env {name: value}
+#   plan     once, before the first write, and     mode (install · upgrade · copy), dry_run, steps [{id, text, done}] in
+#            in a dry run                           order (the ids of the step records; done: the run will find the step
+#                                                   done and skip it), flash [{region, dev, bytes, md5, by, write}] in
+#                                                   order, boot_settings [{key, now, to}] in order, runtime [changes that
+#                                                   last until the next restart], backup (the --backup folder, or null),
+#                                                   next_boot {id, name} (null: a one-slot layout), restart (script: the
+#                                                   run or sysupgrade restarts the stick · none: nothing restarts it),
+#                                                   restart_command (null: a restart is never left to the user here),
+#                                                   address (null = the address it has now), undo [commands],
+#                                                   settings_kept
+#   step     at the start and the end of a stage   id (compare · image_test · max_kernel_size · handover · copy · backup ·
+#                                                   watchdog · write_slot · write_env · check_env · restart), state (start ·
+#                                                   done · failed). copy and restart have no done: what they start ends the
+#                                                   run; a stage found done already has no start
+#   refused  when it refuses                        code (2 refused · 3 usage), reason (the sentence), command (the one
+#                                                   command the sentence names, or null)
+#   end      last                                   rc (null when the run ends in another program: handed_to), outcome
+#                                                   (done · dry · refused · stopped), heading, changed [lines], not_done
+#                                                   [lines], now, next, back (the way back, or null), error, handed_to,
+#                                                   verified ([]: the conversion scripts' field)
 # EXIT 0 ok · 1 a write/verify failed (the message says what state the unit is in) · 2 refused, nothing written · 3 usage ·
-#      129 / 130 / 143 stopped by a signal (HUP / INT / TERM; the closing account says where it stopped)
+#      129 / 130 / 143 stopped by a signal (HUP / INT / TERM; the closing account says where it stopped). The in-place
+#      upgrade ends with 0 once sysupgrade has handed over (whatever the running firmware's sysupgrade said about it), 1 when
+#      sysupgrade stopped before that; the free-slot copy ends with the flash engine's own code
 #
 # THE MODEL'S BASIS: the select_image script of the Huawei and the ALU U-Boot envs (the same chain). fw_setenv and reboot:
 # /usr/sbin/fw_setenv and /sbin/reboot on every Falcon firmware, both on its login PATH.
@@ -79,7 +116,7 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/libexec/omci-ng:/opt/lantiq/bin:$PATH
 export PATH
 
 ME=install
-VERSION=5.7
+VERSION=5.10
 LOCK=/tmp/ma5671a_flash.lock
 MARK=/tmp/ma5671a_mtd.done
 MLOG=/tmp/ma5671a_mtd.log
@@ -92,16 +129,108 @@ EXP_IMG1_HEX=00800000           # image1 at 0x800000 8192 KiB
 MAX_KERNEL_INITRAMFS=3145728
 
 say()  { echo "[$ME] $*"; }
-die()  { echo "[$ME] ERROR: $2" >&2; exit "$1"; }
+# die RC SENTENCE [COMMAND]: COMMAND = the one command the sentence names (the machine record's; the sentence is unchanged)
+die()  { echo "[$ME] ERROR: $2" >&2; pp_refused "$1" "$2" "${3:-}"; exit "$1"; }
 h2d()  { printf '%d' "0x$1"; }
+# imgw NAME: a partition name as a sentence says it ("image1" -> "image 1"; any other name as it is)
+imgw() { case "$1" in image[0-9]) printf 'image %s' "${1#image}" ;; *) printf '%s' "$1" ;; esac; }
+
+# ---------------------------------------------------------------- --machine: the records (the table in the header)
+# One line each on stdout, "@pp " and a JSON object, printed beside the human lines from the same variables. They go to fd 3, a
+# copy of stdout taken here, so that a record made inside a $( ) reaches the reader too; the jobs started in the background
+# close it (3>&-). Without --machine PP stays 0: nothing below prints and fd 3 is never opened.
+PP=0
+for _a in "$@"; do if [ "$_a" = --machine ]; then PP=1; fi; done
+PP_SED=""; PP_STEP=""; PP_FACTS=0; PP_SEC=""; PP_HEAD=""; PP_NOW=""; PP_NEXT=""; PP_BACK=""; PP_MSG=""; PP_HANDED=""; PP_EXEC=0
+if [ "$PP" = 1 ]; then
+	exec 3>&1
+	# the sed script that writes each control character as JSON does (tab \t, CR \r, the others \u00XX; a newline joins lines)
+	_i=1
+	while [ "$_i" -lt 32 ]; do
+		case "$_i" in
+			9) PP_SED="$PP_SED;s/$(printf '\011')/\\\\t/g" ;;
+			10) ;;
+			13) PP_SED="$PP_SED;s/$(printf '\015')/\\\\r/g" ;;
+			*) PP_SED="$PP_SED;s/$(printf "\\$(printf '%03o' "$_i")")/\\\\u00$(printf '%02x' "$_i")/g" ;;
+		esac
+		_i=$(( _i + 1 ))
+	done
+	PP_SED=${PP_SED#;}
+fi
+# pp_s VALUE: a JSON string · pp_sn VALUE: the same, null when empty · pp_n VALUE: a JSON number, null when not one · pp_b 0|1
+pp_s() {
+	printf '"'
+	printf '%s\n' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "$PP_SED" | {
+		_pf=1; while IFS= read -r _pl; do if [ "$_pf" = 0 ]; then printf '\\n'; fi; _pf=0; printf '%s' "$_pl"; done; }
+	printf '"'
+}
+pp_sn() { if [ -z "$1" ]; then printf 'null'; else pp_s "$1"; fi; }
+pp_n() { case "$1" in ""|*[!0-9]*|0?*) printf 'null' ;; *) printf '%s' "$1" ;; esac; }
+pp_b() { if [ "$1" = 1 ]; then printf 'true'; else printf 'false'; fi; }
+# pp_lines TEXT: its lines, leading blanks dropped, empty ones left out, as a JSON list of strings
+pp_lines() {
+	printf '%s\n' "$1" | {
+		_pc=""; printf '['
+		while IFS= read -r _pl; do
+			while :; do case "$_pl" in " "*) _pl=${_pl# } ;; *) break ;; esac; done
+			if [ -z "$_pl" ]; then continue; fi
+			printf '%s%s' "$_pc" "$(pp_s "$_pl")"; _pc=,
+		done
+		printf ']'; }
+}
+# pp_sentence TEXT: TEXT as a record's sentence — its first letter a capital, a full stop at its end ("" stays "")
+pp_sentence() {
+	if [ -z "$1" ]; then return 0; fi
+	_ps1=$(printf '%s' "$1" | cut -c1 | tr 'a-z' 'A-Z'); _psr=${1#?}
+	case "$1" in *[.!?]) printf '%s%s' "$_ps1" "$_psr" ;; *) printf '%s%s.' "$_ps1" "$_psr" ;; esac
+}
+pp_rec() { if [ "$PP" = 1 ]; then printf '@pp {"type":"%s"%s}\n' "$1" "${2:+,$2}" >&3; fi; return 0; }
+pp_step() { # ID start|done|failed
+	[ "$PP" = 1 ] || return 0
+	if [ "$2" = start ]; then PP_STEP=$1; elif [ "$PP_STEP" = "$1" ]; then PP_STEP=""; fi
+	pp_rec step "\"id\":$(pp_s "$1"),\"state\":\"$2\""
+}
+pp_refused() { # RC SENTENCE COMMAND (from die)
+	[ "$PP" = 1 ] || return 0
+	PP_MSG=$2
+	case "$1" in 2|3) pp_rec refused "\"code\":$1,\"reason\":$(pp_s "$2"),\"command\":$(pp_sn "$3")" ;; esac
+	return 0
+}
+# pp_acc LINE: a line of the closing account as acc_line prints it — the heading, Now and Next are kept for the end record
+pp_acc() {
+	[ "$PP" = 1 ] || return 0
+	case "$PP_SEC:$1" in
+		*:"---- what this run did ----") PP_SEC=head ;;
+		head:*) PP_HEAD=$1; PP_SEC=body ;;
+		*:"Now: "*) PP_NOW=${1#Now: }; PP_SEC=now ;;
+		*:"Next: "*) PP_NEXT=${1#Next: }; PP_SEC=next ;;
+		*:"Changed:"*|*:"Not done:"*) PP_SEC=body ;;
+		now:"  "*) PP_NOW="$PP_NOW ${1#  }" ;;
+		next:"  "*) PP_NEXT="$PP_NEXT ${1#  }" ;;
+	esac
+	return 0
+}
+# pp_end RC: the last record, from the closing account's own variables (acc_print's _ch and _todo, ACC_KIND); a step still
+# open when the run ends with an error is closed as failed first
+pp_end() {
+	[ "$PP" = 1 ] || return 0
+	if [ -n "$PP_STEP" ] && [ "$1" != 0 ]; then pp_step "$PP_STEP" failed; fi
+	_pt=""; if [ "${ACC_KIND:-}" = stopped ]; then _pt=${_todo:-}; fi
+	_prc=$(pp_n "$1"); if [ "$PP_EXEC" = 1 ]; then _prc=null; fi
+	PP_HEAD=$(pp_sentence "$PP_HEAD"); PP_NOW=$(pp_sentence "$PP_NOW"); PP_NEXT=$(pp_sentence "$PP_NEXT")
+	pp_rec end "\"rc\":$_prc,\"outcome\":$(pp_sn "${ACC_KIND:-}"),\"heading\":$(pp_sn "$PP_HEAD"),\"changed\":$(pp_lines "${_ch:-}"),\"not_done\":$(pp_lines "$_pt"),\"now\":$(pp_sn "$PP_NOW"),\"next\":$(pp_sn "$PP_NEXT"),\"back\":$(pp_sn "$PP_BACK"),\"error\":$(pp_sn "$PP_MSG"),\"handed_to\":$(pp_sn "$PP_HANDED"),\"verified\":[]"
+	PP=0
+	return 0
+}
 
 # ---------------------------------------------------------------- the closing account: what THIS run did, on every exit path
 # Printed ONCE, after every other message: the outcome; each change made, in the order done, as it was and as it is (read back);
 # the planned steps not reached; the state the stick is left in, from what was read back; what happens next and the one way
 # back. Each change is recorded when its step has completed and been checked — in this shell, never in a pipeline or a $( )
 # (their variables die with them): the env writes, which run in a pipeline, are read back here instead. The EXIT trap prints
-# it (a refusal, a failure, set -e, a signal); the two ends that never return (exec of another program, the restart) call
-# acc_print first. stdout when the run ends with 0, else stderr (beside the error it follows).
+# it (a refusal, a failure, set -e, a signal); the ends that never return (exec of the flash engine, the restart) call
+# acc_print first, and the hand-over to sysupgrade prints it once sysupgrade has returned (it says which way it went). stdout
+# when the run ends with 0, else stderr (beside the error it follows).
 ACC_CHANGED=""        # one line per change, in order
 ACC_MODE=check        # check (nothing planned yet) · dry · upgrade · copy · install
 ACC_STEP=""           # the step running now (named in a STOPPED heading)
@@ -110,11 +239,13 @@ ACC_SHOWN=0
 ACC_FLASH=""          # the free slot's write: started · ok · same · failed · badread
 ACC_ENV=0             # 1 once the env writes began
 ACC_REBOOT=0          # 1 once the restart was started
+ACC_SU=""             # the hand-over to sysupgrade: handed · failed (SU_RC: its exit code)
+SU_RC=0
 acc_changed() { ACC_CHANGED="${ACC_CHANGED}$1
 "; }
 # acc_short VALUE: a value as the account shows it (a long one cut, so that every line stays under 100 characters)
 acc_short() { if [ "${#1}" -gt 44 ]; then printf '%s...' "$(printf '%s' "$1" | cut -c1-40)"; else printf '%s' "${1:-<unset>}"; fi; }
-acc_line() { if [ "$ACC_FD" = 2 ]; then echo "[$ME] $*" >&2; else echo "[$ME] $*"; fi; }
+acc_line() { if [ "$ACC_FD" = 2 ]; then echo "[$ME] $*" >&2; else echo "[$ME] $*"; fi; pp_acc "$*"; }
 acc_print() { # RC
 	[ "$ACC_SHOWN" = 0 ] || return 0
 	ACC_SHOWN=1
@@ -124,11 +255,11 @@ acc_print() { # RC
     $ACC_SAVED
 $_ch"; fi
 	case "$ACC_FLASH" in
-		started) _ch="$_ch  $FREE_NAME: being erased and written by a job that goes on in the background (not checked)
+		started) _ch="$_ch  $(imgw "$FREE_NAME"): being erased and written by a job that goes on in the background (not checked)
 " ;;
-		failed) _ch="$_ch  $FREE_NAME: erased and written, but the write reported a failure (not usable)
+		failed) _ch="$_ch  $(imgw "$FREE_NAME"): erased and written, but the write reported a failure (not usable)
 " ;;
-		badread) _ch="$_ch  $FREE_NAME: written, but it does not read back equal to the image (not usable)
+		badread) _ch="$_ch  $(imgw "$FREE_NAME"): written, but it does not read back equal to the image (not usable)
 " ;;
 	esac
 	# the env writes: what each planned variable holds NOW (read back), against what it held before this run
@@ -147,7 +278,7 @@ $_ch"; fi
 		_todo=$(echo "${PLAN:-}" | while read -r _n _v; do if [ -n "$_n" ]; then echo "  boot setting $_n -> $(acc_short "$_v")"; fi; done)
 	fi
 	if [ "$ACC_MODE" = install ] && [ "$1" != 0 ]; then
-		case "$ACC_FLASH" in ok|same) ;; *) _todo="  $FREE_NAME: the new firmware, read back equal
+		case "$ACC_FLASH" in ok|same) ;; *) _todo="  $(imgw "$FREE_NAME"): the new firmware, read back equal
 $_todo" ;; esac
 		_todo="$_todo
   restart into the new firmware"
@@ -159,13 +290,17 @@ $_todo" ;; esac
 	else ACC_KIND=stopped; fi
 	acc_line "---- what this run did ----"
 	case "$ACC_KIND:$ACC_MODE" in
-		done:upgrade) acc_line "done: handed over to sysupgrade, which goes on by itself (its end is not seen here)" ;;
+		done:upgrade) acc_line "done: handed over to sysupgrade, which goes on by itself (its end is not seen here)"
+			if [ "${SU_RC:-0}" != 0 ]; then
+				acc_line "  The \"Command failed ... (Connection failed)\" line above is how the firmware running now reports"
+				acc_line "  that hand-over (sysupgrade rc $SU_RC): it is not an error."
+			fi ;;
 		done:copy) acc_line "done: handed over to the flash engine (its own result follows)" ;;
 		done:*) acc_line "done" ;;
 		dry:*) acc_line "dry run: nothing was changed on the flash" ;;
-		refused:*) acc_line "nothing was changed (refused: the reason is above)" ;;
-		*) if [ -n "$ACC_SIG" ]; then acc_line "STOPPED PART-WAY: $ACC_SIG${ACC_STEP:+ while $ACC_STEP}"
-			else acc_line "STOPPED PART-WAY${ACC_STEP:+ while $ACC_STEP} (the error is above)"; fi ;;
+		refused:*) acc_line "nothing was changed: the installation was refused" ;;
+		*) if [ -n "$ACC_SIG" ]; then acc_line "Stopped part-way: $ACC_SIG${ACC_STEP:+ while $ACC_STEP}"
+			else acc_line "Stopped part-way${ACC_STEP:+ while $ACC_STEP}"; fi ;;
 	esac
 	if [ -z "$_ch" ]; then acc_line "Changed: nothing"
 	else acc_line "Changed:"; printf '%s\n' "$_ch" | while IFS= read -r _l; do if [ -n "$_l" ]; then acc_line "$_l"; fi; done; fi
@@ -173,6 +308,7 @@ $_todo" ;; esac
 		acc_line "Not done:"; printf '%s\n' "$_todo" | while IFS= read -r _l; do if [ -n "$_l" ]; then acc_line "$_l"; fi; done
 	fi
 	acc_state "$1"
+	pp_end "$1"
 	return 0
 }
 # acc_old NAME: what an env variable held before this run's writes (the values read when the plan was made)
@@ -184,71 +320,75 @@ acc_old() {
 }
 # acc_state RC: the "Now:" and "Next:" lines — what the stick will start, from what this run read back, and what comes next
 acc_state() {
-	_back="  to go back to the old firmware: ${FWS:-fw_setenv} committed_image ${RUN:-?} ; reboot"
+	_backc="${FWS:-fw_setenv} committed_image ${RUN:-?} ; reboot"
+	_back="  to go back to the old firmware: $_backc"
 	_mode=$ACC_MODE; if [ "$ACC_KIND" = refused ]; then _mode=check; fi
 	case "$_mode" in
 	check|dry)
 		acc_line "Now: as before this run: nothing on the flash or in the boot settings was written."
 		if [ "$ACC_MODE" = dry ] && [ "$1" = 0 ]; then acc_line "Next: nothing restarts. To install, run the same command without --dry-run."
-		else acc_line "Next: nothing restarts. What to do is in the message above."; fi ;;
+		else acc_line "Next: nothing restarts. What to do is said with the refusal."; fi ;;
 	upgrade)
 		if [ "$1" = 0 ] && [ -z "$ACC_SIG" ] && [ -z "$RUN" ]; then
-			acc_line "Now: sysupgrade takes over now with $IMAGE: it writes the module's one firmware slot, keeps the"
+			acc_line "Now: sysupgrade takes over now with $IMAGE: it writes the module's single firmware image, keeps the"
 			acc_line "  settings and restarts. This script does not see its end."
 			acc_line "Next: it restarts by itself (about 3 minutes) on the same address. GPON > About on the web page"
-			acc_line "  shows the revision it runs then. There is no second firmware slot to go back to."
+			acc_line "  shows the revision it runs then. There is no second firmware image to go back to."
 		elif [ "$1" = 0 ] && [ -z "$ACC_SIG" ]; then
-			acc_line "Now: sysupgrade takes over now with $IMAGE: it writes image$RUN (the slot this firmware runs from),"
-			acc_line "  keeps the settings and restarts. This script does not see its end. image$FREE is not touched."
+			acc_line "Now: sysupgrade takes over now with $IMAGE: it writes image $RUN (the image this firmware runs from),"
+			acc_line "  keeps the settings and restarts. This script does not see its end. Image $FREE is not touched."
 			if [ "${NEXT_OTHER:-0}" = 1 ]; then
-				acc_line "Next: it restarts by itself (about 3 minutes) into image$FREE, which committed_image selects — not"
+				acc_line "Next: it restarts by itself (about 3 minutes) into image $FREE, which committed_image selects — not"
 				acc_line "  the new firmware. To start the new firmware then: ${FWS:-fw_setenv} committed_image $RUN ; reboot"
-				if [ -n "${ACC_OTHER:-}" ]; then acc_line "  image$FREE holds \"$ACC_OTHER\" (its header, read now)."
-				else acc_line "  image$FREE holds no firmware image (its header, read now)."; fi
+				if [ -n "${ACC_OTHER:-}" ]; then acc_line "  Image $FREE holds \"$ACC_OTHER\" (its header, read now)."
+				else acc_line "  Image $FREE holds no firmware image (its header, read now)."; fi
 			else
 				acc_line "Next: it restarts by itself (about 3 minutes) on the same address. GPON > About on the web page"
 				acc_line "  shows the revision it runs then."
 				if [ -n "${ACC_OTHER:-}" ]; then
-					acc_line "  image$FREE holds \"$ACC_OTHER\" (its header, read now); to start it instead:"
-					acc_line "  ${FWS:-fw_setenv} committed_image $FREE ; reboot"
-				else acc_line "  image$FREE holds no firmware image: there is no second firmware to go back to."; fi
+					acc_line "  Image $FREE holds \"$ACC_OTHER\" (its header, read now); to start it instead:"
+					acc_line "  ${FWS:-fw_setenv} committed_image $FREE ; reboot"; PP_BACK="${FWS:-fw_setenv} committed_image $FREE ; reboot"
+				else acc_line "  Image $FREE holds no firmware image: there is no second firmware to go back to."; fi
 			fi
 		else
-			_this="this firmware (image$RUN)"; if [ -z "$RUN" ]; then _this="this firmware"; fi
-			acc_line "Now: sysupgrade was not started; $_this is untouched and starts again at the next"
+			_this="this firmware (image $RUN)"; if [ -z "$RUN" ]; then _this="this firmware"; fi
+			if [ "${ACC_SU:-}" = failed ]; then acc_line "Now: sysupgrade stopped before it took over; $_this is untouched and starts again at the next"
+			else acc_line "Now: sysupgrade was not started; $_this is untouched and starts again at the next"; fi
 			acc_line "  power-up. max_kernel_size reads '$(acc_short "$(getenv max_kernel_size)")' (read back)."
 			acc_line "Next: nothing restarts. Safest next step: run the same command again."
 		fi ;;
 	copy)
-		acc_line "Now: the flash engine was started: it copies this firmware (image$RUN) with the settings to image$FREE"
-		acc_line "  and prints its own result below. image$RUN keeps starting at the next power-up."
+		acc_line "Now: the flash engine was started: it copies this firmware (image $RUN) with the settings to image $FREE"
+		acc_line "  and prints its own result. Image $RUN keeps starting at the next power-up."
 		acc_line "Next: no restart. To start the copy once it is done: ${FWS:-fw_setenv} committed_image $FREE ; reboot" ;;
 	install)
 		if [ "$ACC_ENV" = 1 ]; then
 			_nb=$(predict "$(bootmode "$(getenv bootcmd)")" "$(getenv committed_image)" "$(getenv image0_is_valid)" "$(getenv image1_is_valid)")
 			case "$_nb" in
-				"$FREE") acc_line "Now: image$FREE, the new firmware, starts at the next power-up (read back)." ;;
-				"$RUN") acc_line "Now: image$RUN, the old firmware, still starts at the next power-up (read back)." ;;
-				*) acc_line "Now: the boot settings, read back, do not say which slot starts at the next power-up." ;;
+				"$FREE") if free_ready_now; then acc_line "Now: image $FREE, the new firmware, starts at the next power-up (read back)."
+					else acc_line "Now: the boot settings, read back, start image $FREE at the next power-up without everything it"
+						acc_line "  needs (max_kernel_size, addmtdparts$FREE, kernel${FREE}_offs): it would not start."; fi ;;
+				"$RUN") acc_line "Now: image $RUN, the old firmware, still starts at the next power-up (read back)." ;;
+				*) acc_line "Now: the boot settings, read back, do not say which image starts at the next power-up." ;;
 			esac
 		else
 			case "${NOW_NORMAL:-?}" in
-				0|1) acc_line "Now: the boot settings are as they were (none written): image$NOW_NORMAL starts at the next power-up." ;;
-				*) acc_line "Now: the boot settings are as they were (none written): the stick starts as it did before." ;;
+				0|1) acc_line "Now: the boot settings are as they were (none written): image $NOW_NORMAL starts at the next power-up." ;;
+				*) acc_line "Now: the boot settings are as they were (none written): the module starts as it did before." ;;
 			esac
 			case "$ACC_FLASH" in
-				ok|same) acc_line "  $FREE_NAME holds the new firmware, read back equal, but nothing starts it yet." ;;
-				started) acc_line "  $FREE_NAME is still being written by a job that goes on in the background (not checked)." ;;
-				failed|badread) acc_line "  $FREE_NAME does not hold a usable firmware now." ;;
+				ok|same) acc_line "  $(imgw "$FREE_NAME") holds the new firmware, read back equal, but nothing starts it yet." ;;
+				started) acc_line "  $(imgw "$FREE_NAME") is still being written by a job that goes on in the background (not checked)." ;;
+				failed|badread) acc_line "  $(imgw "$FREE_NAME") does not hold a usable firmware now." ;;
 			esac
 		fi
-		acc_line "  image$RUN, the firmware that was running, is untouched."
+		acc_line "  Image $RUN, the firmware that was running, is untouched."
 		if [ "$1" = 0 ] && [ "$ACC_REBOOT" = 1 ]; then
 			acc_line "Next: it restarts by itself in about a second; in about 2 minutes: ssh root@$OUR_IP"
-			acc_line "$_back"
+			acc_line "$_back"; PP_BACK=$_backc
 		elif [ "$ACC_FLASH" = started ]; then
 			acc_line "Next: nothing restarts. Wait about five minutes for the background write to end, then run the"
-			acc_line "  same command again: it reads the slot back and goes on."
+			acc_line "  same command again: it reads the image back and goes on."
 		else
 			acc_line "Next: nothing restarts by itself. Safest next step: run the same command again (it writes only what"
 			acc_line "  is missing); if it stops at the same step again, send this output."
@@ -322,10 +462,11 @@ while [ $# -gt 0 ]; do
 		--trial|--commit) die 3 "$1 no longer exists: every install now starts the new firmware for good and prints how to go back" ;;
 		--free-slot) FREE_SLOT=1 ;;
 		--go|--fix-bootcmd) ;;                      # accepted, no effect: installing and fixing bootcmd are what it does anyway
+		--machine) ;;                               # the records (taken before this loop: PP)
 		--backup) shift; [ $# -gt 0 ] || die 3 "--backup needs a directory"; BACKUP="$1" ;;
 		--backup=*) BACKUP="${1#--backup=}" ;;
 		-h|--help) usage 0 ;;
-		-*) die 3 "unknown option $1 (try: sh $0 --help)" ;;
+		-*) die 3 "unknown option $1 (try: sh $0 --help)" "sh $0 --help" ;;
 		*) [ -z "$IMAGE" ] || die 3 "more than one image given ($IMAGE, $1)"; IMAGE="$1" ;;
 	esac
 	shift
@@ -334,7 +475,7 @@ done
 # Every tool used is checked here — nothing optional is assumed (a stock busybox may lack od/xxd/cmp/tr/…; the reference ALU
 # dump ships busybox 1.19.4 with hexdump but no od/xxd). Required: the env tools, md5sum, dd, sed, cut, wc, sleep (+ mtd below).
 for t in fw_printenv fw_setenv sed cut wc dd md5sum sleep; do
-	command -v "$t" >/dev/null 2>&1 || die 2 "required tool '$t' not found on this firmware — refusing (send the maintainer: busybox --list)"
+	command -v "$t" >/dev/null 2>&1 || die 2 "required tool '$t' not found on this firmware — refusing (send the maintainer: busybox --list)" "busybox --list"
 done
 if command -v id >/dev/null 2>&1; then [ "$(id -u)" = 0 ] || die 2 "must run as root"; fi
 FW_PRINTENV=$(command -v fw_printenv); FW_SETENV=$(command -v fw_setenv)
@@ -378,6 +519,58 @@ mks_read() {
 	if [ -z "$MKS_CUR" ]; then MKS_CUR=0; else case "$MKS_CUR_HEX" in 0x*) MKS_PFX=0x ;; esac; fi
 }
 
+# ---------------------------------------------------------------- the machine records' facts and plan (install.sh's)
+PP_BOARD=""
+# pp_env NAME: a boot setting as this run read it (the variable it decided from when there is one, else the env)
+pp_env() {
+	case "$1" in
+		bootcmd) printf '%s' "${BOOTCMD-$(getenv bootcmd)}" ;; flash_flash) printf '%s' "${FLASH_FLASH-$(getenv flash_flash)}" ;;
+		select_image) printf '%s' "${SELECT-$(getenv select_image)}" ;; boot_image) printf '%s' "${BOOT_IMAGE-$(getenv boot_image)}" ;;
+		committed_image) printf '%s' "${COMMITTED-$(getenv committed_image)}" ;; image0_is_valid) printf '%s' "${V0-$(getenv image0_is_valid)}" ;;
+		image1_is_valid) printf '%s' "${V1-$(getenv image1_is_valid)}" ;; max_kernel_size) printf '%s' "${MKS_CUR_HEX-$(getenv max_kernel_size)}" ;;
+		*) getenv "$1" ;;
+	esac
+	return 0
+}
+# the boot settings a plan of this script depends on — never an identity variable
+PP_ENV_NAMES="bootcmd flash_flash select_image boot_image boot_image0 boot_image1 kernel0_from_sf kernel1_from_sf committed_image image0_is_valid image1_is_valid max_kernel_size kernel0_offs kernel1_offs addmtdparts0 addmtdparts1 ipaddr flash_bad ver"
+pp_facts() { # TARGET: once, after the read-only checks
+	[ "$PP" = 1 ] && [ "$PP_FACTS" = 0 ] || return 0
+	PP_FACTS=1
+	_pe=""; for _k in $PP_ENV_NAMES; do _pe="$_pe${_pe:+,}$(pp_s "$_k"):$(pp_sn "$(pp_env "$_k")")"; done
+	_pk=two_slots; if [ "$ONE_SLOT" = 1 ]; then _pk=one_slot; fi
+	pp_rec facts "\"script\":\"install.sh\",\"version\":$(pp_s "$VERSION"),\"board\":$(pp_sn "$PP_BOARD"),\"layout\":{\"kind\":\"$_pk\",\"mtdparts\":$(pp_sn "$MP")},\"running_slot\":$(pp_slot "$RUN"),\"target\":$(pp_sn "$1"),\"image\":{\"path\":$(pp_s "$IMAGE"),\"bytes\":$(pp_n "$IMG_SIZE"),\"md5\":$(pp_sn "$(pp_md5)"),\"kernel_span\":$(pp_n "${KSPAN:-}")},\"ours\":$(pp_b "$OURS"),\"release\":$(pp_sn "$_rev"),\"upgrade_in_place\":$(pp_b "$UPGRADE"),\"experimental\":false,\"experimental_text\":null,\"backup\":{\"required\":0,\"verified\":[],\"complete\":true},\"boot_env\":{$_pe}"
+}
+# pp_md5: the image's md5 — the free-slot install's own (IMG_MD5) once it has it; before that (the in-place upgrade, the copy)
+# read for the record alone
+pp_md5() { if [ -n "${IMG_MD5:-}" ]; then printf '%s' "$IMG_MD5"; else md5sum "$IMAGE" | cut -d' ' -f1; fi; }
+# pp_plan MODE FLASH SETTINGS RUNTIME NEXT_BOOT RESTART ADDRESS UNDO KEPT STEPS: once, before the first write (and in a dry
+# run); FLASH / SETTINGS / RUNTIME / UNDO / STEPS are JSON lists already, NEXT_BOOT a slot number or empty, RESTART script ·
+# none, KEPT 0 / 1
+pp_plan() {
+	[ "$PP" = 1 ] || return 0
+	pp_rec plan "\"mode\":\"$1\",\"dry_run\":$(pp_b "$DRY"),\"steps\":${10},\"flash\":$2,\"boot_settings\":$3,\"runtime\":$4,\"backup\":$(pp_sn "$BACKUP"),\"next_boot\":$(pp_slot "$5"),\"restart\":\"$6\",\"restart_command\":null,\"address\":$(pp_sn "$7"),\"undo\":$8,\"settings_kept\":$(pp_b "$9")"
+}
+# pp_slot N: a slot as {id, name} (its number, and image<N> as the lines name it), null when N is not 0 / 1
+pp_slot() { case "$1" in 0|1) printf '{"id":%s,"name":"image%s"}' "$1" "$1" ;; *) printf 'null' ;; esac; }
+# pp_st ID TEXT DONE: one planned step {id, text, done} (DONE 0 / 1), with a comma before it when PP_SC is one (the caller
+# sets PP_SC after the first: a $( ) cannot)
+pp_st() { printf '%s{"id":%s,"text":%s,"done":%s}' "$PP_SC" "$(pp_s "$1")" "$(pp_s "$2")" "$(pp_b "$3")"; }
+# pp_region NAME DEV BY WRITE: one flash region of a plan (the image file's bytes and md5)
+pp_region() { printf '[{"region":%s,"dev":%s,"bytes":%s,"md5":%s,"by":%s,"write":%s}]' "$(pp_s "$1")" "$(pp_sn "$2")" "$(pp_n "$IMG_SIZE")" "$(pp_sn "$(pp_md5)")" "$(pp_s "$3")" "$(pp_b "$4")"; }
+# pp_settings: the free-slot install's env writes, PLAN in its order, each with what it holds now (acc_old: the account's own)
+pp_settings() {
+	_ps=""
+	while read -r _n _v; do
+		if [ -z "$_n" ]; then continue; fi
+		_ps="$_ps${_ps:+,}{\"key\":$(pp_s "$_n"),\"now\":$(pp_sn "$(acc_old "$_n")"),\"to\":$(pp_s "$_v")}"
+	done <<EOF
+$PLAN
+EOF
+	printf '[%s]' "$_ps"
+}
+pp_list1() { if [ -z "$1" ]; then printf '[]'; else printf '[%s]' "$(pp_s "$1")"; fi; }
+
 # ---------------------------------------------------------------- the Nokia G-010S-A: only once converted
 # The Nokia G-010S-A (a CIG board): U-Boot 2015.04-lantiq-gpon-1.3.6.1; two 6 MiB slots
 # then Nokia's configfs / logfs / ri / sfp / ribackup; a select_image that picks the slot from commit / next_active (a one-shot
@@ -402,16 +595,17 @@ cig_check() {
 	case "$_sel" in *'setenv c_img $committed_image'*'image1_is_valid = 0'*'setenv boot_fail 0;exit 0') _conv=1 ;; esac
 	if [ "$_cig" = 1 ] && [ "$_seen" = ", U-Boot 2015.04" ]; then
 		# the one build the firmware's board table knows (omng_board_gen.h): another 1.3.x would start on the default row's pins
-		case "$(getenv ver)" in *"U-Boot 2015.04-lantiq-gpon-1.3.6.1 ("*) ;; *) die 2 "this Nokia G-010S-A's boot loader build ($(getenv ver)) is not the one our firmware knows (1.3.6.1): the firmware would start it with the wrong pins. Nothing was written. Send this line with the report so it can be added." ;; esac
-		[ "$_conv" = 1 ] || die 2 "this Nokia G-010S-A is converted, but its boot loader would switch slots by itself after eight starts (select_image lost its boot counter reset). Nothing was written. Run: sh g010sa.sh convert (it puts the reset back)"
-		[ "$(getenv kernel1_offs)" = 0x800000 ] || die 2 "this Nokia G-010S-A's boot loader reads image1 at $(getenv kernel1_offs), not 0x800000: the conversion is incomplete. Nothing was written. Run: sh g010sa.sh status"
+		case "$(getenv ver)" in *"U-Boot 2015.04-lantiq-gpon-1.3.6.1 ("*) ;; *) die 2 "this Nokia G-010S-A's boot loader build ($(getenv ver)) is not the one Peter-Pon knows (1.3.6.1): the firmware would start it with the wrong pins. Nothing was written. Send this line with the report so it can be added." ;; esac
+		[ "$_conv" = 1 ] || die 2 "this Nokia G-010S-A is converted, but its boot loader would switch images by itself after eight starts (select_image lost its boot counter reset). Nothing was written. Run: sh g010sa.sh convert (it puts the reset back)" "sh g010sa.sh convert"
+		[ "$(getenv kernel1_offs)" = 0x800000 ] || die 2 "this Nokia G-010S-A's boot loader reads image 1 at $(getenv kernel1_offs), not 0x800000: the conversion is incomplete. Nothing was written. Run: sh g010sa.sh status" "sh g010sa.sh status"
 		say "a Nokia G-010S-A converted to the two-slot layout: installing as on a G-010S-P"
+		PP_BOARD="Nokia G-010S-A, converted to the two-slot layout"
 		return 0
 	fi
 	if [ "$_cig" = 1 ] && [ "$_conv" = 1 ] && [ "$(getenv addmtdparts0)" = "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8192k(image1)" ]; then
-		die 2 "this Nokia G-010S-A's conversion is written but not started yet: reboot, then run install.sh again. Nothing was written."
+		die 2 "this Nokia G-010S-A's conversion is written but not started yet: reboot, then run install.sh again. Nothing was written." "reboot"
 	fi
-	die 2 "this stick is a Nokia G-010S-A (${_seen#, }). Our firmware needs its flash converted first (its slots are 6 MiB and its boot loader switches slots by itself): see G010SA.txt and g010sa.sh, which keep a backup to go back. Nothing was written."
+	die 2 "this module is a Nokia G-010S-A (${_seen#, }). Peter-Pon needs its flash converted first (its images are 6 MiB and its boot loader switches images by itself): see G010SA.txt and g010sa.sh, which keep a backup to go back. Nothing was written."
 }
 cig_check
 
@@ -443,24 +637,24 @@ esac
 case "$RUN:$MP" in :*"(linux)"*) case "$MP" in *"(image0)"*|*"(image1)"*) ;; *) ONE_SLOT=1 ;; esac ;; esac
 if [ "$ONE_SLOT" = 1 ] && [ "$UPGRADE" = 0 ]; then
 	if [ "$OURS" = 1 ] && [ "$FREE_SLOT" = 1 ]; then
-		die 2 "this module has one firmware slot: there is no other slot to install into, so --free-slot cannot be done here. Without --free-slot, install.sh upgrades the running firmware in place (it keeps the settings). Nothing was written."
+		die 2 "this module has a single firmware image: there is no other image to install into, so --free-slot cannot be done here. Without --free-slot, install.sh upgrades the running firmware in place (it keeps the settings). Nothing was written." "sh $0"
 	fi
-	die 2 "this module has one firmware slot: there is no other slot to install into. To upgrade the firmware it runs: sysupgrade /tmp/<the .bin file> (it keeps the settings). Nothing was written."
+	die 2 "this module has a single firmware image: there is no other image to install into. To upgrade the firmware it runs: sysupgrade /tmp/<the .bin file> (it keeps the settings). Nothing was written." "sysupgrade /tmp/<the .bin file>"
 fi
-[ -n "$RUN" ] || [ "$ONE_SLOT" = 1 ] || die 2 "the kernel command line names no booted slot (mtdparts= without linux/image0/image1) — not a flash boot of the expected layout; refusing"
+[ -n "$RUN" ] || [ "$ONE_SLOT" = 1 ] || die 2 "the kernel command line names no booted image (mtdparts= without linux/image0/image1) — not a flash boot of the expected layout; refusing"
 FREE=""; FREE_NAME=""; FREE_DEV=""; FREE_SIZE_HEX=""; FREE_SIZE=0
 if [ -n "$RUN" ]; then
 	FREE=$((1 - RUN))
 	FREE_NAME="image$FREE"
 	FREE_LINE=$(mtd_line "$FREE_NAME")
-	[ -n "$FREE_LINE" ] || [ "$UPGRADE" = 1 ] || die 2 "/proc/mtd has no \"$FREE_NAME\" although the kernel was booted from image$RUN — refusing"
+	[ -n "$FREE_LINE" ] || [ "$UPGRADE" = 1 ] || die 2 "/proc/mtd has no \"$FREE_NAME\" although the kernel was booted from image $RUN — refusing"
 	if [ -n "$FREE_LINE" ]; then
 		FREE_DEV="/dev/$(echo "$FREE_LINE" | cut -d' ' -f1)"
 		FREE_SIZE_HEX=$(echo "$FREE_LINE" | cut -d' ' -f2)
 		FREE_SIZE=$(h2d "$FREE_SIZE_HEX")
 	fi
 fi
-[ -n "$(mtd_line linux)" ] || die 2 "/proc/mtd has no \"linux\" (the running slot) — refusing"
+[ -n "$(mtd_line linux)" ] || die 2 "/proc/mtd has no \"linux\" (the running image) — refusing"
 
 command -v mtd >/dev/null 2>&1 || die 2 "mtd not found"
 MTD=$(command -v mtd)
@@ -468,13 +662,13 @@ MTD=$(command -v mtd)
 # ---------------------------------------------------------------- the image (default /tmp/fw.bin, else the one *sysupgrade*.bin)
 if [ -z "$IMAGE" ]; then
 	# /tmp/fw.bin beside an uploaded *sysupgrade*.bin: which one is meant cannot be told — refused, as two *sysupgrade*.bin are
-	for f in /tmp/*sysupgrade*.bin; do if [ -f "$f" ] && [ -f /tmp/fw.bin ]; then die 2 "there are /tmp/fw.bin and $f — name the one to install: sh $0 /tmp/<file>.bin"; fi; done
+	for f in /tmp/*sysupgrade*.bin; do if [ -f "$f" ] && [ -f /tmp/fw.bin ]; then die 2 "there are /tmp/fw.bin and $f — name the one to install: sh $0 /tmp/<file>.bin" "sh $0 /tmp/<file>.bin"; fi; done
 	if [ -f /tmp/fw.bin ]; then IMAGE=/tmp/fw.bin
 	else
 		_n=0
 		for f in /tmp/*sysupgrade*.bin; do if [ -f "$f" ]; then _n=$((_n + 1)); IMAGE=$f; fi; done
-		if [ "$_n" -gt 1 ]; then die 2 "there are $_n *sysupgrade*.bin files in /tmp — name the one to install: sh $0 /tmp/<file>.bin"; fi
-		[ "$_n" = 1 ] || die 2 "no firmware found: copy our ...-erofs-sysupgrade.bin to the stick as /tmp/fw.bin first (from your PC: scp -O <file>.bin root@<stick-ip>:/tmp/fw.bin)"
+		if [ "$_n" -gt 1 ]; then die 2 "there are $_n *sysupgrade*.bin files in /tmp — name the one to install: sh $0 /tmp/<file>.bin" "sh $0 /tmp/<file>.bin"; fi
+		[ "$_n" = 1 ] || die 2 "no firmware found: copy Peter-Pon's ...-erofs-sysupgrade.bin to the module as /tmp/fw.bin first (from your PC: scp -O <file>.bin root@<stick-ip>:/tmp/fw.bin)" "scp -O <file>.bin root@<stick-ip>:/tmp/fw.bin"
 	fi
 fi
 [ -f "$IMAGE" ] && [ -r "$IMAGE" ] || die 2 "image '$IMAGE' does not exist or is not readable"
@@ -488,7 +682,7 @@ chk_part() {
 slot_size() {
 	[ "$2" != "$3" ] || return 0
 	_on=""; if [ "$OURS" = 1 ] && [ "$FREE_SLOT" = 1 ]; then _on=" Without --free-slot, install.sh upgrades the running firmware in place on this layout (it keeps the settings)."; fi
-	die 2 "the slot boundary is not the factory one ($1 is 0x$2, the factory size 0x$3): the free-slot install needs the factory layout (image0 7424 KiB, image1 8192 KiB).$_on Nothing was written."
+	die 2 "the image boundary is not the factory one ($1 is 0x$2, the factory size 0x$3): the --free-slot install needs the factory layout (image 0 7424 KiB, image 1 8192 KiB).$_on Nothing was written."
 }
 if [ "$UPGRADE" = 0 ]; then
 	chk_part uboot "$EXP_UBOOT_HEX"; chk_part uboot_env "$EXP_ENV_HEX"
@@ -506,24 +700,24 @@ ENV_DEV="/dev/$(mtd_line uboot_env | cut -d' ' -f1)"
 # U-Boot's own idea of where the env is, must match ours before anything is written.
 hexnum() { case "$1" in 0x*|0X*) echo $(( $1 ));; [0-9a-fA-F]*) echo $(( 0x$1 ));; *) echo -1;; esac; }
 envcfg_check() {
-	[ -r /etc/fw_env.config ] || die 2 "this firmware has no /etc/fw_env.config: the U-Boot settings layout cannot be checked — refusing. Send the maintainer: cat /proc/mtd ; fw_printenv | cut -d= -f1"
+	[ -r /etc/fw_env.config ] || die 2 "this firmware has no /etc/fw_env.config: the U-Boot settings layout cannot be checked — refusing. Send the maintainer: cat /proc/mtd ; fw_printenv | cut -d= -f1" "cat /proc/mtd ; fw_printenv | cut -d= -f1"
 	_n=0; _offs=""
 	while read -r _d _o _s _rest; do
 		case "$_d" in ''|'#'*) continue ;; esac
 		_n=$(( _n + 1 ))
-		case "$_d" in "$ENV_DEV") ;; *) die 2 "/etc/fw_env.config names $_d, not $ENV_DEV (uboot_env) — an env layout this script does not know; refusing. Send the maintainer: cat /etc/fw_env.config /proc/mtd" ;; esac
+		case "$_d" in "$ENV_DEV") ;; *) die 2 "/etc/fw_env.config names $_d, not $ENV_DEV (uboot_env) — an env layout this script does not know; refusing. Send the maintainer: cat /etc/fw_env.config /proc/mtd" "cat /etc/fw_env.config /proc/mtd" ;; esac
 		case "$_o$_s" in *[!0-9a-fA-FxX]*) die 2 "/etc/fw_env.config line '$_d $_o $_s' is not numeric — refusing" ;; esac
-		[ "$(( _s ))" = $(( 0x10000 )) ] || die 2 "/etc/fw_env.config: env size $_s, ours is 0x10000 — refusing. Send the maintainer: cat /etc/fw_env.config"
+		[ "$(( _s ))" = $(( 0x10000 )) ] || die 2 "/etc/fw_env.config: env size $_s, ours is 0x10000 — refusing. Send the maintainer: cat /etc/fw_env.config" "cat /etc/fw_env.config"
 		_offs="$_offs $(( _o ))"
 	done < /etc/fw_env.config
 	case "$_n:$_offs" in "2: 0 $(( 0x40000 ))"|"2: $(( 0x40000 )) 0") ;;
-		*) die 2 "/etc/fw_env.config holds $_n env cop(ies) at$_offs — ours are two, at 0x0 and 0x40000; refusing. Send the maintainer: cat /etc/fw_env.config /proc/mtd" ;; esac
+		*) die 2 "/etc/fw_env.config holds $_n env cop(ies) at$_offs — ours are two, at 0x0 and 0x40000; refusing. Send the maintainer: cat /etc/fw_env.config /proc/mtd" "cat /etc/fw_env.config /proc/mtd" ;; esac
 	for _v in env_offs:$(( 0x40000 )) env_offs_redund:$(( 0x80000 )); do
 		_x=$(getenv "${_v%%:*}")
 		[ -z "$_x" ] || [ "$(hexnum "$_x")" = "${_v#*:}" ] || die 2 "U-Boot keeps its env elsewhere (${_v%%:*}=$_x) — refusing"
 	done
 	for _v in bootlimit altbootcmd upgrade_available bootcount; do
-		[ -z "$(getenv $_v)" ] || die 2 "U-Boot has '$_v' (a boot counter that can switch back to the old firmware by itself) — this script does not know that logic; refusing. Send the maintainer: fw_printenv | cut -d= -f1"
+		[ -z "$(getenv $_v)" ] || die 2 "U-Boot has '$_v' (a boot counter that can switch back to the old firmware by itself) — this script does not know that logic; refusing. Send the maintainer: fw_printenv | cut -d= -f1" "fw_printenv | cut -d= -f1"
 	done
 	return 0
 }
@@ -553,7 +747,7 @@ fi
 # checked above — a missing one has refused already (rc 2, nothing written).
 # On one firmware slot this script writes no env variable: sysupgrade's own check sets max_kernel_size there, and only when
 # the module's boot command reads it.
-if [ "$UPGRADE" = 1 ] && [ -n "$BACKUP" ]; then die 3 "--backup belongs to the free-slot install — add --free-slot (an in-place upgrade keeps the other slot as it is)"; fi
+if [ "$UPGRADE" = 1 ] && [ -n "$BACKUP" ]; then die 3 "--backup belongs to the free-slot install — add --free-slot (an in-place upgrade keeps the other image as it is)"; fi
 if [ "$UPGRADE" = 1 ]; then
 	mks_read
 	MKS_SET=""
@@ -562,6 +756,8 @@ if [ "$UPGRADE" = 1 ]; then
 	# which slot the boot loader starts next: committed_image naming the other slot is said before anything is written
 	NEXT_OTHER=0
 	if [ -n "$RUN" ] && [ "$(getenv committed_image)" = "$FREE" ]; then NEXT_OTHER=1; fi
+	PP_TG=linux; if [ -n "$RUN" ]; then PP_TG=image$RUN; fi
+	pp_facts "$PP_TG"
 	if [ "$ONE_SLOT" = 1 ]; then
 		say "this stick runs Peter-Pon ${_rev:-?} from its one firmware slot: upgrading it in place with sysupgrade — your settings are kept"
 	else
@@ -575,24 +771,56 @@ if [ "$UPGRADE" = 1 ]; then
 	fi
 	# the running firmware's own image check first (sysupgrade -T: the platform's check, no flash written), before the dry
 	# run's verdict and before any boot-setting write
+	pp_step image_test start
 	if _t=$(sysupgrade -T "$IMAGE" 2>&1); then _trc=0; else _trc=$?; fi
 	if [ "$_trc" != 0 ]; then
 		printf '%s\n' "$_t" | while IFS= read -r _l; do echo "[$ME]   sysupgrade -T: $_l" >&2; done
-		die 2 "the firmware this module runs refuses this image (sysupgrade -T, rc $_trc: its lines above). Nothing was written."
+		die 2 "the firmware this module runs refuses this image (sysupgrade -T, rc $_trc). Nothing was written."
 	fi
 	say "sysupgrade -T (the running firmware's own image check) accepts this image"
+	pp_step image_test done
+	if [ "$PP" = 1 ]; then
+		# the plan: the running slot by sysupgrade (settings kept), max_kernel_size first when it is raised; the way back
+		# is the other slot when its header (read now, as the account reads it) names an image
+		_pset="[]"; if [ -n "$MKS_SET" ]; then _pset="[{\"key\":\"max_kernel_size\",\"now\":$(pp_sn "$MKS_CUR_HEX"),\"to\":$(pp_s "$MKS_SET")}]"; fi
+		acc_other || true
+		_pun="[]"; if [ "$NEXT_OTHER" = 0 ] && [ -n "$ACC_OTHER" ]; then _pun=$(pp_list1 "$FWS committed_image $FREE ; reboot"); fi
+		_pnb=$RUN; if [ "$NEXT_OTHER" = 1 ]; then _pnb=$FREE; fi
+		PP_SC=""; _pst=""
+		if [ -n "$MKS_SET" ]; then _pst=$(pp_st max_kernel_size "The boot setting max_kernel_size raised to $MKS_SET, read back." 0); PP_SC=,; fi
+		_pst="[$_pst$(pp_st handover "The upgrade (sysupgrade) writes $(imgw "$PP_TG"), keeps the settings and restarts the module." 0)]"
+		pp_plan upgrade "$(pp_region "$PP_TG" "/dev/$(mtd_line linux | cut -d' ' -f1)" sysupgrade 1)" "$_pset" "[]" "$_pnb" script "" "$_pun" 1 "$_pst"
+	fi
 	if [ "$DRY" = 1 ]; then ACC_MODE=dry; else ACC_MODE=upgrade; ACC_STEP="raising max_kernel_size"; fi
 	if [ "$DRY" = 1 ]; then say "dry run — nothing written (sysupgrade -T accepted the image; would run: sysupgrade $IMAGE)"; exit 0; fi
+	if [ -n "$MKS_SET" ]; then pp_step max_kernel_size start; fi
 	if [ -n "$MKS_SET" ]; then setenv_rb max_kernel_size "$MKS_SET"; fi
 	if [ -n "$MKS_SET" ]; then acc_changed "  boot setting max_kernel_size: ${MKS_CUR_HEX:-<unset>} -> $MKS_SET (read back)"; fi
+	if [ -n "$MKS_SET" ]; then pp_step max_kernel_size done; fi
 	if [ "$NEXT_OTHER" = 1 ]; then
 		say "writing and rebooting by itself (about 3 minutes); this connection closes now. It restarts into image$FREE (see the NOTE above)."
 	else
 		say "writing and rebooting by itself (about 3 minutes); this connection closes now. It comes back on the same address."
 	fi
 	acc_other || true
+	# The hand-over. sysupgrade asks procd (ubus call system sysupgrade), and procd starts its upgrader in its own place
+	# without answering: the call's connection drops, and that drop IS the hand-over. How the firmware running now reports
+	# it is that firmware's sysupgrade's: a current OpenWrt's ends with rc 0 and says nothing; an older one's ubus prints
+	# "Command failed: ... (Connection failed)" and its sysupgrade ends with rc
+	# 10, or 246 (-10) when its error output is not a terminal. Those are the hand-over too; any other rc is sysupgrade
+	# stopping before it handed over (its lines above). The run therefore waits for sysupgrade and closes with what
+	# happened, instead of ending on the old firmware's message and exit code. A dropped connection during the hand-over
+	# (HUP) stops neither this shell nor sysupgrade, which inherits the ignored signal.
+	ACC_STEP="handing over to sysupgrade"
+	PP_HANDED=sysupgrade; pp_step handover start
+	trap '' HUP
+	if sysupgrade "$IMAGE"; then SU_RC=0; else SU_RC=$?; fi
+	case "$SU_RC" in
+		0|10|246) ACC_SU=handed; pp_step handover done ;;
+		*) ACC_SU=failed; echo "[$ME] ERROR: sysupgrade stopped with rc $SU_RC before it took over (its lines above)" >&2; exit 1 ;;
+	esac
 	acc_print 0 || true      # (errexit off inside it: an account that fails never stops the run)
-	exec sysupgrade "$IMAGE"
+	exit 0
 fi
 # ---------------------------------------------------------------- --free-slot with the RUNNING firmware: the Flash page's copy
 # On our firmware booted from flash, --free-slot with the very image the stick runs is GPON >
@@ -605,20 +833,27 @@ fi
 if [ "$FREE_SLOT" = 1 ] && [ -z "$BACKUP" ] && [ "$OURS" = 1 ] \
    && grep -q '^[^ ]* /rom erofs ' /proc/mounts && command -v omng >/dev/null 2>&1; then
 	say "comparing the image with the firmware this stick runs (read-only)..."
+	pp_step compare start
 	if omng slot_verify --slot running --compare "$IMAGE" --no-ecc --json 2>/dev/null | grep -q '"identical_to_file"'; then
+		pp_step compare done
 		say "this image is the firmware the stick runs (image$RUN): the flash engine copies it to image$FREE WITH your settings and does not reboot (image$RUN still starts); to start the copy afterwards: fw_setenv committed_image $FREE ; reboot"
+		pp_facts "$FREE_NAME"
+		_pst=""; if [ "$PP" = 1 ]; then PP_SC=""; _pst="[$(pp_st copy "The flash engine copies the running firmware to $(imgw "$FREE_NAME"), with the settings." 0)]"; fi
+		pp_plan copy "$(pp_region "$FREE_NAME" "$FREE_DEV" "omng flash_map copy run --go" 1)" "[]" "[]" "$RUN" none "" "[]" 1 "$_pst"
 		if [ "$DRY" = 1 ]; then ACC_MODE=dry; else ACC_MODE=copy; fi
 		if [ "$DRY" = 1 ]; then say "dry run — nothing written (would run: omng flash_map copy run --go)"; exit 0; fi
+		PP_HANDED="omng flash_map copy run --go"; PP_EXEC=1; pp_step copy start
 		acc_print 0 || true      # (errexit off inside it: an account that fails never stops the run)
 		exec omng flash_map copy run --go
 	fi
+	pp_step compare done
 fi
 [ "$IMG_SIZE" -le "$FREE_SIZE" ] || die 2 "image is $IMG_SIZE B but $FREE_NAME holds only $FREE_SIZE B"
 # our firmware retires a slot whose flash failed a test (`omng flash_test`: env flash_bad names it) and never writes it again;
 # a running flash test owns the free slot
 case " $(getenv flash_bad) " in *" $FREE_NAME"[:\ ]*) die 2 "$FREE_NAME was retired after a flash failure (flash_bad=$(getenv flash_bad)) — refusing to write it";; esac
 if command -v flock >/dev/null 2>&1 && [ -e /var/lock/omng_flash_test.lock ] && ! flock -n /var/lock/omng_flash_test.lock true; then
-	die 2 "a flash test is running on this stick — refusing"
+	die 2 "a flash test is running on this module — refusing"
 fi
 IMG_MD5=$(md5sum "$IMAGE" | cut -d' ' -f1)
 
@@ -657,26 +892,82 @@ predict() {
 	echo "$_c"
 }
 NOW_NORMAL=$(predict "$BOOTMODE" "$COMMITTED" "$V0" "$V1")
+# free_ready MKS ADDMTDPARTS KERNEL_OFFS: success when the new slot has what U-Boot needs to start it — max_kernel_size (the
+# number U-Boot reads) covering its kernel, and its addmtdparts<N> and kernel<N>_offs set
+free_ready() {
+	if [ "$1" -ge "$MKS_NEED" ] && [ -n "$2" ] && [ -n "$3" ]; then return 0; fi
+	return 1
+}
+# free_ready_now: the same, on the env as it is stored now (read back)
+free_ready_now() {
+	_frm=$(ub_hex "$(getenv max_kernel_size)")
+	if free_ready "${_frm:-0}" "$(getenv "addmtdparts$FREE")" "$(getenv "kernel${FREE}_offs")"; then return 0; fi
+	return 1
+}
+# walk_plan: invariant 2, checked before anything is written, on every state this run passes through: the free slot while it
+# is written, the same once it is written, then the env after each planned write, in the plan's order. Each state must start
+# the running slot; or what the env starts today (the same slot with the same content: on a stick whose next boot the model
+# cannot tell today, still nothing the model names); or the new slot, once it is written, with everything it needs. The last
+# state must start the new slot with everything it needs. WALK_BAD = the first state that does not, in words (empty when every
+# one does); WALK_WRITE=1 when that state is the write of the free slot itself (the env starts that slot today).
+walk_plan() {
+	WALK_BAD=""; WALK_WRITE=0
+	_wb=$BOOTMODE; _wc=$COMMITTED; _w0=$V0; _w1=$V1; _wm=$MKS_CUR
+	_wa=$(getenv "addmtdparts$FREE"); _wk=$(getenv "kernel${FREE}_offs"); _wnb=$NOW_NORMAL; _wi=0
+	# two states before the first env write (the here-document's empty line and PLAN's own first line), then one per write
+	while IFS= read -r _wl; do
+		_wi=$((_wi + 1)); _wwr=0
+		if [ -n "$_wl" ]; then
+			_wn=${_wl%% *}; _wv=${_wl#* }; _ws="after $_wn"
+			case "$_wn" in
+				bootcmd) _wb=$(bootmode "$_wv") ;;
+				committed_image) _wc=$_wv ;;
+				image0_is_valid) _w0=$_wv ;;
+				image1_is_valid) _w1=$_wv ;;
+				max_kernel_size) _wm=$(ub_hex "$_wv"); _wm=${_wm:-0} ;;
+				"addmtdparts$FREE") _wa=$_wv ;;
+				"kernel${FREE}_offs") _wk=$_wv ;;
+			esac
+		elif [ "$_wi" = 1 ]; then _ws="while $FREE_NAME is written"; if [ "$HAVE" != "$IMG_MD5" ]; then _wwr=1; fi
+		else _ws="once $FREE_NAME is written"; fi
+		_wnb=$(predict "$_wb" "$_wc" "$_w0" "$_w1")
+		if [ "$_wnb" = "$RUN" ]; then continue; fi
+		if [ "$_wnb" = "$NOW_NORMAL" ] && { [ "$_wnb" != "$FREE" ] || [ "$HAVE" = "$IMG_MD5" ]; }; then continue; fi
+		if [ "$_wnb" = "$FREE" ] && [ "$_wwr" = 0 ] && free_ready "$_wm" "$_wa" "$_wk"; then continue; fi
+		if [ "$_wwr" = 1 ]; then WALK_WRITE=1
+			WALK_BAD="the boot loader would start image $FREE at the next power-up, and that is the image this install must write"
+		elif [ "$_wnb" = "$FREE" ]; then WALK_BAD="$_ws, the boot loader would start image $FREE before it has everything it needs"
+		else WALK_BAD="$_ws, the boot settings would name no image the boot loader can start"; fi
+		break
+	done <<EOF
+
+$PLAN
+EOF
+	if [ -z "$WALK_BAD" ] && { [ "$_wnb" != "$FREE" ] || ! free_ready "$_wm" "$_wa" "$_wk"; }; then
+		WALK_BAD="after the last write, the boot loader would not start image $FREE with everything it needs"
+	fi
+	return 0
+}
 
 # ---------------------------------------------------------------- PLAN the env (applied only after the slot verifies)
-# Order matters: every prefix of the plan must leave a NORMAL boot on the running slot or on the verified new slot.
-#   bootcmd fix · validity · kernel size · mtdparts · committed_image=FREE LAST
+# Order matters: each fw_setenv is its own erase and write of the env, so a power loss can stop the run between any two of
+# them, and every prefix of the plan must leave a NORMAL boot on the running slot or on the verified new slot. First what the
+# new slot needs, while nothing starts it yet; then the two writes that can switch the boot, each once everything is in place:
+#   max_kernel_size (a larger value still starts the running firmware) · addmtdparts<N> / kernel<N>_offs · the validity ·
+#   committed_image=FREE (the switch for the select chain) · the bootcmd fix LAST (the switch for a bootcmd that boots a slot
+#   directly: until it is written, committed_image and the validity are not read at all)
+# walk_plan below checks every prefix, from this stick's own env, before anything is written.
 PLAN=""          # lines "name value"
 plan() { PLAN="$PLAN
 $1 $2"; }
 case "$BOOTMODE" in
 	fixed0|fixed1)
-		[ "$CHAIN_OK" = 1 ] || die 2 "bootcmd is '$BOOTCMD' (it ignores committed_image) and the env's own select chain is not the expected one ($CHAIN_WHY) — this script will not rebuild U-Boot logic blind. Send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1"
+		[ "$CHAIN_OK" = 1 ] || die 2 "bootcmd is '$BOOTCMD' (it ignores committed_image) and the env's own select chain is not the expected one ($CHAIN_WHY) — this script will not rebuild U-Boot logic blind. Send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1" "fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1"
 		NEED_FIX=1 ;;
-	chain) [ "$CHAIN_OK" = 1 ] || die 2 "the env's boot chain is not the expected one ($CHAIN_WHY) — refusing; send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1"; NEED_FIX=0 ;;
-	*) die 2 "bootcmd is '$BOOTCMD' — not a boot scheme this script knows; refusing. Send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image" ;;
+	chain) [ "$CHAIN_OK" = 1 ] || die 2 "the env's boot chain is not the expected one ($CHAIN_WHY) — refusing; send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1" "fw_printenv bootcmd flash_flash select_image boot_image boot_image0 boot_image1"; NEED_FIX=0 ;;
+	*) die 2 "bootcmd is '$BOOTCMD' — not a boot scheme this script knows; refusing. Send the maintainer: fw_printenv bootcmd flash_flash select_image boot_image" "fw_printenv bootcmd flash_flash select_image boot_image" ;;
 esac
 NEW_BOOTMODE=chain
-NEW_V0=$V0; NEW_V1=$V1
-if [ "$NEED_FIX" = 1 ]; then plan bootcmd 'run flash_flash'; fi
-# both slots valid: the new one so select_image takes it, the running one so it stays the fallback
-if [ "$V0" != 1 ]; then plan image0_is_valid 1; NEW_V0=1; fi
-if [ "$V1" != 1 ]; then plan image1_is_valid 1; NEW_V1=1; fi
 # max_kernel_size: U-Boot reads this many bytes of the slot before bootm; too small = "Bad Data CRC"
 mks_read
 if [ -n "$KSPAN" ]; then MKS_NEED=$KSPAN; MKS_TGT=$(( ((KSPAN * 11 / 10) + 65535) / 65536 * 65536 ))
@@ -687,8 +978,13 @@ for kv in "addmtdparts0 setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot
           "kernel0_offs 0xC0000" "kernel1_offs 0x800000"; do
 	_n=${kv%% *}; if [ -z "$(getenv "$_n")" ]; then plan "$_n" "${kv#* }"; fi
 done
+# both slots valid: the new one so select_image takes it, the running one so it stays the fallback
+if [ "$V0" != 1 ]; then plan image0_is_valid 1; fi
+if [ "$V1" != 1 ]; then plan image1_is_valid 1; fi
+NEW_V0=1; NEW_V1=1
 if [ "$COMMITTED" != "$FREE" ]; then plan committed_image "$FREE"; fi
 NEW_COMMITTED=$FREE
+if [ "$NEED_FIX" = 1 ]; then plan bootcmd 'run flash_flash'; fi
 WANT_NORMAL=$FREE
 AFTER_NORMAL=$(predict "$NEW_BOOTMODE" "$NEW_COMMITTED" "$NEW_V0" "$NEW_V1")
 # (the closing account) what the planned variables hold before any write: an addmtdparts / kernel offset is planned only unset
@@ -716,10 +1012,38 @@ echo "$PLAN" | while read -r n v; do if [ -n "$n" ]; then say "    $n = $v"; fi;
 say "  after them: every boot -> image$AFTER_NORMAL"
 say "our firmware will answer at: ssh root@$OUR_IP"
 echo "=================================================================="
-[ "$AFTER_NORMAL" = "$WANT_NORMAL" ] || die 2 "after the planned env a normal boot would start image$AFTER_NORMAL, not image$WANT_NORMAL — refusing; nothing was written"
+# whether the free slot must be written (it may already hold the image: a run stopped after its read-back), then every state
+# the run would pass through, judged before anything is written (a dry run too)
+HAVE=$(readlen "$FREE_DEV" "$IMG_SIZE" | md5of)
+walk_plan
+if [ "$PP" = 1 ]; then
+	pp_facts "$FREE_NAME"
+	_pw=1; if [ "$HAVE" = "$IMG_MD5" ]; then _pw=0; fi
+	_prt="[]"; if [ "$_pw" = 1 ] && command -v onu >/dev/null 2>&1; then _prt=$(pp_list1 "The GPON driver's no-fibre restart off until the next restart."); fi
+	# the steps in the order they run; write_slot is found done when the free slot holds the image already (HAVE)
+	PP_SC=""; _pst=""
+	if [ -n "$BACKUP" ]; then _pst=$(pp_st backup "U-Boot, the boot settings and $(imgw "$FREE_NAME") saved to $BACKUP." 0); PP_SC=,; fi
+	if [ "$_pw" = 1 ] && command -v onu >/dev/null 2>&1; then _pst="$_pst$(pp_st watchdog "The GPON driver's no-fibre restart off until the next restart." 0)"; PP_SC=,; fi
+	_pd=1; if [ "$_pw" = 1 ]; then _pd=0; fi
+	_pst="$_pst$(pp_st write_slot "Peter-Pon written to $(imgw "$FREE_NAME"), read back." "$_pd")"; PP_SC=,
+	_pst="$_pst$(pp_st write_env "The boot settings written, each read back." 0)"
+	_pst="$_pst$(pp_st check_env "The stored boot settings checked: they start image $AFTER_NORMAL." 0)"
+	_pst="[$_pst$(pp_st restart "The restart." 0)]"
+	pp_plan install "$(pp_region "$FREE_NAME" "$FREE_DEV" mtd "$_pw")" "$(pp_settings)" "$_prt" "$AFTER_NORMAL" script "$OUR_IP" "$(pp_list1 "$FWS committed_image $RUN ; reboot")" 0 "$_pst"
+fi
+if [ "$WALK_WRITE" = 1 ]; then
+	if [ "$BOOTMODE" = chain ]; then
+		_vr=$V1; if [ "$RUN" = 0 ]; then _vr=$V0; fi
+		_how=""; if [ "$_vr" = 0 ]; then _how="$FWS image${RUN}_is_valid 1 ; "; fi
+		if [ "$COMMITTED" != "$RUN" ]; then _how="$_how$FWS committed_image $RUN"; else _how="${_how% ; }"; fi
+	else _how="$FWS bootcmd 'run boot_image$RUN'"; fi
+	die 2 "$WALK_BAD: a power cut during the write would leave a module that starts nothing. Nothing was written. Make the boot loader start the firmware that runs now (image $RUN) first: $_how — then run this again." "$_how"
+fi
+[ -z "$WALK_BAD" ] || die 2 "the boot settings cannot be changed here so that the module starts after every single change ($WALK_BAD). Nothing was written. Send the maintainer this output."
 
 # ---------------------------------------------------------------- backups (read-only)
 if [ -n "$BACKUP" ]; then
+	pp_step backup start
 	mkdir -p "$BACKUP" || die 2 "cannot create $BACKUP"
 	dd if="$ENV_DEV" of="$BACKUP/mtd_uboot_env.bin" bs=65536 2>/dev/null || die 2 "backup of $ENV_DEV failed"
 	ACC_SAVED="the boot settings"
@@ -732,6 +1056,7 @@ if [ -n "$BACKUP" ]; then
 	say "backups in $BACKUP (mtd_uboot_env.bin = YOUR calibration + identity; fw_printenv.txt holds your GPON serial/password — keep it private)"
 	if [ "$DRY" = 1 ]; then say "⚠ /tmp is RAM: copy them off now (scp -O 'root@<stick-ip>:$BACKUP/*' .)"
 	else say "⚠ /tmp is RAM and this run reboots at the end — for backups you can copy off, run with --dry-run --backup first"; fi
+	pp_step backup done
 fi
 if [ "$DRY" = 1 ]; then ACC_MODE=dry; else ACC_MODE=install; fi
 if [ "$DRY" = 1 ]; then
@@ -741,27 +1066,30 @@ if [ "$DRY" = 1 ]; then
 	exit 0
 fi
 
-# ---------------------------------------------------------------- write the free slot (skip if it already holds the image)
-HAVE=$(readlen "$FREE_DEV" "$IMG_SIZE" | md5of)
+# ---------------------------------------------------------------- write the free slot (skip if it already holds the image: HAVE, above)
 if [ "$HAVE" = "$IMG_MD5" ]; then
 	say "$FREE_NAME already holds this image (md5 $IMG_MD5) — not rewriting"
 	ACC_FLASH=same
+	pp_step write_slot done
 else
-	mkdir "$LOCK" 2>/dev/null || die 2 "lock $LOCK is held — another flash is running (or one was interrupted: rmdir $LOCK); refusing"
+	mkdir "$LOCK" 2>/dev/null || die 2 "lock $LOCK is held — another flash is running (or one was interrupted: rmdir $LOCK); refusing" "rmdir $LOCK"
 	rm -f "$MARK" "$MLOG"
 	# the GPON driver's "stuck in O1" watchdog restarts a stick without fibre about two minutes into every boot
 	# when it is on — the vendor's bring-up turns it on for every calibrated unit (the vendor's onu.sh: `onu gtc_watchdog_set 1`;
 	# mod_onu 7.5.1 prints "Reboot forced due GTC stuck in O1"). It is a flag in the driver, nothing stored: off for this
 	# boot only, best effort (a firmware without the command keeps its watchdog — a restart then still boots the old slot).
 	if command -v onu >/dev/null 2>&1; then
+		pp_step watchdog start
 		if onu gtc_watchdog_set 0 >/dev/null 2>&1; then say "the GPON driver's no-fibre restart is off until the next restart"
 			acc_changed "  the GPON driver's no-fibre restart: switched off until the next restart (nothing stored)"
 		else say "⚠ could not switch off the GPON driver's no-fibre restart: without fibre the stick may restart during the write (the old firmware still starts; run this again)"; fi
+		pp_step watchdog done
 	fi
 	say "erasing + writing $FREE_NAME (a few minutes — do NOT power off)..."
-	ACC_STEP="writing $FREE_NAME"
+	pp_step write_slot start
+	ACC_STEP="writing $(imgw "$FREE_NAME")"
 	# the job's text is fixed (a quoted here-document) and the values are its arguments, so no file name is ever read as
-	# shell code: $1 mtd, $2 image, $3 partition, $4 log, $5 marker, $6 lock
+	# shell code: $1 mtd, $2 the image, $3 the partition, $4 the log, $5 the end marker, $6 the lock
 	cat > "$DOFLASH" <<'EOF'
 #!/bin/sh
 trap "" HUP INT TERM
@@ -772,7 +1100,7 @@ echo "ERASE_RC=$e WRITE_RC=$?" > "$5"
 rmdir "$6" 2>/dev/null
 EOF
 	chmod +x "$DOFLASH"
-	sh "$DOFLASH" "$MTD" "$IMAGE" "$FREE_NAME" "$MLOG" "$MARK" "$LOCK" </dev/null >/dev/null 2>&1 &
+	sh "$DOFLASH" "$MTD" "$IMAGE" "$FREE_NAME" "$MLOG" "$MARK" "$LOCK" </dev/null >/dev/null 2>&1 3>&- &
 	ACC_FLASH=started
 	R=""; i=0
 	while [ "$i" -lt 90 ]; do sleep 10; i=$((i + 1)); if [ -f "$MARK" ]; then R=$(cat "$MARK"); break; fi; printf .; done
@@ -784,17 +1112,22 @@ EOF
 	say "written and read back equal (md5 $IMG_MD5)"
 	ACC_FLASH=ok
 	acc_changed "  $FREE_NAME: the new firmware written ($IMG_SIZE bytes) over what it held, read back equal"
+	pp_step write_slot done
 fi
 
 # ---------------------------------------------------------------- env, then re-check the model against what is really stored
 say "writing the U-Boot env (fw_setenv, each read back)..."
 ACC_STEP="writing the boot settings"; ACC_ENV=1
+pp_step write_env start
 echo "$PLAN" | { while read -r n v; do if [ -n "$n" ]; then setenv_rb "$n" "$v"; fi; done; } \
-	|| die 1 "an env write failed (see above) — $FREE_NAME holds our firmware; NOT rebooting. Stored now: bootcmd='$(getenv bootcmd)' committed_image=$(getenv committed_image)"
+	|| die 1 "an env write failed — $(imgw "$FREE_NAME") holds Peter-Pon; NOT rebooting. Stored now: bootcmd='$(getenv bootcmd)' committed_image=$(getenv committed_image)"
+pp_step write_env done
 BM=$(bootmode "$(getenv bootcmd)"); COMMITTED=$(getenv committed_image); V0=$(getenv image0_is_valid); V1=$(getenv image1_is_valid)
 ACC_STEP="checking the stored boot settings"
-[ "$(predict "$BM" "$COMMITTED" "$V0" "$V1")" = "$WANT_NORMAL" ] \
-	|| die 1 "the stored env does not boot image$WANT_NORMAL normally — NOT rebooting. Send the maintainer this output."
+pp_step check_env start
+[ "$(predict "$BM" "$COMMITTED" "$V0" "$V1")" = "$WANT_NORMAL" ] && free_ready_now \
+	|| die 1 "the stored env does not boot image $WANT_NORMAL normally — NOT rebooting. Send the maintainer this output."
+pp_step check_env done
 # the two ways back, with this stick's slot numbers (FWS / EITHER are set beside FW_SETENV, at the top)
 cat <<EOF
 [$ME] ==================================================================
@@ -806,9 +1139,10 @@ cat <<EOF
 [$ME] ==================================================================
 EOF
 ACC_REBOOT=1
+pp_step restart start
 acc_print 0 || true      # (errexit off inside it: an account that fails never stops the run)
 sync
-( sleep 1; reboot ) </dev/null >/dev/null 2>&1 &
+( sleep 1; reboot ) </dev/null >/dev/null 2>&1 3>&- &
 sleep 15
 # a stock shell may lack a working reboot: sysrq-b (the env is on flash)
 if [ -w /proc/sysrq-trigger ]; then echo 1 > /proc/sys/kernel/sysrq 2>/dev/null || true; echo b > /proc/sysrq-trigger 2>/dev/null || true; fi

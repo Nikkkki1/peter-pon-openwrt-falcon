@@ -84,7 +84,8 @@ function rawToObject(r, since, slowSince) {
 	});
 	if (fast.seq0 === null)
 		fast.seq0 = (typeof r.seq === 'number' ? r.seq : 0) + 1;
-	return { seq: r.seq, tier: r.tier, period_ms: r.period_ms, pid: r.pid, inv_seq: r.inv_seq, fast: fast, slow: slow, peak: peak };
+	return { seq: r.seq, tier: r.tier, period_ms: r.period_ms, pid: r.pid, inv_seq: r.inv_seq, fast: fast, slow: slow, peak: peak,
+		slowMore: r.slow_more === true };
 }
 
 /* block = { seq0, t: [...], m: { id: [...] } } -> { added, gap } */
@@ -345,7 +346,10 @@ function create(o) {
 				slowAgain = again = true;
 			}
 			s = slow.merge(r.slow);
-			lastSlowAt = slowAgain ? null : now();
+			/* an answer that ended inside the SLOW ring (rpcd's bounds, slow_more): the rest is asked at the next ordinary poll,
+			 * from the newest SLOW sample now held — only while this one added samples, so a part that does not move waits the
+			 * minute as before instead of asking at every poll */
+			lastSlowAt = slowAgain || (r.slowMore && s.added > 0) ? null : now();
 			if (typeof r.slow.period_ms === 'number' && r.slow.period_ms >= 1000)
 				slowPeriod = r.slow.period_ms;
 		}

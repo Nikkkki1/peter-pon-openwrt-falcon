@@ -2,30 +2,30 @@ omng agent: API for an AI agent on this GPON ONT SFP module (a Lantiq FALC ON st
 RULE: change the module ONLY via `omng agent try` (a trial: reverts by itself unless `omng agent confirm`). A refusal that needs the owner's consent (rc 3: a one-way door, a re-registration limit) says what to ask the owner, the sentence to tell them, then the flag: pass it only after the owner agrees.
 Read topics: omng agent help TOPIC[,TOPIC...] (--all = all; --json). HTTP: omci.agent help {"args":["TOPIC"]}. Index (L: topic bytes scope):
 start 2662 the first calls and the last ones (workflow)
-actions 9032 every LuCI button and the agent's call that does the same: route, door, undo
+actions 9251 every LuCI button and the agent's call that does the same: route, door, undo
 about 6635 what the module is: two sides, five stages, who does what
 inspect 5898 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-verbs 27641 every verb: arguments, options, exit codes, reply codes, side effects
+verbs 27815 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
 profile 20957 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
-targets 4606 what get reads and try writes (TARGET grammar)
-safety 23973 the trial: what reverts it, verdicts, doors, attempt limit, privacy
-keys 11301 every option of the module's registry: effect of a change, owner, format
-keys.meaning 21026 what each option of the registry means (and its default)
-keys.guide 47054 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+targets 4661 what get reads and try writes (TARGET grammar)
+safety 23989 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+keys 11410 every option of the module's registry: effect of a change, owner, format
+keys.meaning 21545 what each option of the registry means (and its default)
+keys.guide 47103 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
 keys.rescue 8075 the last-resort settings: the ladder step, the two sentences, the findings that propose each
 docs 10608 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 events 4095 omng agent events: every kind and its fields
 assist 19342 the Connection assistant's codes: stages, findings, evidence, fixes, results
-diagnose 18800 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
+diagnose 18811 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
 issue 3434 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
-http 3522 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
+http 3552 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 monitor 5557 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
 model 3909 how well the module knows the ONT model in force (its fidelity), what it gathers by itself, and how the owner improves it
-files 2991 where things are on the module
+files 3056 where things are on the module
 terms 2346 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
 me 8275 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(5244) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(7655) doc.live_slow(5248) doc.live_inv(663) doc.qos_hw(2745) doc.vlan_hw(3157) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2778) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(23007) doc.tv(6566) doc.slot_verify(1097) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4897) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
+doc.NAME (bytes): doc.cred_change(695) doc.monitor(1432) doc.sfp_i2c(5244) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(8077) doc.live_slow(5380) doc.live_inv(663) doc.qos_hw(2745) doc.vlan_hw(3157) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2778) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(23007) doc.tv(6566) doc.slot_verify(1097) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4897) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -61,6 +61,8 @@ luci.gpon.rescue_undo | Connection > Last-resort settings > Undo | run -- omci_a
 luci.gpon.guard_set | Connection > the firmware guard on / off | try uci:gpon.onu.olt_fw_guard=1|0 | trial | revert EID
 luci.gpon.uboot_apply | Boot loader > Apply | try env:NAME=V; a slot / wipe variable: run --accept-one-way=slot|wipe -- fw_setenv NAME V | trial; accept:slot / accept:wipe | revert EID (a run's fw_setenv too: run.save.env)
 luci.gpon.uboot_undo | Boot loader > Undo last change | revert EID (the agent's own change); LuCI's own undo: run --accept-one-way=slot -- config_onu uboot_undo | trial; accept:slot | -
+luci.gpon.uboot_value | Boot loader > Not known to this page > Show | get env:NAME | read | -
+omci.agent.page_keys | PON Logger > the text for the agent, the monitoring key | the owner's (help monitor: key) | owner | -
 luci.gpon.ui_mode_set | Simple / Expert switch | the owner's: LuCI's switch also swaps the menu (try uci:gpon.ui.expert=0|1 changes only the option) | owner | -
 luci.gpon.mib_refresh | MIB > Read again | inspect -- omci_mib --json | read | -
 luci.gpon.clock_sync | Overview > set the module's clock from the browser | run -- date -u -s 'YYYY-MM-DD hh:mm:ss' (when a reply's clock.synced is false) | run | - (time moves on; NTP corrects it)
@@ -154,7 +156,7 @@ also omng agent get me:CLASS[.INST[.ATTR]] (one ME), get driver:onu VERB (a driv
 also omng gtop / omng otop are live screens (a tty): ssh only
 
 [verbs] every verb: arguments, options, exit codes, reply codes, side effects
-L: "v NAME KIND IMPL ARGS": KIND r=read w=write(API on; recorded) s=system-only (never call) o=the owner's (ssh only, never over HTTP); IMPL c=C program u=ucode. Indented: do=what; o=OPTION TYPE DEFAULT MEANING (TYPE f=flag, u:LO-HI=integer in that range (cfg:OPT = /etc/config/omci_agent main.OPT), s=text, s:N=text <= N chars, e:A|B=one of); rc=exit codes (help exit); c=reply `code` values; out=JSON reply members beside ok,code,error,rc ({} nested, [] list); fx=side effects. Every verb also takes --json (one JSON object on stdout) and --help.
+L: "v NAME KIND IMPL ARGS": KIND r=read w=write(API on; changes the module or sends from it; IMPL u: recorded) s=system-only (never call) o=the owner's (ssh only, never over HTTP); IMPL c=C program u=ucode. Indented: do=what; o=OPTION TYPE DEFAULT MEANING (TYPE f=flag, u:LO-HI=integer in that range (cfg:OPT = /etc/config/omci_agent main.OPT), s=text, s:N=text <= N chars, e:A|B=one of); rc=exit codes (help exit); c=reply `code` values; out=JSON reply members beside ok,code,error,rc ({} nested, [] list); fx=side effects. Every verb also takes --json (one JSON object on stdout) and --help.
 v help r c [TOPIC[,TOPIC...]]
  do no topic: the index (preamble + one line per topic); TOPIC: that topic; unknown topic: rc 2 naming the topics
  o --all f - every topic
@@ -213,12 +215,11 @@ v live r c -
  out source newest_seq samples seq[] t_ms[] wall[] m next_seq more
  fx none (it never starts the 1-s sampling a page starts). Sample i = seq[i] t_ms[i] wall[i] m[NAME][i], oldest first (null: not measured). more: --since next_seq. no-sampler: omci_ngd not running
 v get r c TARGET...
- do one row per target (help targets); credentials read in clear
- o --read-clears f - allow a read that changes the driver's state (a clear-on-read latch, a queue pop); without it such a read is rc 3 and the row says why
- rc 0 2 3 5 6
- c get usage needs-ack refused off internal
- out values[]{target,ok,exists,value,error,needs,known,secret,key,note,age_s,writer_running,sample_age_s,rc,reader}
- fx none unless --read-clears; worst row wins: usage > needs-ack > refused
+ do one row per target (help targets); credentials read in clear. A read that changes the driver's state (a clear-on-read latch, a queue pop) is refused, the row says why: it is a change, made with run (recorded)
+ rc 0 2 5 6
+ c get usage refused off internal
+ out values[]{target,ok,exists,value,error,known,secret,key,note,age_s,writer_running,sample_age_s,rc,reader}
+ fx none; worst row wins: usage > refused
 v history r c -
  do the experiment log, oldest first; the open experiment last, marked OPEN
  o --last u:1-1000 20 the newest N entries
@@ -234,7 +235,7 @@ v report r c -
  c packed stale usage off logger-off failed internal
  out path bytes age_s fresh personal_data agent_entries experiments experiments_in_report
  fx the logger (pon_watch) packs its report (path = its pon_watch.json pack_file, /tmp/pon_report.tgz when it names none). personal_data: masked|included|unknown — the running logger's mode, unknown when none runs (take it as included: share only privately); never the setting. experiments: in-report|not-in-report|none-recorded. stale = the previous pack (it did not repack within --wait). logger-off rc 7: start it (/etc/init.d/pon_watch start)
-v issue r c -
+v issue w c -
  do drafts a bug report / feature request for the firmware's maintainers from what the module knows (help issue): gh_issue's dry run (what a post sends) + the agent's section; writes nothing. With --submit (a one-way door: --accept-one-way=github) the module posts it to GitHub
  o --symptom s:2000 - required: the user's own words (what goes wrong, or the feature wanted)
  o --kind e:bug|feature bug bug: + the assistant, the services, what is still wrong and the stripped report; feature: the request, the module, the experiments
@@ -246,10 +247,10 @@ v issue r c -
  o --isp s:96 - --submit: the operator, as the owner said it (the gist only)
  o --ont s:96 - --submit: the operator's own ONT model the module replaces (the gist only)
  o --olt-maker s:64 - --submit: the OLT's maker (the gist only; get doc:omcid olt.vendor_id)
- rc 0 2 3 5 6
- c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy usage off failed internal
+ rc 0 2 3 5 6 8
+ c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy running usage off failed internal
  out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,paste,how} section; --submit: issue{url,number} gist{url,public,reused} report{bytes,sha256,fresh,parts,path,personal}
- fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue
+ fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue; over HTTP --submit runs as gh_issue's detached job: not ended within the call's 25 s = rc 8 running (it goes on: never repeat it; its result: get file:/var/run/omci_github.job)
 v inspect r c -- PROGRAM ARGS...
  do runs one read-only program of help inspect with the arguments it accepts (no experiment, no door, nothing recorded); anything else is rc 2
  o --timeout u:1-25 20 seconds before the program is stopped
@@ -538,7 +539,7 @@ env:NAME get,try one U-Boot variable (fw_printenv); env:* = all
 me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump), and the instances the module shows the OLT without holding them (shown true: their values as the OLT reads them, its kept writes included); numbers; ATTR 1-16
 service:NAME get,try a procd service: init_script, state (running|stopped|crash-loop or stopped), instances, running, procd
 driver:onu|optic VERB [ARGS] get a driver CLI GETTER (its name ends in g); the words after it up to the next option or target
-file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears
+file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} are refused (a read of them changes the driver: run reads them, recorded)
 proc:[NAME] get the processes, from /proc (none started): value {processes, kernel_threads (counted, not listed), cut, list[]{pid, ppid, name, state (the kernel's letter: R running, S sleeping, D waiting on I/O, Z ended and not reaped, T stopped), threads, rss_kb, vsz_kb (memory held / mapped), cpu_ms (CPU time since it started), age_s (since it started; small beside the uptime = restarted), cmd}}, largest rss_kb first; proc:NAME = only those named NAME (exists false: none)
 profile: get,try the module's identity to the OLT: get = doc:persona persona + writer_running; try: help profile
 doc:NAME get a status document by its name in help docs (the first word: doc:ngd_events is events.json) + age_s (seconds since written, monotonic; null for a bare document: help docs age=no) + writer_running; a name that is not a file says where it comes from; doc:live adds sample_age_s (its newest sample's age: help docs)
@@ -653,7 +654,7 @@ attempts re-registrations (effect reregister, a credential change, do reregister
 attempts.dark a re-registration the OLT cannot see is not counted: in O1 (no downstream sync, no light) the module sends nothing upstream. A trial applied in O1 counts its apply at the close if the line came back meanwhile; dry-run's costs say what a change will cost and whether it can get a verdict at all
 privacy everything you read goes to the company that runs you, credentials included: read a credential only when needed. Before anything leaves the module (forum, chat) use omci_mib --share, omng omci_trace --mask; the logger report strips credentials (help docs: class s)
 never copy goi_config, a serial number or a MAC address from one module to another
-never read clear-on-read registers / files without a reason (get --read-clears names why each one is)
+never read clear-on-read registers / files without a reason (get refuses them and names why; run reads one, recorded)
 
 [keys] every option of the module's registry: effect of a change, owner, format
 L: target effect owner flags form side [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE (e.g. try uci:gpon.onu.uvlan=11). effect: reregister = omcid re-registers with the OLT in process when what it presents changes: the OLT sees it; counts as an attempt; live = its owner applies it at once; next_boot = read at boot only: try --across-reboot, then omng agent do reboot; uboot = read by the boot loader: next boot; action = the option is an action (a reboot setting); ui = LuCI's own state; no backend reader; none = no row in a covered package (gpon.*, sfp_eeprom.default.*): nothing reads it, the change changes nothing; unknown = outside the registry (network, firewall, ...): its effect is not known here. owner = the program that applies a change. flags: D declared to LuCI (its page says the effect), S secret (a credential: counts as an attempt; never in history or a report), L written by a LuCI page, P part of what the OLT sees (a field of the profile: help profile), O the owner's only (try refuses it: the agent's own access and the personal-data consent, set on the LuCI PON Logger page), - none. form = the values the option takes (every writer's validator refuses others; try's dry run asks it): u:LO-HI a number, e:A|B one of, text<=N / safe<=N / file<=N / ident<=N at most N characters, row:K<=N a list of at most N rows of grammar K (help profile), any other word = a grammar of its own (get key:KEY says it in words). side = where a change shows: olt (the OLT reads it or meets its effect), router (the router meets it: delivery, the EEPROM it reads, the host lane, the LCT), module (the module's own behaviour). What each option means: help keys.meaning; when to change it, what to read after, what a wrong value costs, and every bit of a bit option: help keys.guide. get key:NAME = these facts + the text LuCI shows for it, NAME = the target without uci:.
@@ -722,10 +723,12 @@ uci:gpon.onu.lan_policer live config_onu L e:0|1 router
 uci:gpon.onu.lan_policer_cir live config_onu L u:3-312500000 router
 uci:gpon.onu.lan_policer_cbs live config_onu L u:1-1048575 router
 uci:gpon.onu.sn_power_cycling live config_onu L e:0|1 olt
+uci:gpon.onu.power_level live config_onu L e:olt|normal olt
 uci:gpon.onu.start_offset live config_onu L e:off|auto|header|zero olt
 uci:gpon.onu.start_offset_learn next_boot config_onu L e:0|1 olt
 uci:gpon.onu.pon_load_sweep live config_onu L e:0|1 olt
 uci:gpon.onu.us_pause live config_onu L e:auto|on|off router also=the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once
+uci:gpon.onu.line live config_onu L e:on|off olt
 uci:gpon.onu.host_shaper live config_onu L e:0|1 olt
 uci:gpon.onu.host_shaper_rate live config_onu L u:20-2500000 olt
 uci:gpon.onu.host_shaper_burst live config_onu L u:1-16777215 olt
@@ -868,10 +871,12 @@ uci:gpon.onu.lan_policer 1 = police what the LAN sends to the module itself at l
 uci:gpon.onu.lan_policer_cir The LAN policer's committed rate in the meter's units; empty = 8000000
 uci:gpon.onu.lan_policer_cbs The LAN policer's burst size in the meter's units; empty = 240000
 uci:gpon.onu.sn_power_cycling 1 = until the OLT assigns an ONU-ID, step the launch power full, -3 dB, -6 dB (discovery power stepping) default=0
+uci:gpon.onu.power_level olt or empty (the default): the OLT's power-level requests (Upstream_Overhead power bits, Change_Power_Level) set the launch power, as in the original firmware; normal: not applied, the laser stays at full power (and no discovery power stepping) default=olt
 uci:gpon.onu.start_offset the upstream start offset (the OLT's BW-map scheme): auto = also changed in service when the OLT's grants are refused for 3 s; off = only when the OLT deactivates the module (the original firmware); header / zero = forced; empty = auto default=auto
 uci:gpon.onu.start_offset_learn 1 (the default) = start each boot with the upstream timing that worked last with this OLT (else its maker's usual one), then automatic; 0 = always start automatic from the original firmware's own starting point. Only while gpon.onu.start_offset is not set default=1
 uci:gpon.onu.pon_load_sweep 1 = measure how busy the whole fibre's downstream is, all homes on it together; empty or 0 = off default=0
 uci:gpon.onu.us_pause auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 packet-memory segments are in use, only while the link to the router runs at 2.5 Gbit/s; on: at any speed; off: never. auto and on also ask for PAUSE in the link page (flow word 2: both pause bits offered, PAUSE sent when the router's page has the PAUSE bit, never obeyed; off: 4) and send it unasked on a link with no page default=auto
+uci:gpon.onu.line on or empty (the default): the module is on the PON line; off: the line is taken down as if the fibre were unplugged (PLOAM O0, no upstream, no service) and stays down, across restarts, until it is on again default=on
 uci:gpon.onu.host_shaper 1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit default=0
 uci:gpon.onu.host_shaper_rate The host path limit's rate in kbit/s; empty = 512
 uci:gpon.onu.host_shaper_burst The host path limit's burst size in bytes; empty = 2048
@@ -1068,7 +1073,7 @@ uci:gpon.onu.total_lct_wait | lct_restart_try is on and the port restarts on sho
 uci:gpon.onu.trackip1 | lct_restart_try is on: an address that always answers on the LAN (the router's) | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip2 silent too, restarts the router link; one with leading zeros is skipped
 uci:gpon.onu.trackip2 | lct_restart_try is on: a second address that always answers; restarts need both silent | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip1 silent too, restarts the router link
 uci:gpon.onu.disable_sigstatus | the owner wants no fibre-loss check and no los_restore; no other symptom calls for it | get doc:monitor checks.sigstatus reads false | 1 switches the check off (0 or no option switches it on); it cancels a pending los_restore
-uci:gpon.onu.los_restore | never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses | get uci:gpon.onu.los_restore | the restore resets the U-Boot address variables (ipaddr, netmask, gateway) and removes the root password, then reboots; kept after a trial, it can fire long after the trial ended
+uci:gpon.onu.los_restore | never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses | get uci:gpon.onu.los_restore | the restore resets the LCT address (network.lct and the U-Boot ipaddr, netmask, gatewayip: doc:monitor los.restore_address) and removes the root password, then reboots; kept after a trial, it can fire long after the trial ended
 uci:gpon.onu.los_restore_window | los_restore is on and the owner's gesture (5 fibre losses) needs a longer or shorter window | get doc:monitor los.window_s | only with los_restore on; a long window lets ordinary losses add up to a restore (addresses and root password reset, then a reboot)
 uci:gpon.onu.cop_reboot | the packet engine's self-check keeps reporting an error (doc:monitor cop_errorcode below -4000) and only a reboot clears it | get doc:monitor checks.cop_reboot; inspect -- logread -e copreboot | an error that persists reboots the module again after every boot; each reboot is an outage
 uci:gpon.onu.fifo_overflow_action | the kernel log shows 'FIFO[device] overflow' (inspect -- logread) | inspect -- logread -e omcid | restart = omcid restarts and the line re-registers (an attempt)
@@ -1125,11 +1130,11 @@ policy:iop_mask bit=0x10 rate_x125 traffic | A service runs at a small fraction 
 [docs] every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 L: doc fields age=yes|no src | writer | cadence | what it holds. NAME (the first word) is the one name of a document: omng agent get doc:NAME reads it when src is a file under /var/run/omci-ng, and help doc.NAME lists its fields (legend below); another src = where it comes from (a command: omng agent inspect -- PROGRAM; the minute history: omng agent live). age=yes: the document carries updated_s (monotonic s when written) and pid (its envelope's, or a bare document's own), so get doc: answers age_s (seconds since written) and writer_running; age=no: both null.
 cred_change 16 age=yes /var/run/omci-ng/cred_change.json | config_onu | once per boot (omcid's first start) | did a GPON credential change since the previous boot (booleans only, no value)
-monitor 34 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
+monitor 36 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
 sfp_i2c 163 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
 omci_ngd 24 age=yes /var/run/omci-ng/ngd.json | omci_ngd | at most every 5 s, on change; also ubus call omci_ngd status | the status daemon's own view: the omcid it follows, the OLT's identity, the OMCI recording, its link to omcid's events
 ngd_events 137 age=yes /var/run/omci-ng/events.json | omci_ngd | on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events | PLOAM / alarm / link / optic / Rx-dip event rings of this boot (omng agent events reads them)
-live 197 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
+live 198 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
 live_slow 156 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
 live_inv 22 age=yes /var/run/omci-ng/live_inv.json | omci_ngd | at start, then when it changed | what the live sampler can read (inventory)
 qos_hw 121 age=yes omng qos_hw | omng qos_hw | on demand; the logger's slow ticks (the whole document at a run's first slow tick and every 30th, --drops in the others) | queues, T-CONTs, GEM ports as programmed in the chip, and each queue's discards; omng qos_hw --drops prints a subset of the same document: drops, calls, errors, cost_ms and queues reduced to {idx, dir, dropped} of the queues whose discards are not all zero or could not be read (no other member)
@@ -1382,7 +1387,7 @@ sym which flash chip, is the flash healthy (a chip shown without a name, a slot 
 sym module rebooted | get doc:boot; inspect -- logread; get env:rebootcause; get file:/sys/fs/pstore/console-ramoops-0 (the previous boot's last kernel lines, kept across a reset; absent after a power cut; dmesg-ramoops-N after a crash) | monitor policy (gpon.onu.tryreboot ...) or watchdog
 sym memory short, a program missing or restarting | state memory.avail_kb; get proc: (every process: rss_kb, age_s, cmd); live --metrics mem. (the day by the minute); get service:NAME | a small age_s beside the uptime = it restarted (why: inspect -- logread -e NAME); the largest rss_kb holds the memory; avail_kb under 16416 = the logger deletes its history to give memory back; under 9104 = where a burst of work (LuCI pages, big reads at once) has ended in a watchdog reset: read less at a time
 sym omcid down / crash loop | get service:omcid (procd's view); get proc:omcid (age_s); state omcid; inspect -- logread -e omcid | revert the last change; omcid.not_answering
-rule reads that change the driver (alarm latches, queues) need --read-clears: they steal an alarm from omcid. Avoid.
+rule reads that change the driver (alarm latches, queues) are changes, get refuses them: they steal an alarm from omcid. Avoid.
 rule a report reader's guide (patterns seen on real lines): /usr/share/pon_watch/README.md sections 7 (order), 9 (patterns), 10 (assistant)
 
 [issue] drafting a GitHub issue for the firmware's maintainers (omng agent issue)
@@ -1414,8 +1419,8 @@ off | API off: every method but help and status answers rc 5 code off
 list | the JSON-RPC "list" method answers {} for this login (it is not granted object listing): the methods are the ones below
 codes JSON-RPC error (no result): -32700 parse error (malformed JSON, or params not [TOKEN,OBJECT,METHOD,{ARGS}] — a missing TOKEN is this) · -32600 invalid request · -32601 method not found (the jsonrpc method: call / list only) · -32602 invalid parameters (the 4th param not an object) · -32000 object not found · -32002 access denied (a wrong or expired TOKEN, a method this login may not call, or a method that does not exist) · -32003 timed out
 codes result [N] with no object (ubus status, before the API saw the call): 2 invalid argument (args not a list of strings, stdin not a string, stdin to a method other than try, or another parameter) · 3 method not found · 4 not found · 6 permission denied (login) · 7 timeout. result [0, {...}] = the API answered: read its ok / code / rc (help exit)
-methods read (this login): help status state events trace live get history report issue inspect wait telemetry model_report
-methods write (this login; recorded): try confirm revert extend do run
+methods read (this login): help status state events trace live get history report inspect wait telemetry model_report
+methods write (this login; they change the module or send from it): try confirm revert extend do run issue
 method VERB params {args:[WORD...] (<= 64 strings)} (try also stdin?:TEXT: profile:-): runs omng agent VERB --json WORD... ; reply = its --json object + rc
 
 [monitor] the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
@@ -1466,7 +1471,7 @@ L: path what
 /etc/config/rpcd section omci_agent: the HTTP login (user omci-agent, the token's crypt hash, ACL group omci-agent-token); section omci_monitor: the monitoring login (user omci-monitor, ACL group omci-monitor-token: read omci.monitor telemetry, nothing else)
 /etc/config/gpon the GPON settings (help keys)
 /etc/config/sfp_eeprom the EEPROM identity the router reads
-/proc/driver/sfp_i2c/stats the EEPROM engine's counters, what answered the router's bus at start (host_a0, host_a2; host_a0_read = the module holds a copy of the board chip's A0h) and the chip write's lines chip_wp (the write protect as its pad reads) and chip_write (the driver's last write: state reason pages polls retries lost away at_us): get file:
+/proc/driver/sfp_i2c/stats the EEPROM engine's counters, what answered the router's bus at start (host_a0, host_a2; host_hold = how often and how long a device held its clock then; host_a0_read = the module holds a copy of the board chip's A0h) and the chip write's lines chip_wp (the write protect as its pad reads) and chip_write (the driver's last write: state reason pages polls retries lost away at_us): get file:
 /proc/driver/sfp_i2c/chip_a0 the driver's copy of the board chip's A0h (256 bytes, binary, its vendor serial included); /etc/omci-ng/chip_a0.original = that chip's first content, kept before its first write and never overwritten (what restores it); /etc/omci-ng/chip_a0.journal = only while a chip write is unfinished (completed at the next start while chip_write is 1). A report never holds any of the three
 /sys/kernel/debug/pinctrl/pinctrl/ the SoC pads: pinconf-pins (pin N (ioN): mux M = its function; GPIO is mux 1, on io1-io3 also 0), pinmux-pins (who holds each), gpio-ranges; /sys/kernel/debug/gpio = every GPIO line in use (name, direction, level); a report's BUILD.txt holds all four
 /var/run/omci-ng/ status documents (help docs) + omci.log (the OMCI recording: omng omci_trace)
@@ -1742,6 +1747,8 @@ optic.<tx_bias_raw|tx_mod_raw> i?
 checks.<sigstatus|txstatus|cop_reboot> b
 los.<edges|edges_window|window_s> i
 los.restore s v=off|idle|armed|confirm
+los.restore_address s m=the LCT address a restore of the defaults (gpon.onu.los_restore) leaves, in the env and network.lct
+los.restore_netmask s m=the LCT netmask that restore leaves
 tx_reenables i
 tx_guard s v=off|tx_on|tx_unknown|hold_start|hold_deliberate|hold_unknown|wait_o7|wait_psm|wait_state|reenabling m=the TX check's last decision
 kmsg o?
@@ -1981,7 +1988,7 @@ m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not
 m["pon.tree_us_mean_pm"][] i? u=permille m=the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view
 m["pon.own_ds_kbps"][] i? m=this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view
 m["pon.mc_ds_kbps"][] i? m=the shared TV multicast this module receives: everything the OLT sends on its multicast port, i.e. every channel any home on this fibre is watching there, not only this home's; null for one sample after the set of multicast ports changed
-m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null
+m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null; null out of O5 or while the sweep is not measuring (nothing held comes back) and for the one sample whose interval FEC switched in
 m["pon.tree_ds_max_pm"][] i? u=permille m=the highest pon.tree_ds_pm of the last 60 s
 m["pon.sweep_state"][] i? v=0-2 m=the whole-fibre downstream measurement (gpon.onu.pon_load_sweep): 0 = off, 1 = measuring, 2 = switched off by its safety check - it stays off until the owner switches the option off and on again
 m["pon.ds_ports"][] i? m=this module's own downstream data ports (GEM ports, the OMCI channel and the multicast TV port excluded), read once a minute; 0 before the OLT set up the service
@@ -1993,6 +2000,7 @@ m["lane.loss_down"][] i? m=router-lane sync losses that took the link down (host
 m["lane.pause"][] i? m=the upstream pause (us_pause): 0 off · 1 on, the router accepts PAUSE · 2 on, sent unasked (no link page) · 3 the router declined · 4 not used at 1 Gbit/s · 5 waiting for the link · 6 its marks refused; null = no view
 m["tmu.us_drop_ps"][] i? u=0.001/s m=frames the upstream egress queues (those of the T-CONTs) discarded because they were full, all colours; read every 5 s (once a minute with no page); a few hundred during a saturated upload = the bottleneck doing its work, a steady rate while idle is not; tmu.drop_ps counts only the shared buffer's discards. Per queue: inspect -- qos_hw (queues[].dropped). null before the first queue scan (the first minute)
 m["tmu.ds_drop_ps"][] i? u=0.001/s m=frames the queues toward the router discarded because they were full, all colours; read as tmu.us_drop_ps
+m["pon.ds_cap_kbps"][] i? m=the downstream capacity pon.tree_ds_pm is a share of, as the same read's FEC state says: 2,329,728 kbit/s with FEC, 2,486,400 without; a share of this module's own downstream or the TV is that rate over this one; null with a driver that has no shared-fibre view
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 
@@ -2033,7 +2041,7 @@ m["pon.tree_us_max_pm"][] i? u=permille m=the highest pon.tree_us_pm of the last
 m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5
 m["pon.tree_us_mean_pm"][] i? u=permille m=the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view
 m["pon.own_ds_kbps"][] i? m=this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view
-m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null
+m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null; null out of O5 or while the sweep is not measuring (nothing held comes back) and for the one sample whose interval FEC switched in
 m["tmu.<us_drop_ps|ds_drop_ps>"][] i? u=0.001/s
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i

@@ -1,0 +1,27 @@
+libssh2 1.11.1's mbedTLS backend: CBC ciphers (3des-cbc, aes*-cbc) work.
+Its cipher set-up chose the decrypting key for the encrypting direction (op inverted; CTR modes, which only ever
+encrypt, hid it) and left mbedTLS's PKCS#7 padding on, so every CBC packet grew or lost a block. The units' older
+dropbear builds may offer CBC ciphers only.
+
+--- a/src/mbedtls.c
++++ b/src/mbedtls.c
+@@ -117,7 +117,7 @@
+     if(!ctx)
+         return -1;
+ 
+-    op = encrypt == 0 ? MBEDTLS_ENCRYPT : MBEDTLS_DECRYPT;
++    op = encrypt ? MBEDTLS_ENCRYPT : MBEDTLS_DECRYPT;
+ 
+     cipher_info = mbedtls_cipher_info_from_type(algo);
+     if(!cipher_info)
+@@ -131,6 +131,10 @@
+                   (int)mbedtls_cipher_info_get_key_bitlen(cipher_info),
+                   op);
+ 
++    /* SSH pads its packets itself: a CBC cipher must not add (or strip) a padding block of its own */
++    if(!ret && mbedtls_cipher_info_get_mode(cipher_info) == MBEDTLS_MODE_CBC)
++        ret = mbedtls_cipher_set_padding_mode(ctx, MBEDTLS_PADDING_NONE);
++
+     if(!ret)
+         ret = mbedtls_cipher_set_iv(ctx, iv,
+                   mbedtls_cipher_info_get_iv_size(cipher_info));

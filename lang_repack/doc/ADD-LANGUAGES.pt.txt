@@ -1,0 +1,23 @@
+Idiomas incluídos no firmware
+=============================
+
+O ficheiro de firmware em images/ tem a interface web em inglês. O add-languages faz uma cópia
+desse ficheiro com um ou mais idiomas incluídos, como se o firmware tivesse sido compilado com
+eles. Instale o novo ficheiro como qualquer atualização de firmware.
+
+Windows: faça duplo clique em add-languages.exe, escreva os códigos de idioma e prima Enter.
+         (Se o Windows avisar de um programa desconhecido: Mais informações > Executar mesmo assim.)
+Linux:   ./add-languages ../<firmware file>.bin pt ru --default pt
+
+  --default CODE   a interface web abre neste idioma. Numa atualização que mantém as
+                   definições, só se antes não tiver sido escolhido nenhum idioma no módulo.
+  --list           os códigos de idioma
+
+O novo ficheiro é escrito ao lado do original; o nome termina com os códigos de idioma. O
+ficheiro original não é alterado. O programa só funciona com o ficheiro de firmware desta versão.
+Verifica o novo ficheiro antes de o escrever e não escreve nada quando uma verificação falha, ou
+quando os idiomas não cabem na memória flash.
+
+Sem o programa, é possível adicionar um idioma no próprio módulo: Sistema > Software >
+Carregar pacote, com um ficheiro de images/lang/. Uma atualização de firmware remove esse pacote;
+um idioma incluído no ficheiro de firmware com o add-languages faz parte desse firmware.

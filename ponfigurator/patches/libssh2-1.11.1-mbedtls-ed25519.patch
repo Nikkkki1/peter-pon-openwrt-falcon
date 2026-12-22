@@ -1,0 +1,18 @@
+ssh-ed25519 host keys and curve25519 key exchange in libssh2's mbedTLS backend: LIBSSH2_ED25519 on, the key's
+context type and its free function declared; the functions crypto.h then asks for are ponfigurator's port/libssh2_ed25519.c
+(mbedTLS 3.6 has neither EdDSA nor X25519). Peter-Pon's SSH server offers ssh-ed25519 host keys only.
+
+--- a/src/mbedtls.h
++++ b/src/mbedtls.h
+@@ -109,7 +109,10 @@
+ #else
+ # define LIBSSH2_ECDSA          0
+ #endif
+-#define LIBSSH2_ED25519         0
++#define LIBSSH2_ED25519         1
++/* ssh-ed25519 and curve25519 for this backend: ponfigurator's port/libssh2_ed25519.c (mbedTLS has no EdDSA or X25519) */
++typedef struct libssh2_mbedtls_ed25519 libssh2_ed25519_ctx;
++void _libssh2_ed25519_free(libssh2_ed25519_ctx *ctx);
+ 
+ #include "crypto_config.h"
+ 

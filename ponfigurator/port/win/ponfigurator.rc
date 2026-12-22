@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The manifest makes the C runtime speak UTF-8 (paths, arguments, console) and lets paths exceed MAX_PATH.
+1 24 "ponfigurator.manifest"

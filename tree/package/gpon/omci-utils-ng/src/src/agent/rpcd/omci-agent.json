@@ -1,15 +1,15 @@
 {
 	"omci-agent": {
-		"description": "The agent API (omng agent): an AI agent diagnosing and trying changes on the GPON module",
+		"description": "The agent API (omng agent): an AI agent diagnosing and trying changes on the GPON module (read access cannot change the module, but it reads every value on it, the system's login file included)",
 		"read": {
 			"ubus": {
-				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report", "page" ]
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "inspect", "wait", "telemetry", "model_report", "page" ]
 			},
 			"uci": [ "omci_agent" ]
 		},
 		"write": {
 			"ubus": {
-				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run" ]
+				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run", "issue", "page_keys" ]
 			},
 			"uci": [ "omci_agent" ]
 		}
@@ -18,12 +18,12 @@
 		"description": "The AI agent's own login (user omci-agent, made while agent access is on): the agent API object and nothing else",
 		"read": {
 			"ubus": {
-				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report" ]
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "inspect", "wait", "telemetry", "model_report" ]
 			}
 		},
 		"write": {
 			"ubus": {
-				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run" ]
+				"omci.agent": [ "try", "confirm", "revert", "extend", "do", "run", "issue" ]
 			}
 		}
 	},

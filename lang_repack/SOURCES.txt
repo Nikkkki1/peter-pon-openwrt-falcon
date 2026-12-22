@@ -1,0 +1,28 @@
+add-languages: where its source is
+==================================
+
+add-languages and add-languages.exe are free software under the GNU General Public License,
+version 2 (GPL-2.0.txt). They are built from:
+
+  lang_repack/ in the project's public repository, at the tag of the release the programs came with:
+    https://github.com/metal-stress/peter-pon-openwrt-falcon
+    the programs' own source and build files. The firmware build's own erofs-utils patches (the order the firmware's files are
+    packed in) are in the same repository, under tree/tools/erofs-utils/patches/.
+  erofs-utils 1.9.4 (git f36cadb5c563995ab3aa8572a60ed6b721b9557d)
+    https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git
+    erofs-utils-1.9.4.tar.zst  sha256 322cc1862aed67a511519c5c82140b44b2f67de74e5e0ff5204312ec54e858b4
+  xz 5.8.4 (liblzma, 0BSD)
+    https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.bz2
+    sha256 3340ae48f88665abc78d71dc43446fb3f7e70b48fd59844ac0e14958cef6e00b
+  zlib 1.3.2 (Zlib licence)
+    https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz
+    sha256 d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3
+  Zig 0.17.1 (the compiler; its musl and mingw-w64 C libraries and its compiler runtime are
+    linked into the programs)
+    https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+    sha256 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+
+To build, in a clone of the repository:
+  put the three tarballs above in lang_repack/dl/
+  python3 lang_repack/tools/fetch_toolchain.py
+  make -C lang_repack

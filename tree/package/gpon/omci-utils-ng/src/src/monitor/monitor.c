@@ -143,6 +143,7 @@ static struct {
 	int vlan_logflag, rebootwaitnum, reboottrynum, offline_log_count;
 	u32 totalizerflag;                         /* stock's counter, never read (N4: unsigned, no overflow UB) */
 	bool retry_unknown_logged;
+	bool line_off_logged;                      /* "the line is down by gpon.onu.line" said once per off period */
 	int collectflag, olt_retry, olt_logflag;
 	char olt_type[64], olt_45[64];
 	bool olt_busy;
@@ -236,7 +237,7 @@ static void fsig_get(const char *path, struct fsig *s)
 }
 static bool fsig_eq(const struct fsig *a, const struct fsig *b) { return memcmp(a, b, sizeof *a) == 0; }
 
-#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (restore_macs) */
+#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (restore_network) */
 static int cfg_load(void)
 {
 	struct ucf_big b = { 0 };
@@ -1033,10 +1034,26 @@ static void cop_reboot(s32 err)
 
 struct rm_job { const char *eth; bool hgu; };
 
-static int restore_macs_edit(ucf_pkg *p, void *ctx)
+static const char *const RESTORE_LCT[2] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK };
+
+static int restore_net_edit(ucf_pkg *p, void *ctx)
 {
 	struct rm_job *j = ctx;
 	int n = 0;
+	if (!j->hgu && ucf_find_sec(p, "lct")) {
+		int r = ucf_set(p, "lct", "ipaddr", RESTORE_LCT[0]);
+		if (r < 0)
+			return r;
+		n += r;
+		r = ucf_set(p, "lct", "netmask", RESTORE_LCT[1]);
+		if (r < 0)
+			return r;
+		n += r;
+		r = ucf_delete(p, "lct", "gateway");
+		if (r < 0 && r != -ENOENT)
+			return r;
+		n += r > 0 ? r : 0;
+	}
 	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
 		const struct omng_mac_iface *f = &OMNG_MAC_IFACES[k];
 		char nd[64], sec[24], mac[18];
@@ -1061,7 +1078,7 @@ static int restore_macs_edit(ucf_pkg *p, void *ctx)
 	return n;
 }
 
-static void restore_macs(const char *cmdline_eth, bool hgu)
+static void restore_network(const char *cmdline_eth, bool hgu)
 {
 	/* the commit's arena grows like the reads' (a commit holds ~4 copies of the package's largest value: ucf.h);
 	 * ucf_commit_edit writes nothing before its export succeeded, so a retry starts from the same file */
@@ -1072,10 +1089,10 @@ static void restore_macs(const char *cmdline_eth, bool hgu)
 	while (ucf_grow(&b.arena, &b.arena_cap, NULL, CONF_ARENA, UCF_ARENA_MAX)) {
 		struct arena a;
 		arena_init(&a, b.arena, b.arena_cap);
-		r = ucf_commit_edit("network", restore_macs_edit, &j, NULL, &a, &ch);
+		r = ucf_commit_edit("network", restore_net_edit, &j, NULL, &a, &ch);
 		if (r >= 0 || !(a.failed || r == -ENOMEM || r == -ENOBUFS)) break;
 	}
-	if (r) LOG(LOG_WARNING, "[monit_optic] the restore's MAC addresses not saved (%d)", r);
+	if (r) LOG(LOG_WARNING, "[monit_optic] the restore's LCT address and MAC addresses not saved (%d)", r);
 	if (hgu) LOG(LOG_WARNING, "[monit_optic] no LCT on this unit (HGU): its MAC left unchanged");
 	ucf_big_free(&b);
 }
@@ -1083,7 +1100,7 @@ static void restore_macs(const char *cmdline_eth, bool hgu)
 static int restore_env(void)
 {
 	static const u8 ev[] = { EV_IPADDR, EV_NETMASK, EV_GATEWAYIP, EV_ETHADDR };
-	const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", MON_ENV[EV_ETHADDR].only };
+	const char *vals[] = { RESTORE_LCT[0], RESTORE_LCT[1], "", MON_ENV[EV_ETHADDR].only };
 	u32 kept = 0;
 	int r = env_set(ev, vals, ARRAY_LEN(ev), &kept);
 	if (kept & (1u << 3))
@@ -1099,7 +1116,7 @@ static void do_restore(void)
 	char eth[64];
 	if (io_read_file("/proc/cmdline", cl, sizeof cl) < 0) cl[0] = 0;
 	(void)omng_cmdline_get(cl, "ethaddr", eth, sizeof eth);
-	restore_macs(eth, access("/etc/config/.hgu", F_OK) == 0);
+	restore_network(eth, access("/etc/config/.hgu", F_OK) == 0);
 	explicit_bzero(eth, sizeof eth);
 	const char *pw[] = { "passwd", "-d", "root", NULL };
 	spawn_wait(pw, 15);
@@ -1304,6 +1321,17 @@ static void reboottry_reset(void)
 	if (r != 1) reboottry_result(r);
 }
 
+/* the owner's PON line switch as mod_onu holds it (its module parameter pon_line): true only when it reads "off" —
+ * absent (an older driver) or unreadable is "on", the reboot rule's own behaviour */
+static bool line_off_now(void)
+{
+	char b[8];
+	long n = io_read_file("/sys/module/mod_onu/parameters/pon_line", b, sizeof b - 1);
+	if (n <= 0) return false;
+	b[n] = 0;
+	return str_startswith(b, "off");
+}
+
 static void o5_block(void)
 {
 	char state = ploam_read() ? (char)('0' + M.ploam.curr_state) : 0;
@@ -1326,6 +1354,14 @@ static void o5_block(void)
 			return;
 		}
 		M.retry_unknown_logged = false;
+		if (line_off_now()) {
+			if (!M.line_off_logged && M.cfg.tryreboot)
+				LOG(LOG_NOTICE, "[vlanexec_monitor] the PON line is taken down by the setting gpon.onu.line: not counted toward "
+				    "a reboot");
+			M.line_off_logged = true;
+			return;
+		}
+		M.line_off_logged = false;
 		s32 total_wait = M.cfg.totalrebootwait, total_try = M.cfg.totalreboottry;
 		bool en = M.cfg.tryreboot;
 		if (en && total_wait > 0 && total_try > 0 && sigstate != '1' && M.reboottrynum < total_try) {
@@ -1816,8 +1852,10 @@ static u32 status_render(strbuf *sb, u32 t, u32 span[6])
 	} else sb_puts(sb, ",\"tx_enable\":null,\"tx_bias_raw\":null,\"tx_mod_raw\":null}");
 	sb_printf(sb, ",\"checks\":{\"sigstatus\":%s,\"txstatus\":%s,\"cop_reboot\":%s}",
 		     M.cfg.sigstatus ? "true" : "false", M.cfg.txstatus ? "true" : "false", M.cfg.cop_reboot ? "true" : "false");
-	sb_printf(sb, ",\"los\":{\"edges\":%u,\"edges_window\":%u,\"restore\":\"%s\",\"window_s\":%u}",
-		     M.los.total, mon_los_in_window(&M.los, t, M.cfg.los_window_s), los_restore_name(), M.cfg.los_window_s);
+	sb_printf(sb, ",\"los\":{\"edges\":%u,\"edges_window\":%u,\"restore\":\"%s\",\"window_s\":%u,"
+		     "\"restore_address\":\"%s\",\"restore_netmask\":\"%s\"}",
+		     M.los.total, mon_los_in_window(&M.los, t, M.cfg.los_window_s), los_restore_name(), M.cfg.los_window_s,
+		     RESTORE_LCT[0], RESTORE_LCT[1]);
 	sb_printf(sb, ",\"tx_reenables\":%u,\"tx_guard\":\"%s\",\"kmsg\":", M.tx.attempts, tx_guard());
 	if (M.kc_ok) sb_printf(sb, "{\"fsm_o5\":%u,\"ploam_lost\":%u,\"fifo_overflow\":%u}", M.kc.fsm_o5,
 				  M.kc.ploam_lost, M.kc.fifo_overflow);

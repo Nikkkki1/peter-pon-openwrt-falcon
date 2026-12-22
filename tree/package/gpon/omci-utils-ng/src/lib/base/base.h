@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* base.h — the short fixed-width types, two attributes, ARRAY_LEN, the MIPS ioctl encoding, and the big-endian field and
  * hex-digit helpers every library and program here uses (static inline only: no object). Only the compiler's headers and
- * <sys/param.h> (musl's MIN / MAX), so PURE code compiles for the x86_64 host tests too. Why ours: shorthand no library
+ * <sys/param.h> (musl's MIN / MAX; <string.h> too on Windows, for the two functions below that mingw-w64 lacks), so PURE code
+ * compiles for the x86_64 host tests and the PC tool too. Why ours: shorthand no library
  * defines with these names (ARRAY_LEN: libubox's ARRAY_SIZE would collide in the programs that include it; musl's <endian.h>
  * swaps a WORD, it does not read a field at any byte offset), and an ioctl encoder that names the MIPS numbers on the host as
  * well (MIPS_IOC). */
@@ -14,6 +15,44 @@
 #include <stdbool.h>
 #include <sys/param.h>          /* MIN, MAX */
 #include <stdio.h>
+
+/* A PURE file built for a host whose C library lacks these (Windows' mingw-w64 and macOS: ponfigurator, the PC tool, compiles the
+ * unit identification core for them) gets the same meaning here; musl and glibc have both. */
+#ifndef MIN
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#endif
+#ifndef MAX
+#define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+#if defined(_WIN32) || defined(__APPLE__)
+static inline void explicit_bzero(void *p, size_t n)
+{
+	volatile unsigned char *b = p;            /* volatile: the stores stay, as explicit_bzero's must */
+	while (n--) *b++ = 0;
+}
+#endif
+#if defined(_WIN32)
+#include <string.h>
+/* mingw-w64 has neither: the BSD / glibc meanings */
+static inline size_t strlcpy(char *d, const char *s, size_t n)
+{
+	size_t l = strlen(s);
+	if (n) {
+		size_t k = l < n - 1 ? l : n - 1;
+		memcpy(d, s, k);
+		d[k] = 0;
+	}
+	return l;
+}
+static inline void *memmem(const void *h, size_t hn, const void *nd, size_t nn)
+{
+	const unsigned char *a = h;
+	if (!nn) return (void *)a;
+	for (size_t i = 0; nn <= hn && i <= hn - nn; i++)
+		if (a[i] == *(const unsigned char *)nd && !memcmp(a + i, nd, nn)) return (void *)(a + i);
+	return NULL;
+}
+#endif
 
 typedef uint8_t  u8;
 typedef uint16_t u16;

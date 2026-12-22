@@ -204,6 +204,9 @@ const struct ngd_live_row ngd_live_rows[] = {
 	 * over a millisecond per read. Kept 24 h. Never a drop-recorder column: a saturated upload drops by design */
 	R("tmu.us_drop_ps",     RT, NGD_LS_QDROP, W64, M, NGD_OP_QD_UP, K, 1000, 1, NULL, &ngd_live_cli_qdrop),
 	R("tmu.ds_drop_ps",     RT, NGD_LS_QDROP, W64, M, NGD_OP_QD_DOWN, K, 1000, 1, NULL, &ngd_live_cli_qdrop),
+	/* the downstream capacity pon.tree_ds_pm is a share of (FEC on / off as the same read of pon_load says): the fibre bars
+	 * divide this module's own downstream and the TV by it, so the three parts are shares of one capacity. Not kept 24 h */
+	R("pon.ds_cap_kbps",    ST, NGD_LS_TREE, 0, F, NGD_OP_PL_DS_CAP, 0, 1, 1, NULL, NULL),
 };
 _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NGD_LIVE_N = the registry's rows");
 #undef R
@@ -352,7 +355,8 @@ void ngd_pl_parse(const char *s, u32 n, u64 t_ms, struct ngd_pl *p)
 void ngd_pl_init(struct ngd_pl_state *S)
 {
 	memset(S, 0, sizeof *S);
-	S->us_mean_pm = S->own_ds_kbps = S->mc_ds_kbps = S->tree_ds_pm = S->tree_ds_max_pm = S->sweep_state = NGD_LIVE_NULL;
+	S->us_mean_pm = S->own_ds_kbps = S->mc_ds_kbps = S->tree_ds_pm = S->tree_ds_max_pm = S->sweep_state = S->ds_cap_kbps =
+		NGD_LIVE_NULL;
 	S->tree_v = NGD_LIVE_NULL;
 }
 
@@ -481,13 +485,23 @@ s32 ngd_pl_tree_ds_pm(const struct ngd_pl *a, const struct ngd_pl *b)
 	const u32 need = PLB(NGD_PL_FEC) | PLB(NGD_PL_SWEEPS) | PLB(NGD_PL_FOREIGN_SUM) | PLB(NGD_PL_CLOSED_BYTES) |
 			 PLB(NGD_PL_CLOSED_NS);
 	u64 sw, fs, cb, cn, kb, pm;
-	if (!pl_pair(a, b, need) || !pl_d(a, b, NGD_PL_SWEEPS, &sw) || !sw || !pl_d(a, b, NGD_PL_FOREIGN_SUM, &fs) ||
-	    !pl_d(a, b, NGD_PL_CLOSED_BYTES, &cb) || !pl_d(a, b, NGD_PL_CLOSED_NS, &cn) || !cn || cb > ((u64)1 << 40))
+	if (!pl_pair(a, b, need) || a->v[NGD_PL_FEC] != b->v[NGD_PL_FEC] || !pl_d(a, b, NGD_PL_SWEEPS, &sw) || !sw ||
+	    !pl_d(a, b, NGD_PL_FOREIGN_SUM, &fs) || !pl_d(a, b, NGD_PL_CLOSED_BYTES, &cb) || !pl_d(a, b, NGD_PL_CLOSED_NS, &cn) ||
+	    !cn || cb > ((u64)1 << 40))
 		return NGD_LIVE_NULL;
 	kb = cb * 8000000u / cn + fs / sw / 1000u;       /* kbit/s: bytes x 8 x 1e9 / ns / 1000 + bit/s / 1000 */
 	if (kb > NGD_PL_RATE_MAX_KBPS) return NGD_LIVE_NULL;
-	pm = kb * 1000u / (b->v[NGD_PL_FEC] ? NGD_PL_CAP_FEC_KBPS : NGD_PL_CAP_NOFEC_KBPS);
+	pm = kb * 1000u / (u32)ngd_pl_ds_cap_kbps(b);
 	return (s32)(pm > 1000u ? 1000u : pm);
+}
+
+/* pon.ds_cap_kbps: the downstream capacity at b — FEC on 2,329,728 kbit/s, off 2,486,400 (the contract's figures); null without
+ * the FEC state. The ONE home of the choice: pon.tree_ds_pm divides by it, and the fibre bars divide this module's own
+ * downstream and the TV by the published row */
+s32 ngd_pl_ds_cap_kbps(const struct ngd_pl *b)
+{
+	if (!b || !b->ok || !(b->have & PLB(NGD_PL_FEC))) return NGD_LIVE_NULL;
+	return (s32)(b->v[NGD_PL_FEC] ? NGD_PL_CAP_FEC_KBPS : NGD_PL_CAP_NOFEC_KBPS);
 }
 
 /* pon.sweep_state: 0 off · 1 measuring · 2 switched off by a safety check (latched until the owner switches it on again) */
@@ -514,13 +528,27 @@ s32 ngd_pl_tree_ds_max_pm(const struct ngd_pl_state *S, u64 now_ms)
 /* pon.tree_ds_pm HELD: the figure is computed over the reads since the one the last figure was computed to,
  * when this read brings new ones (`sweeps` moved); a read that brings none keeps the last figure until it is
  * NGD_PL_TREE_HOLD_MS old, then null — a one-second read used to find no complete sweep in ~7 % of seconds and showed null.
- * True in *fresh when this read computed it. */
+ * A read out of O5 or with the sweep not measuring shows nothing and holds nothing for later: the figure is null there (what it
+ * held never comes back) and the next one is computed from that read on; a held figure also ends when FEC switched (it is a
+ * share of the other capacity). True in *fresh when this read computed it. */
+static bool pl_measuring(const struct ngd_pl *p)
+{
+	return p->ok && (p->have & PLB(NGD_PL_PLOAM)) && p->v[NGD_PL_PLOAM] == 5u && ngd_pl_sweep_state(p) == 1;
+}
+
 static s32 pl_tree_held(struct ngd_pl_state *S, const struct ngd_pl *p, bool *fresh)
 {
 	*fresh = false;
+	if (!pl_measuring(p)) {
+		S->tree_v = NGD_LIVE_NULL;
+		S->tree_a = *p;
+		S->have_tree_a = p->ok;
+		return NGD_LIVE_NULL;
+	}
 	if (S->have_tree_a && pl_pair(&S->tree_a, p, PLB(NGD_PL_SWEEPS)) &&
 	    p->v[NGD_PL_SWEEPS] == S->tree_a.v[NGD_PL_SWEEPS])
-		return S->tree_v != NGD_LIVE_NULL && p->t_ms - S->tree_t <= NGD_PL_TREE_HOLD_MS ? S->tree_v : NGD_LIVE_NULL;
+		return S->tree_v != NGD_LIVE_NULL && p->t_ms - S->tree_t <= NGD_PL_TREE_HOLD_MS &&
+		       ngd_pl_ds_cap_kbps(p) == ngd_pl_ds_cap_kbps(&S->tree_a) ? S->tree_v : NGD_LIVE_NULL;
 	S->tree_v = ngd_pl_tree_ds_pm(S->have_tree_a ? &S->tree_a : NULL, p);
 	S->tree_t = p->t_ms;
 	S->tree_a = *p;
@@ -539,6 +567,7 @@ void ngd_pl_sample(struct ngd_pl_state *S, struct ngd_pl *p, s32 tree_class)
 	S->mc_ds_kbps = ngd_pl_mc_ds_kbps(a, p);
 	S->tree_ds_pm = pl_tree_held(S, p, &fresh);
 	S->sweep_state = ngd_pl_sweep_state(p);
+	S->ds_cap_kbps = ngd_pl_ds_cap_kbps(p);
 	if (fresh) {
 		S->t[S->head] = p->t_ms;
 		S->pm[S->head] = (u16)S->tree_ds_pm;

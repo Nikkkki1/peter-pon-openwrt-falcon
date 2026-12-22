@@ -69,8 +69,10 @@ long omng_json_member_str(const char *doc, const char *key, char *out, u32 cap)
 			if (e == 'u') {
 				char b[4];
 				u32 used = 0, nb = jv_esc_utf8(p, p + strnlen(p, 10), b, &used);
-				if (!nb)
+				if (!nb) {   /* a bad escape: what was copied stays a string (as lib/json jv_str) */
+					out[n] = 0;
 					return -1;
+				}
 				if (n + nb < cap) {
 					memcpy(out + n, b, nb);
 					n += nb;

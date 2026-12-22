@@ -361,6 +361,21 @@ static void skipped(const struct cb_step *s, unsigned need, const char *dep, voi
 	record(s, CB_R_SKIPPED, t, t, 0);
 }
 
+static void settings_check(void)
+{
+	int line = 0;
+	const char *why = NULL;
+	char at[96];
+	int e = co_uci_pkg_err_at("gpon", &line, &why);
+	if (!e || e == -ENOENT) return;
+	if (line > 0) snprintf(at, sizeof at, "line %d is not valid (%s)", line, why ? why : "parse error");
+	else snprintf(at, sizeof at, "error %d", -e);
+	co_logt_err("[config_onu]", "/etc/config/gpon cannot be read: %s. The GPON settings were not read, so omcid is not started "
+		    "and the module stays off the PON line. Correct the file, then restart the module.", at);
+	mark_raw("/etc/config/gpon cannot be read: ", at, "; the GPON settings were not read");
+	co_uci_unread_said();                           /* its consequences stay quiet in the steps */
+}
+
 static const char cb_usage[] =
 	"usage: config_onu boot early|chain|lan|ocal --at-boot|--force\n"
 	"       config_onu boot --plan\n"
@@ -414,6 +429,7 @@ int co_boot_verb(int argc, char **argv)
 #endif
 	g_stage = (enum cb_stage)st;
 	if (g_stage == CB_CHAIN) unlink(CB_INCOMPLETE);   /* this run decides it again */
+	if (g_stage == CB_CHAIN) settings_check();
 	steps_drop_stage(g_stage);
 	struct sigaction sa;
 	memset(&sa, 0, sizeof sa);

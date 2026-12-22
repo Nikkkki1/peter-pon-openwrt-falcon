@@ -238,13 +238,13 @@
   },
   {
    "class": 65349,
-   "name": "strings (content unknown)",
+   "name": "line identification string",
    "evidence": "provisional",
    "creatable": true,
    "attrs": [
     {
      "n": 1,
-     "name": "attribute 1",
+     "name": "length",
      "size": 2,
      "access": "RW"
     },

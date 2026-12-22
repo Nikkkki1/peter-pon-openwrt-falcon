@@ -1178,6 +1178,13 @@ bool ag_door(void)
 	return g_door;
 }
 
+u32 ag_door_wait_ms(void)
+{
+	u32 x;
+	const char *w = getenv("OMNG_AGENT_DOOR_MS");
+	return w && parse_u32_full(w, 10, &x) == 0 && x > 0 && x < AG_DOOR_WAIT_MS ? x : AG_DOOR_WAIT_MS;
+}
+
 static int door_ucode(char **av, char **envp, bool json)
 {
 	/* (an unnamed file in /tmp: nothing to remove, whichever of the two ends first) */
@@ -1193,9 +1200,7 @@ static int door_ucode(char **av, char **envp, bool json)
 		close(fd);
 		return ag_fail(AG_REFUSED, json, "failed", "cannot run %s: %s", av[0], strerror(-pid));
 	}
-	u32 wait_ms = AG_DOOR_WAIT_MS, x;
-	const char *w = getenv("OMNG_AGENT_DOOR_MS");
-	if (w && parse_u32_full(w, 10, &x) == 0 && x > 0 && x < AG_DOOR_WAIT_MS) wait_ms = x;
+	u32 wait_ms = ag_door_wait_ms();
 	u64 end = mono_ms() + wait_ms;
 	int st = 0;
 	for (;;) {

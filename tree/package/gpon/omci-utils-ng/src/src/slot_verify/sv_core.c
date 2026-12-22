@@ -397,7 +397,10 @@ void sv_render_text(strbuf *sb, const struct sv_run *r)
 			     s->uimg.dcrc_done ? (s->uimg.dcrc_ok ? "ok" : "BAD") : "not checked");
 	else
 		sb_puts(sb, "  kernel          : none found\n");
-	if (s->rootfs_type)
+	if (s->rootfs_type && !r->walked && r->cmp_done && !r->cmp_equal)
+		sb_printf(sb, "  root file system: %s, superblock CRC %s, not read further: the slot is not the file's image\n",
+			     s->rootfs_type, r->sb_crc < 0 ? "n/a" : r->sb_crc ? "ok" : "BAD");
+	else if (s->rootfs_type)
 		sb_printf(sb, "  root file system: %s, superblock CRC %s, %u files + %u links in %u directories read, %u unreadable%s\n",
 			     s->rootfs_type, r->sb_crc < 0 ? "n/a" : r->sb_crc ? "ok" : "BAD", r->w.files, r->w.links, r->w.dirs,
 			     r->w.failed, r->w.done ? "" : " (NOT COMPLETE)");

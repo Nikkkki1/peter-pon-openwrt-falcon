@@ -1,0 +1,24 @@
+Sistem yazılımına yerleşik diller
+=================================
+
+images/ içindeki sistem yazılımı dosyasının web arayüzü İngilizcedir. add-languages, bu
+dosyanın bir veya daha fazla başka dil yerleşik olarak eklenmiş bir kopyasını oluşturur; sanki
+sistem yazılımı bu dillerle derlenmiş gibi. Yeni dosyayı herhangi bir sistem yazılımı yükseltmesi
+gibi kurun.
+
+Windows: add-languages.exe dosyasına çift tıklayın, dil kodlarını yazın, Enter'a basın.
+         (Windows bilinmeyen bir program hakkında uyarırsa: More info > Run anyway.)
+Linux:   ./add-languages ../<firmware file>.bin pt ru --default pt
+
+  --default CODE   web arayüzü bu dilde açılır. Ayarları koruyan bir yükseltmede, yalnızca
+                   modülde daha önce bir dil seçilmemişse.
+  --list           dil kodları
+
+Yeni dosya orijinalin yanına yazılır; adı dil kodlarıyla biter. Orijinal dosya değiştirilmez.
+Program yalnızca bu sürümün sistem yazılımı dosyasıyla çalışır. Yeni dosyayı yazmadan önce
+denetler ve bir denetim başarısız olursa ya da diller flash'a sığmazsa hiçbir şey yazmaz.
+
+Program olmadan, bir dil modülün kendisinde de eklenebilir: System > Software > Upload Package,
+images/lang/ içindeki bir dosyayla. Bir sistem yazılımı yükseltmesi böyle bir paketi kaldırır;
+add-languages ile sistem yazılımı dosyasına yerleştirilmiş bir dil ise o sistem yazılımının
+parçasıdır.

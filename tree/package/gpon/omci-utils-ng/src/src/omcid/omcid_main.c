@@ -1850,6 +1850,31 @@ static int library_names(int argc)
 	return 0;
 }
 
+static bool settings_wait(void)
+{
+	char why[160];
+	bool said = false;
+	for (;;) {
+		if (omcid_glue_uci_pkg_err("gpon", why, sizeof why) >= 0)
+			break;
+		if (!said) {
+			slog(LOG_ERR, "[omcid] /etc/config/gpon cannot be read (%s): the GPON settings were not read, so omcid does not "
+			     "register; it starts once the file is corrected", why);
+			said = true;
+		}
+		struct pollfd pf = { selfpipe_fd(), POLLIN, 0 };
+		if (poll(&pf, 1, 5000) > 0 && (pf.revents & POLLIN)) {
+			int sig;
+			while ((sig = selfpipe_next()) != 0)
+				if (sig == SIGINT || sig == SIGTERM)
+					return false;
+		}
+	}
+	if (said)
+		say("[omcid] /etc/config/gpon reads again: omcid starts");
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	static u8 req[OMCI_FRAME_MAX];
@@ -1881,6 +1906,8 @@ int main(int argc, char **argv)
 	rc = omcid_opts_parse(&g_opts, argc, argv, NULL);
 	g_given_argv = g_opts.given;
 	g_cfg_io.omcc_argv = g_opts.omcc;
+	if (rc == 0 && !(g_opts.given & OMCID_OPT_P) && !settings_wait())
+		return 0;   /* SIGTERM / SIGINT while waiting: nothing opened, nothing written */
 	env_phase_begin();   /* the start's env reads (configuration, software images, the first MIB) from one open */
 	if (rc == 0)
 		lib_refresh(), cfg_resolve_batch(&g_cfg, g_opts.given, false);   /* the library first */

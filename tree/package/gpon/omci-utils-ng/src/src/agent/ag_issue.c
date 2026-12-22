@@ -3,6 +3,7 @@
 #include "ag.h"
 #include "io/io.h"
 #include "proc/proc.h"
+#include "mono/mono.h"
 #include "../common/omng_status.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -393,8 +394,8 @@ static void part_experiments(strbuf *sb, u32 last)
 
 static char g_ghout[96 * 1024];
 
-/* gh_issue VERB [--dry-run] [--input FILE]: its one JSON answer in *d, its exit status in *st; false = no answer (*why says so) */
-static bool gh_call(const char *verb, bool dry, const char *input, u32 n, int timeout_ms, struct jv *d, int *st, const char **why)
+/* gh_issue VERB [--dry-run | --detach] [--input FILE]: its one JSON answer in *d, its exit status in *st; false = no answer (*why says so) */
+static bool gh_call(const char *verb, const char *flag, const char *input, u32 n, int timeout_ms, struct jv *d, int *st, const char **why)
 {
 	char tmpl[300] = "";
 	if (input) {
@@ -412,7 +413,7 @@ static bool gh_call(const char *verb, bool dry, const char *input, u32 n, int ti
 	u32 k = 0;
 	av[k++] = ag_p(OMNG_BIN_GH_ISSUE);
 	av[k++] = verb;
-	if (dry) av[k++] = "--dry-run";
+	if (flag) av[k++] = flag;                          /* --dry-run (the draft) or --detach (a post through the HTTP door) */
 	if (input) { av[k++] = "--input"; av[k++] = tmpl; }
 	av[k] = NULL;
 	bool trunc = false;
@@ -441,9 +442,38 @@ static void put_member(strbuf *o, struct jv d, const char *key)
 	if (jv_get(d, key, &v)) jv_put(o, v); else sb_puts(o, "null");
 }
 
+static u64 g_issue_t0;
+static const char JOB_HOW[] = "omng agent get file:" OMNG_GH_JOB " (its result member: the issue's address once it is posted)";
+
+static int door_submit(const char *in, u32 n, bool json, struct jv *d, int *st)
+{
+	const char *why = NULL;
+	if (!gh_call("submit", "--detach", in, n, 30000, d, st, &why)) return ag_fail(AG_REFUSED, json, "failed", "%s", why);
+	if (!(WIFEXITED(*st) && WEXITSTATUS(*st) == 0)) return gh_refused(*d, *st, json);   /* checked before it starts: nothing sent */
+	u64 budget = ag_door_wait_ms(), spent = mono_ms() - g_issue_t0;
+	u64 end = mono_ms() + (spent + 1000u < budget ? budget - spent : 1000u);
+	for (;;) {
+		struct jv sd, v, res;
+		int sst = 0;
+		bool running = true;
+		mono_sleep_ms(250);
+		if (gh_call("status", NULL, NULL, 0, 5000, &sd, &sst, &why) && jv_get(sd, "job.running", &v) && jv_bool(v, &running) &&
+		    !running && jv_get(sd, "job.result", &res) && jv_is(res, '{')) {
+			bool ok = false;
+			*d = res;
+			*st = jv_get(res, "ok", &v) && jv_bool(v, &ok) && ok ? 0 : 6 << 8;   /* gh_issue's exit 6: refused / failed */
+			return -1;
+		}
+		if (mono_ms() >= end)
+			return ag_fail(AG_RUNNING, json, "running", "the post is still being sent and goes on to its end by itself: do not "
+				       "repeat it. Its result: %s", JOB_HOW);
+	}
+}
+
 /* ------------------------------------------------------------------------------------------- the verb */
 int ag_issue(int argc, char **argv)
 {
+	g_issue_t0 = mono_ms();
 	struct ag_args a;
 	int pr = ag_parse(argc, argv, &a);
 	if (pr) return pr;
@@ -465,7 +495,7 @@ int ag_issue(int argc, char **argv)
 	/* the one-way door first: nothing is composed or started without the owner's go */
 	if (submit && !ag_flag(&a, "--accept-one-way=github")) {
 		char text[600] = "";
-		if (!gh_call("consent", false, NULL, 0, 15000, &d, &st, &why) || !jv_get_str(d, "text", text, sizeof text) || !text[0])
+		if (!gh_call("consent", NULL, NULL, 0, 15000, &d, &st, &why) || !jv_get_str(d, "text", text, sizeof text) || !text[0])
 			return ag_fail(AG_REFUSED, json, "failed", "the owner's sentence could not be read: %s", why ? why : "no text");
 		return ag_fail(AG_NEED_ACK, json, "needs-ack", "Ask the owner first. Tell them: %s. Only if they agree, pass "
 			       "--accept-one-way=github.", text);
@@ -548,8 +578,12 @@ int ag_issue(int argc, char **argv)
 	sb_puts(&ib, "}}\n");
 	if (ib.overflow) return ag_fail(AG_REFUSED, json, "internal", "the submission did not fit in its buffer");
 
-	if (!gh_call("submit", !submit, ib.buf, ib.len, submit ? 450000 : 130000, &d, &st, &why))
+	if (submit && ag_door()) {
+		int dr = door_submit(ib.buf, ib.len, json, &d, &st);
+		if (dr >= 0) return dr;                        /* refused, or still running: answered */
+	} else if (!gh_call("submit", submit ? NULL : "--dry-run", ib.buf, ib.len, submit ? 450000 : 130000, &d, &st, &why)) {
 		return ag_fail(AG_REFUSED, json, "failed", "%s", why);
+	}
 	if (!(WIFEXITED(st) && WEXITSTATUS(st) == 0)) return gh_refused(d, st, json);
 
 	static char ob[160 * 1024];

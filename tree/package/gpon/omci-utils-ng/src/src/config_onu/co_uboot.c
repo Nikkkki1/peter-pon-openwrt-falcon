@@ -672,6 +672,8 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 		if (shape[i]) continue;
 		const char *nv = cu_get(N, SCRIPTS[i]), *ov = cu_get(O, SCRIPTS[i]);
 		if (!str_eq(nv, ov)) fnd(out, CU_ERROR, "script_template", SCRIPTS[i]);
+		/* a value the board itself ships with (the board table's stock values: the G-010S-A's addmisc) is not a hand change */
+		else if (omng_board_stock_env(F->board, SCRIPTS[i], ov)) fnd(out, CU_INFO, "stock_script", SCRIPTS[i]);
 		else fnd(out, CU_INFO, "custom_script", SCRIPTS[i]);
 	}
 	/* kernelN_from_sf / kernelN_from_sf_std: only a CHANGE is judged; the retry half needs the stock script */

@@ -46,7 +46,7 @@
         "tx_mod_raw": "int?|diagnostic"
       },
       "checks": {"sigstatus": "bool|diagnostic", "txstatus": "bool|diagnostic", "cop_reboot": "bool|diagnostic"},
-      "los": {"edges": "int|diagnostic", "edges_window": "int|diagnostic", "restore": "str|diagnostic", "window_s": "int|diagnostic"},
+      "los": {"edges": "int|diagnostic", "edges_window": "int|diagnostic", "restore": "str|diagnostic", "window_s": "int|diagnostic", "restore_address": "str|diagnostic", "restore_netmask": "str|diagnostic"},
       "tx_reenables": "int|diagnostic",
       "tx_guard": "str|diagnostic",
       "kmsg": {"__nullable__": true, "fsm_o5": "int|diagnostic", "ploam_lost": "int|diagnostic", "fifo_overflow": "int|diagnostic"},
@@ -450,7 +450,8 @@
         "lane.loss_down": ["list", "int?|diagnostic", null],
         "lane.pause": ["list", "int?|diagnostic", null],
         "tmu.us_drop_ps": ["list", "int?|diagnostic", null],
-        "tmu.ds_drop_ps": ["list", "int?|diagnostic", null]
+        "tmu.ds_drop_ps": ["list", "int?|diagnostic", null],
+        "pon.ds_cap_kbps": ["list", "int?|diagnostic", null]
       },
       "peak": {
         "id": ["list", "str|diagnostic", null], "v": ["list", "int|diagnostic", null],

@@ -308,6 +308,8 @@ function validate(O, N, F) {
 	UB.SCRIPTS.forEach(function(name, i) {
 		if (shape[i]) return;
 		if (!same(N[name], O[name])) add('error', 'script_template', name);
+		/* a value the board itself ships with (config_onu's board table, sent as facts.stock_scripts) is not a hand change */
+		else if (Array.isArray(F.stock_scripts) && F.stock_scripts.indexOf(name) >= 0) add('info', 'stock_script', name);
 		else add('info', 'custom_script', name);
 	});
 	/* kernelN_from_sf / kernelN_from_sf_std: only a CHANGE is judged; the retry half needs the stock script */

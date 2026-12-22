@@ -2760,14 +2760,14 @@ def lift(entry, model, why, engines=None, pr=HERE, mib_text=None):
     return dev, m, (ident_cells.fill(mib_text) if mib_text is not None else None)
 
 
-OVERLAY_KEYS = {"class", "name", "src", "note", "about", "evidence", "sources", "refuse", "get_values"}
+OVERLAY_KEYS = {"class", "name", "src", "note", "about", "evidence", "sources", "refuse", "get_values", "service"}
 
 
 def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
     """
     (gen_oem_classes.expand); a hand `classes` entry of such a class may carry only what the tables cannot (OVERLAY_KEYS:
-    `sources` [{n, source}] laid onto the attributes, `refuse`, `get_values` onto every variant) — Refused otherwise. omcc: the
-    masks are evaluated at it)"""
+    `sources` [{n, source}] laid onto the attributes, `refuse`, `get_values`, `service` onto every variant) — Refused
+    otherwise. omcc: the masks are evaluated at it)"""
     import gen_oem_classes
     ref = d.get("oem_tables")
     if ref is None:
@@ -2801,7 +2801,7 @@ def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
         for e in by[c]:
             if e.get("known") is False:
                 continue
-            for k in ("refuse", "get_values", "evidence"):
+            for k in ("refuse", "get_values", "service", "evidence"):
                 if k in h:
                     e[k] = h[k]
             for s in h.get("sources", []):

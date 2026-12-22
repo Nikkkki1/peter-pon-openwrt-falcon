@@ -96,6 +96,7 @@ libonu_extra_headers= \
    drv_onu_ploam_api.h \
    drv_onu_pon_load.h \
    drv_onu_fsqm_pause.h \
+   drv_onu_ploam_pl.h \
    drv_onu_us_pause.h \
    drv_onu_reg_base.h \
    drv_onu_reg_coplink_cop.h \

@@ -3,7 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-i18n-peterpon
-# the version is the release label's number (r704 -> 704), from the label's one home; a tree without it builds version 0
+# the version is the release label's number (rNNN -> NNN), from the label's one home; a tree without it builds version 0
 -include $(TOPDIR)/package/gpon/omci-utils-ng/peterpon_release.mk
 PETERPON_LABEL ?= dev
 PKG_VERSION:=$(or $(shell echo '$(PETERPON_LABEL)' | sed -n 's/^r\([0-9][0-9]*[a-z]\{0,1\}\)$$/\1/p'),0)

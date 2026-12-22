@@ -465,7 +465,10 @@ function flash_part() {
 	model ??= (name != null) ? uc(name) : null;
 	const maker = (mfr != null) ? (SFC_MAKERS[mfr] ?? mfr) : null;
 	const label = (maker != null && model != null) ? maker + ' ' + model : (model ?? maker);
-	return { name: name, jedec_id: jedec, manufacturer: mfr, label: label };
+	// the capacity is the JEDEC ID's third byte: 2^n bytes (0x17 = 8 MB, 0x18 = 16 MB, 0x19 = 32 MB); null when it is no such code
+	const cap = (jedec != null && length(jedec) >= 6) ? hex(substr(jedec, 4, 2)) : null;
+	const size_mb = (cap != null && cap >= 0x14 && cap <= 0x1a) ? (1 << (cap - 20)) : null;
+	return { name: name, jedec_id: jedec, manufacturer: mfr, label: label, size_mb: size_mb };
 }
 
 const CLK_GPE_MHZ = [ 769.2, 625, 555.6, 500 ];

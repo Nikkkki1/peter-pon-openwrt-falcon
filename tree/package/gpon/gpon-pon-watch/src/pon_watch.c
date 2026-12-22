@@ -22,8 +22,10 @@
 #include <sys/resource.h>                           /* a reaped child's CPU time and major faults (wait4: the step trace's X) */
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/timex.h>                              /* adjtimex: whether time sync has set the wall clock (clock_synced) */
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/statvfs.h>                            /* /tmp's use in system.log (sys_trend) */
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -2284,7 +2286,7 @@ static void logread_delta(struct sb *b)
 
 #define PW_CPU_MAX 16
 struct cpus { int n; unsigned long long all[8]; int id[PW_CPU_MAX]; unsigned long long per[PW_CPU_MAX][8]; };
-struct pst { int pid; unsigned long long ticks; };
+struct pst { int pid; unsigned long long ticks, cticks; };
 static struct pst *prev_ps; static int nprev_ps;
 static struct cpus prev_cpus; static int have_prev_cpu;
 static const char *proc_stat_path = "/proc/stat";            /* --selftest points it at a fixture */
@@ -2344,11 +2346,12 @@ static void cpu_list(const cpu_set_t *s, char *out, size_t n)
 	}
 	if (!o) snprintf(out, n, "-");
 }
-struct prow { int pid; char comm[32]; char state; unsigned long long dt; long rss_kb; int rtprio, policy, last_cpu; char allowed[32]; int pinned; };
+struct prow { int pid; char comm[32]; char state; unsigned long long dt, cdt; long rss_kb; int rtprio, policy, last_cpu; char allowed[32]; int pinned; };
 static int cmp_prow(const void *a, const void *b)
 {
 	const struct prow *x = a, *y = b;
-	return (x->dt < y->dt) - (x->dt > y->dt);
+	unsigned long long u = x->dt + x->cdt, v = y->dt + y->cdt;
+	return (u < v) - (u > v);
 }
 static void emit_proc_table(struct sb *b)
 {
@@ -2375,12 +2378,14 @@ static void emit_proc_table(struct sb *b)
 		struct prow pr = { 0 };
 		pr.pid = atoi(st);
 		snprintf(pr.comm, sizeof pr.comm, "%.*s", (int)(rp - lp - 1), lp + 1);
-		/* fields after ')': 3 state … 9 flags … 14 utime 15 stime … 24 rss … 39 processor 40 rt_priority 41 policy (fld[N-3]) */
+		/* fields after ')': 3 state … 9 flags … 14 utime 15 stime 16 cutime 17 cstime … 24 rss … 39 processor 40 rt_priority
+		   41 policy (fld[N-3]) */
 		char *fld[64]; int nf = 0; char *save = NULL;
 		for (char *t = strtok_r(rp + 2, " ", &save); t && nf < 64; t = strtok_r(NULL, " ", &save)) fld[nf++] = t;
 		if (nf < 39) continue;
 		pr.state = fld[0][0];
 		unsigned long long ticks = strtoull(fld[11], NULL, 10) + strtoull(fld[12], NULL, 10);
+		unsigned long long cticks = strtoull(fld[13], NULL, 10) + strtoull(fld[14], NULL, 10);
 		pr.rss_kb = atol(fld[21]) * pagekb;
 		/* stat's field 24 is get_mm_rss() — percpu_counter_read_positive(), APPROXIMATE on the SMP kernel
 		   (omcid 2,096 kB there vs 3,616 kB exact); statm's resident is get_mm_counter_sum(), the exact sum (6.18
@@ -2403,12 +2408,16 @@ static void emit_proc_table(struct sb *b)
 			int kthread = (strtoul(fld[6], NULL, 10) & 0x00200000UL) != 0;     /* PF_KTHREAD */
 			pr.pinned = cpu.n > 0 && !CPU_EQUAL(&both, &every) && !(kthread && strchr(pr.comm, '/'));
 		}
-		unsigned long long before = 0;
-		for (int i = 0; i < nprev_ps; i++) if (prev_ps[i].pid == pr.pid) { before = prev_ps[i].ticks; break; }
+		unsigned long long before = 0, cbefore = 0;
+		int seen = 0;
+		for (int i = 0; i < nprev_ps; i++) if (prev_ps[i].pid == pr.pid) { before = prev_ps[i].ticks; cbefore = prev_ps[i].cticks; seen = 1; break; }
 		pr.dt = have && ticks >= before ? ticks - before : 0;
+		/* a process the previous tick did not see: its children's time is not known to fall in the interval (a pid reused,
+		   or a parent that reaped before it was first seen) — 0, never its whole history */
+		pr.cdt = have && seen && cticks >= cbefore ? cticks - cbefore : 0;
 		if (nrows == caprows) { caprows = caprows ? caprows * 2 : 128; rows = xrealloc(rows, sizeof *rows * (size_t)caprows); cur = xrealloc(cur, sizeof *cur * (size_t)caprows); }
 		rows[nrows++] = pr;
-		cur[ncur].pid = pr.pid; cur[ncur].ticks = ticks; ncur++;
+		cur[ncur].pid = pr.pid; cur[ncur].ticks = ticks; cur[ncur].cticks = cticks; ncur++;
 	}
 	if (d) closedir(d);
 	qsort(rows, (size_t)nrows, sizeof *rows, cmp_prow);
@@ -2423,12 +2432,13 @@ static void emit_proc_table(struct sb *b)
 			else sb_printf(b, "percpu cpu=%d no-interval\n", cpu.id[i]);
 			break;
 		}
-	sb_printf(b, "# CPU%% = a share of all %d CPU(s) together (one saturated CPU of 2 reads 50%%) · LAST = the CPU it last ran on · ALLOWED = the CPUs it may run on\n",
+	sb_printf(b, "# CPU%% = a share of all %d CPU(s) together (one saturated CPU of 2 reads 50%%) · CHILD%% = its children that ended in the interval, same scale · LAST = the CPU it last ran on · ALLOWED = the CPUs it may run on\n",
 	          cpu.n);
-	sb_puts(b, "  PID  CPU%  RSS_KB S LAST ALLOWED COMM\n");
+	sb_puts(b, "  PID  CPU% CHILD%  RSS_KB S LAST ALLOWED COMM\n");
 	for (int i = 0; i < nrows && i < 25; i++)
-		sb_printf(b, "%5d %5.1f %7ld %c %4d %7s %s\n", rows[i].pid, dtot ? rows[i].dt * 100.0 / (double)dtot : 0.0, rows[i].rss_kb, rows[i].state,
-		          rows[i].last_cpu, rows[i].allowed, rows[i].comm);
+		sb_printf(b, "%5d %5.1f %6.1f %7ld %c %4d %7s %s\n", rows[i].pid, dtot ? rows[i].dt * 100.0 / (double)dtot : 0.0,
+		          dtot ? rows[i].cdt * 100.0 / (double)dtot : 0.0, rows[i].rss_kb, rows[i].state, rows[i].last_cpu, rows[i].allowed,
+		          rows[i].comm);
 	/* every process the scheduler may not run on every CPU — the GPON island's pins and anything else bound */
 	for (int i = 0; i < nrows; i++)
 		if (rows[i].pinned) sb_printf(b, "pinned %d allowed=%s last=%d %s\n", rows[i].pid, rows[i].allowed, rows[i].last_cpu, rows[i].comm);
@@ -4228,6 +4238,210 @@ static void emit_netifs(struct sb *b)
 }
 #define PROC_OFF_WHY "the /proc tier is off in this run (--no-proc; the logger's setting proc_dumps '0'): the /proc/driver dumps, the " \
                      "receive-path event counters, the kernel counter files, the interface statistics and the ubus documents are not read"
+#define SYS_LOG_NAME "system.log"
+#define SYS_LOG_EVERY 5                                        /* slow ticks between two lines (the first slow tick writes one) */
+#define SYS_TOP 8                                              /* the largest processes named per line */
+#define SYS_RPCD_MS 3000                                       /* rpcd's answer time budget (ub_call's bound) */
+static long sys_log_max(void)
+{
+	long m = 256L * 1024;
+	if (O.cap_kb > 0 && (long)O.cap_kb * 1024 / 16 < m) m = (long)O.cap_kb * 1024 / 16;
+	return m;
+}
+/* the number after `key` at a line start of text ("MemAvailable:" … / "pgmajfault " …); -1 when absent */
+static long sys_field(const char *text, const char *key)
+{
+	size_t kl = strlen(key);
+	for (const char *l = text; l && *l; ) {
+		if (!strncmp(l, key, kl)) { char *e; long v = strtol(l + kl, &e, 10); return e != l + kl ? v : -1; }
+		const char *nl = strchr(l, '\n');
+		l = nl ? nl + 1 : NULL;
+	}
+	return -1;
+}
+struct sysp { char comm[32]; long rss, anon; int fds; };
+static int sys_fds(const char *pid)                            /* entries of /proc/<pid>/fd, -1 unreadable */
+{
+	char p[900]; snprintf(p, sizeof p, "%s/proc/%s/fd", sys_root, pid);
+	DIR *d = opendir(p); if (!d) return -1;
+	int n = 0; struct dirent *de;
+	while ((de = readdir(d))) if (de->d_name[0] != '.') n++;
+	closedir(d);
+	return n;
+}
+static int cmp_sysp(const void *a, const void *b)
+{
+	const struct sysp *x = a, *y = b;
+	return (x->rss < y->rss) - (x->rss > y->rss);
+}
+/* every user process (a kernel thread has no resident memory: left out) -> *out (the caller frees it); their count */
+static int sys_procs(struct sysp **out)
+{
+	char base[600]; snprintf(base, sizeof base, "%s/proc/", sys_root);   /* (a directory: the trailing slash) */
+	DIR *d = opendir(base); struct dirent *de;
+	struct sysp *rows = NULL; int n = 0, cap = 0;
+	long pagekb = sysconf(_SC_PAGESIZE) / 1024; if (pagekb <= 0) pagekb = 4;
+	while (d && (de = readdir(d))) {
+		if (!isdigit((unsigned char)de->d_name[0])) continue;
+		char p[900], st[512], sm[128];
+		snprintf(p, sizeof p, "%s%s/stat", base, de->d_name);
+		int fd = open(p, O_RDONLY | O_CLOEXEC); if (fd < 0) continue;
+		ssize_t r = read(fd, st, sizeof st - 1); close(fd);
+		if (r <= 0) continue;
+		st[r] = 0;
+		char *lp = strchr(st, '('), *rp = strrchr(st, ')'); if (!lp || !rp || rp < lp) continue;
+		snprintf(p, sizeof p, "%s%s/statm", base, de->d_name);
+		if ((fd = open(p, O_RDONLY | O_CLOEXEC)) < 0) continue;
+		r = read(fd, sm, sizeof sm - 1); close(fd);
+		if (r <= 0) continue;
+		sm[r] = 0;
+		unsigned long size_pg, res_pg, shr_pg;
+		if (sscanf(sm, "%lu %lu %lu", &size_pg, &res_pg, &shr_pg) != 3 || !res_pg) continue;
+		if (n == cap) { cap = cap ? cap * 2 : 64; rows = xrealloc(rows, sizeof *rows * (size_t)cap); }
+		struct sysp *s = &rows[n++];
+		memset(s, 0, sizeof *s);
+		snprintf(s->comm, sizeof s->comm, "%.*s", (int)(rp - lp - 1), lp + 1);
+		for (char *c = s->comm; *c; c++) if (!isgraph((unsigned char)*c) || *c == ',' || *c == ':' || *c == '=') *c = '_';
+		s->rss = (long)res_pg * pagekb;
+		s->anon = (long)(res_pg > shr_pg ? res_pg - shr_pg : 0) * pagekb;
+		s->fds = (!strcmp(s->comm, "uhttpd") || !strcmp(s->comm, "rpcd") || !strcmp(s->comm, "ubusd")) ? sys_fds(de->d_name) : -1;
+	}
+	if (d) closedir(d);
+	*out = rows;
+	return n;
+}
+/* the largest user processes as "comm rss/anon kB, …" (the memory-low kernel-log line) */
+static void sys_top_text(char *out, size_t cap, int k)
+{
+	struct sysp *rows = NULL; int n = sys_procs(&rows);
+	size_t o = 0; out[0] = 0;
+	qsort(rows, (size_t)n, sizeof *rows, cmp_sysp);
+	for (int i = 0; i < n && i < k && o + 1 < cap; i++) {
+		int w = snprintf(out + o, cap - o, "%s%s %ld/%ld kB", i ? ", " : "", rows[i].comm, rows[i].rss, rows[i].anon);
+		if (w < 0 || (size_t)w >= cap - o) { out[o] = 0; break; }
+		o += (size_t)w;
+	}
+	free(rows);
+}
+static void sys_line(struct sb *t)
+{
+	struct sb m = { 0 }, v = { 0 }; char p[600];
+	snprintf(p, sizeof p, "%s/proc/meminfo", sys_root); sb_file_max(&m, p, 8192);
+	snprintf(p, sizeof p, "%s/proc/vmstat", sys_root); sb_file_max(&v, p, 16384);
+	const char *mt = m.s ? m.s : "", *vt = v.s ? v.s : "";
+	sb_printf(t, "up=%.0f avail=%ld free=%ld cached=%ld shmem=%ld slab=%ld sunreclaim=%ld", uptime_s(), sys_field(mt, "MemAvailable:"),
+	          sys_field(mt, "MemFree:"), sys_field(mt, "Cached:"), sys_field(mt, "Shmem:"), sys_field(mt, "Slab:"), sys_field(mt, "SUnreclaim:"));
+	struct statvfs sv; snprintf(p, sizeof p, "%s/tmp/", sys_root);
+	if (!statvfs(p, &sv) && sv.f_frsize)
+		sb_printf(t, " tmp_used=%llu tmp_free=%llu", (unsigned long long)(sv.f_blocks - sv.f_bfree) * sv.f_frsize / 1024,
+		          (unsigned long long)sv.f_bavail * sv.f_frsize / 1024);
+	else sb_puts(t, " tmp_used=-1 tmp_free=-1");
+	char la[64]; snprintf(p, sizeof p, "%s/proc/loadavg", sys_root); read_str(p, la, sizeof la);
+	sb_printf(t, " load1=%.*s", la[0] ? (int)strcspn(la, " ") : 1, la[0] ? la : "-");
+	long rf = sys_field(vt, "workingset_refault_file ");
+	if (rf < 0) rf = sys_field(vt, "workingset_refault ");
+	sb_printf(t, " majflt=%ld refault=%ld oom_kill=%ld", sys_field(vt, "pgmajfault "), rf, sys_field(vt, "oom_kill "));
+	free(m.s); free(v.s);
+	struct sysp *rows = NULL; int n = sys_procs(&rows);
+	sb_printf(t, " procs=%d", n);
+	if (ubus_path && !*ubus_path) sb_puts(t, " rpcd_ms=off");
+	else {
+		struct sb o = { 0 }; char why[160]; struct timespec t0;
+		PW_DOING("system.log: rpcd's answer time");
+		clock_gettime(CLOCK_MONOTONIC, &t0);
+		int rc = ub_call("uci", "configs", &o, 16384, SYS_RPCD_MS, why, sizeof why);
+		long ms = ms_since(&t0);
+		if (!rc) sb_printf(t, " rpcd_ms=%ld", ms);
+		else sb_puts(t, strstr(why, "did not answer") ? " rpcd_ms=timeout" : " rpcd_ms=error");
+		free(o.s);
+	}
+	static const char *const WEB[] = { "uhttpd", "rpcd", "ubusd" };
+	sb_puts(t, " web=");
+	for (size_t w = 0; w < NELEM(WEB); w++) {
+		int cnt = 0, fdm = -1; long rss = 0, anon = 0;
+		for (int i = 0; i < n; i++)
+			if (!strcmp(rows[i].comm, WEB[w])) { cnt++; rss += rows[i].rss; anon += rows[i].anon; if (rows[i].fds > fdm) fdm = rows[i].fds; }
+		sb_printf(t, "%s%s:%d:%ld:%ld:%d", w ? "," : "", WEB[w], cnt, rss, anon, fdm);
+	}
+	qsort(rows, (size_t)n, sizeof *rows, cmp_sysp);
+	sb_puts(t, " top=");
+	for (int i = 0; i < n && i < SYS_TOP; i++) sb_printf(t, "%s%s:%ld:%ld", i ? "," : "", rows[i].comm, rows[i].rss, rows[i].anon);
+	if (!n) sb_puts(t, "-");
+	sb_puts(t, "\n");
+	free(rows);
+}
+/* one line into <run>/system.log every SYS_LOG_EVERY slow ticks of a run; a line that does not fit drops the file's OLDER half
+   first (rewritten: temp + rename). Returns 1 when the line was written. */
+static char sys_run[512]; static long sys_n;
+static int sys_trend(long tick)
+{
+	if (!run_dir[0] || once_mode) return 0;
+	if (strcmp(sys_run, run_dir)) { snprintf(sys_run, sizeof sys_run, "%s", run_dir); sys_n = 0; }
+	if (sys_n++ % SYS_LOG_EVERY) return 0;
+	struct sb t = { 0 };
+	sb_printf(&t, "tick=%ld ", tick);
+	sys_line(&t);
+	pd_mask(&t);
+	char p[600], tp[620]; snprintf(p, sizeof p, "%s/%s", run_dir, SYS_LOG_NAME); snprintf(tp, sizeof tp, "%s.tmp", p);
+	long max = sys_log_max();
+	struct stat st; long have = stat(p, &st) ? -1 : (long)st.st_size;
+	int ok = 0;
+	if (have < 0 || have + (long)t.n <= max) {
+		struct sb w = { 0 };
+		if (have < 0)
+			sb_printf(&w, "# system.log: one line every %d slow tick(s) — memory and /tmp (kB), load, the cumulative major faults, "
+			          "page-cache refaults and out-of-memory kills, rpcd's answer time, the web server's processes and the largest "
+			          "processes (the reader's guide: system.log)\n", SYS_LOG_EVERY);
+		sb_add(&w, t.s, t.n);
+		int fd = open(p, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+		if (fd >= 0) {
+			size_t off = 0;
+			while (off < w.n) { ssize_t x = write(fd, w.s + off, w.n - off); if (x <= 0) break; off += (size_t)x; }
+			ok = off == w.n;
+			close(fd);
+		}
+		free(w.s);
+	} else {
+		struct sb old = { 0 };
+		sb_file_max(&old, p, (size_t)max + 4096);
+		const char *cut = old.s ? strchr(old.s + old.n / 2, '\n') : NULL;
+		cut = cut ? cut + 1 : (old.s ? old.s + old.n : NULL);
+		char note[160];
+		int nn = snprintf(note, sizeof note, "# system.log: older lines dropped to keep the newest within %ld bytes\n", max);
+		int fd = open(tp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+		if (fd >= 0) {
+			ok = write(fd, note, (size_t)nn) == nn;
+			size_t keep = cut ? (size_t)(old.s + old.n - cut) : 0;
+			if (ok && keep) ok = write(fd, cut, keep) == (ssize_t)keep;
+			if (ok) ok = write(fd, t.s, t.n) == (ssize_t)t.n;
+			if (close(fd)) ok = 0;
+			if (ok && rename(tp, p)) ok = 0;
+			if (!ok) unlink(tp);
+		}
+		free(old.s);
+	}
+	free(t.s);
+	return ok;
+}
+
+#define SYS_KMSG_GAP_S 600
+static void sys_kmsg_low(long avail, long drop)
+{
+	static struct timespec last; static int have;
+	if (!pw_daemon || (have && ms_since(&last) < SYS_KMSG_GAP_S * 1000L)) return;
+	clock_gettime(CLOCK_MONOTONIC, &last); have = 1;
+	char top[160]; sys_top_text(top, sizeof top, 4);
+	char m[256];
+	int n = snprintf(m, sizeof m, "<5>pon_watch: memory is low: MemAvailable %ld kB (%ld kB less than a second ago); largest: %s\n",
+	                 avail, drop > 0 ? drop : 0, top[0] ? top : "-");
+	if (n <= 0) return;
+	if (n >= (int)sizeof m) { n = (int)sizeof m - 1; m[n - 1] = '\n'; }
+	int fd = open(kmsg_path, O_WRONLY | O_APPEND | O_CLOEXEC);   /* never O_CREAT: no /dev/kmsg = no line */
+	if (fd < 0) return;
+	if (write(fd, m, (size_t)n) != n) { /* best effort: the line is a note, the memory rules go on */ }
+	close(fd);
+}
+
 /* Build one snapshot; returns the number of MISSING verbs. */
 static int snapshot(const struct plan *p, long tick, const char *body_path)
 {
@@ -4249,6 +4463,7 @@ static int snapshot(const struct plan *p, long tick, const char *body_path)
 		PW_DOING("snapshot: slow tier"); emit_tier(&body, p, T_SLOW, K_ONU); mem_service(0); emit_tier(&body, p, T_SLOW, K_OPTIC); emit_tier(&body, p, T_SLOW, K_REG); mem_service(0);
 		if (O.latch) { sb_puts(&body, "# --- LATCH tier: gtcag CLEARS DSISTAT/USISTAT/BWMSTAT bits (see header)\n"); emit_tier(&body, p, T_LATCH, K_ONU); }
 		PW_DOING("snapshot: process table"); emit_proc_table(&body); mem_service(0);
+		PW_DOING("snapshot: system.log"); sys_trend(tick); mem_service(0);   /* the memory trend, every SYS_LOG_EVERY slow ticks */
 		PW_DOING("snapshot: /proc/driver dumps");
 		if (O.proc) { emit_tier(&body, p, T_SLOW, K_PROC_ONU); mem_service(0); emit_tier(&body, p, T_SLOW, K_PROC_OPTIC); mem_service(0); }
 		else sb_printf(&body, "== proc-tier NOT COLLECTED: %s\n", PROC_OFF_WHY);
@@ -4530,6 +4745,15 @@ static void json_str(struct sb *b, const char *s)
 	}
 	sb_puts(b, "\"");
 }
+/* whether time sync has set the wall clock: the kernel's NTP status (busybox ntpd clears STA_UNSYNC at each update it makes;
+   omng agent's clock.synced reads the same) -> 1 set · 0 not set (a media converter without NTP: every wall time and run tag
+   may be wrong) · -1 unknown */
+static int clock_synced(void)
+{
+	struct timex tx; memset(&tx, 0, sizeof tx);
+	int st = adjtimex(&tx);
+	return st < 0 ? -1 : (st != TIME_ERROR && !(tx.status & STA_UNSYNC)) ? 1 : 0;
+}
 static void status_json(struct sb *o, int running)          /* the document; also the source of INDEX.txt's timeline */
 {
 	struct verdict v; readiness(&R, R.now_up, &v);
@@ -4541,6 +4765,8 @@ static void status_json(struct sb *o, int running)          /* the document; als
 	sb_printf(&b, ",\"interval\":%d,\"slow_every\":%d,\"pack_every\":%d,\"cap_kb\":%d,\"latch\":%d",
 	          O.interval, O.slow_every, O.pack_every, O.cap_kb, O.latch);
 	sb_printf(&b, ",\"started_up\":%.1f,\"now_up\":%.1f,\"tick\":%ld,\"missing\":%d", R.started_up, R.now_up, R.tick, R.missing);
+	{ int cs = clock_synced();          /* the PON Logger page names a download by the browser's clock when this is false */
+	  sb_printf(&b, ",\"clock_synced\":%s", cs > 0 ? "true" : cs == 0 ? "false" : "null"); }
 	sb_printf(&b, ",\"ploam\":%d,\"max_ploam\":%d", R.ploam, R.max_ploam);
 	sb_printf(&b, ",\"lit\":%d,\"dark_since_up\":%.1f,\"attempts\":%d,\"light_up\":%.1f,\"dark_before_s\":%.1f",
 	          R.in_light, R.dark_since, R.attempts, R.light_up, R.dark_before_s);
@@ -4630,7 +4856,7 @@ enum run_kind { RK_NONE, RK_SNAP, RK_TRACE, RK_TXT, RK_LOG, RK_CONSENT, RK_TMP }
 static const struct { const char *name; enum run_kind kind; int old; } RUN_NAMED[] = {
 	{ "BUILD.txt", RK_TXT, -1 }, { "PLAN.txt", RK_TXT, -1 }, { "once.txt", RK_TXT, -1 },
 	{ CHANGE_LOG_NAME, RK_LOG, 1 }, { MIB_LOG_NAME, RK_LOG, 2 }, { OT_LOG_NAME, RK_LOG, 3 }, { SLOG_NAME, RK_LOG, 4 },
-	{ KLOG_NAME, RK_LOG, 5 }, { "CONSENT", RK_CONSENT, 6 },
+	{ KLOG_NAME, RK_LOG, 5 }, { SYS_LOG_NAME, RK_LOG, 5 }, { "CONSENT", RK_CONSENT, 6 },
 };
 static enum run_kind run_file(const char *base, long *tick, int *old)   /* tick: a snapshot's / trace's, else -1; old: see above */
 {
@@ -4883,7 +5109,9 @@ static void mem_read(long keep, int walk_always)
 	R.mem_avail_kb = avail;
 	{ char sm[24]; snprintf(sm, sizeof sm, "%ld kB", avail); st_add('m', "MemAvailable", sm); }
 	if (avail >= 0 && (R.mem_min_avail_kb < 0 || avail < R.mem_min_avail_kb)) R.mem_min_avail_kb = avail;
+	int was_low = R.mem_low;
 	R.mem_low = d > 0;
+	if (R.mem_low && !was_low) sys_kmsg_low(avail, drop);       /* the one line a later watchdog reset keeps (pstore) */
 	R.mem_dip = O.mem_yield_kb > 0 && avail >= 0 && (avail < (long)O.mem_yield_kb || drop > MEM_BACK_KB);
 	if (d > 0) R.mem_low_ticks++;
 	long t0 = R.mem_trims, k0 = R.mem_trim_kb;
@@ -5207,6 +5435,57 @@ static void tar_mem(struct sb *z, const char *name, const char *data, size_t n) 
 	char h[512]; tar_header(h, name, &st, '0'); sb_add(z, h, 512);
 	if (n) sb_add(z, data, n);
 	char pad[512] = { 0 }; size_t r = (512 - n % 512) % 512; if (r) sb_add(z, pad, r);
+}
+static void pstore_last(const char *t, size_t n, const char *needle, char *out, size_t cap)
+{
+	out[0] = 0;
+	const char *p = t, *hit = NULL; size_t nl = strlen(needle);
+	while (p && p < t + n && (p = memmem(p, (size_t)(t + n - p), needle, nl))) { hit = p; p += nl; }
+	if (!hit) return;
+	const char *e = memchr(hit, '\n', (size_t)(t + n - hit));
+	size_t len = e ? (size_t)(e - hit) : (size_t)(t + n - hit);
+	snprintf(out, cap, "%.*s", (int)(len < cap - 1 ? len : cap - 1), hit);
+	for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20 || *c == '"' || *c == 0x7f) *c = *c == '"' ? '\'' : ' ';
+}
+static long pstore_count(const char *t, size_t n, const char *needle)
+{
+	long k = 0; size_t nl = strlen(needle);
+	for (const char *p = t; p && p < t + n && (p = memmem(p, (size_t)(t + n - p), needle, nl)); p += nl) k++;
+	return k;
+}
+static void index_previous_boot(struct sb *ix)
+{
+	char dir[600]; snprintf(dir, sizeof dir, "%s/sys/fs/pstore", sys_root);
+	DIR *d = opendir(dir); struct dirent *de;
+	char con[900] = ""; int dmesg_n = 0;
+	while (d && (de = readdir(d))) {
+		if (!strncmp(de->d_name, "dmesg-ramoops-", 14)) dmesg_n++;
+		else if (!strncmp(de->d_name, "console-ramoops", 15) && !con[0]) snprintf(con, sizeof con, "%s/%s", dir, de->d_name);
+	}
+	if (d) closedir(d);
+	struct sb c = { 0 };
+	if (con[0]) sb_file_max(&c, con, 64 * 1024);
+	char rc[32] = ""; char p[600]; snprintf(p, sizeof p, "%s/tmp/rebootcause", sys_root); read_str(p, rc, sizeof rc);
+	for (char *x = rc; *x; x++) if (!isalnum((unsigned char)*x)) *x = '_';
+	char req[200], low[240], last[200] = "";
+	const char *ct = c.s ? c.s : "";
+	pstore_last(ct, c.n, "omci-ng: reboot requested by ", req, sizeof req);
+	pstore_last(ct, c.n, "pon_watch: memory is low", low, sizeof low);
+	long ooms = pstore_count(ct, c.n, "Out of memory: Killed process") + pstore_count(ct, c.n, "oom-kill:constraint");
+	if (c.n) {                                                  /* the console's last non-empty line */
+		size_t e = c.n; while (e && (ct[e - 1] == '\n' || ct[e - 1] == '\r' || ct[e - 1] == 0)) e--;
+		size_t s = e; while (s && ct[s - 1] != '\n') s--;
+		snprintf(last, sizeof last, "%.*s", (int)(e - s < sizeof last - 1 ? e - s : sizeof last - 1), ct + s);
+		for (char *x = last; *x; x++) if ((unsigned char)*x < 0x20 || *x == '"' || *x == 0x7f) *x = *x == '"' ? '\'' : ' ';
+	}
+	const char *verdict = !con[0] ? "no_console" : req[0] ? "requested" : dmesg_n ? "panic" : "unrequested";
+	sb_printf(ix, "previous_boot=%s console=%s dmesg_records=%d rebootcause=%s oom_kills=%ld", verdict, con[0] ? "kept" : "none", dmesg_n,
+	          rc[0] ? rc : "none", ooms);
+	if (req[0]) sb_printf(ix, " requested=\"%s\"", req);
+	if (low[0]) sb_printf(ix, " memory_low=\"%s\"", low);
+	if (last[0]) sb_printf(ix, " last_line=\"%s\"", last);
+	sb_puts(ix, "\n");
+	free(c.s);
 }
 static void guide_text(struct sb *g)
 {
@@ -5913,7 +6192,9 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 {
 	char ts[32], v[256]; utc_now(ts, sizeof ts, "%Y-%m-%dT%H:%M:%SZ");
 	sb_printf(ix, "# pon_report INDEX — what this archive holds, written by pon_watch when it packed it. Read README.md first.\n");
-	sb_printf(ix, "packed_utc=%s packed_uptime_s=%.1f by=%s pon_watch=%s\n", ts, uptime_s(), pw_daemon ? "daemon" : "pack-only", PW_VERSION);
+	{ int cs = clock_synced();
+	  sb_printf(ix, "packed_utc=%s packed_uptime_s=%.1f by=%s pon_watch=%s clock_synced=%s\n", ts, uptime_s(), pw_daemon ? "daemon" : "pack-only",
+	            PW_VERSION, cs > 0 ? "yes" : cs == 0 ? "no" : "unknown"); }
 	/* the serial's 4-letter maker code (never the rest: a credential) — always here, both consent modes */
 	sb_printf(ix, "serial_vendor=%s\n", sn_vendor[0] ? sn_vendor : "-");
 	sb_puts(ix, "release:");
@@ -6013,6 +6294,7 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 		          "min_avail_kb=%ld pack_deferred=%ld older_run_files=%ld older_runs_removed=%ld requests=%ld given_kb=%ld\n",
 		          O.mem_yield_kb, R.mem_trims, R.mem_trim_kb, R.mem_first_trim_up, R.mem_last_trim_up, R.mem_low_ticks,
 		          R.mem_min_avail_kb, R.pack_deferred, R.old_files, R.old_runs_removed, R.yield_reqs, R.yield_freed_kb);
+	index_previous_boot(ix);                                   /* how the previous boot ended (pstore + the monitor's code) */
 	sb_printf(ix, "assist=%s\n", as_note[0] ? as_note : "not collected");   /* the Connection assistant's document */
 	sb_printf(ix, "last_resort=%s\n", lr_note[0] ? lr_note : "not collected");
 	sb_printf(ix, "service_map=%s\n", sm_note[0] ? sm_note : "not collected");   /* omcid's Service Map */
@@ -7086,7 +7368,7 @@ static void st_personal(void)
 			snprintf(p, sizeof p, "%s/%s", tree, rd[i]); mkdir(p, 0755);
 			snprintf(p, sizeof p, "%s/%s/0000.txt", tree, rd[i]); st_put(p, body[i]);
 			if (i < 2 || i == 4) { snprintf(p, sizeof p, "%s/%s/CONSENT", tree, rd[i]); st_put(p, i == 1 ? PD_MASKED "\n" : PD_INCLUDED "\n"); }
-			if (i == 0) for (int f = 0; f < 13; f++) { static const char *const L5[13] = { OT_LOG_NAME, KLOG_NAME, SLOG_NAME, MIB_LOG_NAME, CHANGE_LOG_NAME, KEPT_FIRST_NAME, KEPT_LATEST_NAME, KEPT_REFUSED_NAME, "steptrace_0001.txt", "BUILD.txt", "PLAN.txt", "0001.txt.tmp", "once.txt" }; snprintf(p, sizeof p, "%s/%s/%s", tree, rd[i], L5[f]); st_put(p, "PERSONALRUN\n"); }
+			if (i == 0) for (int f = 0; f < 14; f++) { static const char *const L5[14] = { OT_LOG_NAME, KLOG_NAME, SLOG_NAME, SYS_LOG_NAME, MIB_LOG_NAME, CHANGE_LOG_NAME, KEPT_FIRST_NAME, KEPT_LATEST_NAME, KEPT_REFUSED_NAME, "steptrace_0001.txt", "BUILD.txt", "PLAN.txt", "0001.txt.tmp", "once.txt" }; snprintf(p, sizeof p, "%s/%s/%s", tree, rd[i], L5[f]); st_put(p, "PERSONALRUN\n"); }
 			if (i == 1 || i == 4) { snprintf(p, sizeof p, "%s/%s/notes.bin", tree, rd[i]); st_put(p, "FOREIGNFILE\n"); }
 		}
 		O.dir = tree; O.pack = pk; run_dir[0] = 0;
@@ -7108,7 +7390,7 @@ static void st_personal(void)
 		O.personal = 0;
 		int gone = consent_purge(NULL);
 		int a = 0; for (int i = 0; i < 5; i++) { snprintf(p, sizeof p, "%s/%s", tree, rd[i]); if (!access(p, F_OK)) a |= 1 << i; }
-		st(gone == 2 && a == (2 | 8 | 16), "consent OFF: the daemon's start purges the consented and the pre-switch runs (every file of a run: the step traces, omci_trace.log, kernel.log, syslog.log, mib.log, change.log, the kept OMCI logs' copies, a file mid-write), keeps the masked run and a directory that is not a run");
+		st(gone == 2 && a == (2 | 8 | 16), "consent OFF: the daemon's start purges the consented and the pre-switch runs (every file of a run: the step traces, omci_trace.log, kernel.log, syslog.log, system.log, mib.log, change.log, the kept OMCI logs' copies, a file mid-write), keeps the masked run and a directory that is not a run");
 		{
 			char c4[700], f4[700], s4[700]; snprintf(c4, sizeof c4, "%s/%s/CONSENT", tree, rd[4]); snprintf(f4, sizeof f4, "%s/%s/notes.bin", tree, rd[4]);
 			snprintf(s4, sizeof s4, "%s/%s/0000.txt", tree, rd[4]);
@@ -9081,17 +9363,26 @@ static void st_cpu(void)
 		struct sb t0 = { 0 }, t1 = { 0 };
 		have_prev_cpu = 0;
 		proc_stat_path = p0; emit_proc_table(&t0);
+		/* a child that burns ~0.1 s of CPU and is reaped between the two tables: this process's CHILD% must show it */
+		pid_t kid = fork();
+		if (kid == 0) { clock_t k0 = clock(); while (clock() - k0 < CLOCKS_PER_SEC / 10) ; _exit(0); }
+		if (kid > 0) while (waitpid(kid, NULL, 0) < 0 && errno == EINTR) ;
 		proc_stat_path = p1; emit_proc_table(&t1);
 		proc_stat_path = sps; have_prev_cpu = shp;
 		sched_setaffinity(0, sizeof mine, &mine);
 		char want[3][120]; snprintf(want[0], sizeof want[0], "percpu cpu=%d busy=100%% idle=0%%\n", c0);
 		snprintf(want[1], sizeof want[1], "percpu cpu=%d busy=0%% idle=100%%\n", c1);
 		snprintf(want[2], sizeof want[2], "\npinned %d allowed=%d last=", (int)getpid(), c0);
+		char me[32]; snprintf(me, sizeof me, "\n%5d ", (int)getpid());
+		const char *row = t1.s ? strstr(t1.s, me) : NULL;
+		double own = -1, child = -1;
+		int child_ok = kid > 0 && row && sscanf(row + 1, "%*d %lf %lf", &own, &child) == 2 && child > 0;
 		st(pinned_ok && t0.s && strstr(t0.s, "first slow tick") && strstr(t0.s, "cpus=2\n") && !strstr(t0.s, "percpu ")
 		   && t1.s && strstr(t1.s, "\ncpu busy=50% idle=50% processes=") && strstr(t1.s, " cpus=2\n") && strstr(t1.s, want[0])
 		   && strstr(t1.s, want[1]) && strstr(t1.s, "# CPU% = a share of all 2 CPU(s) together")
-		   && strstr(t1.s, "  PID  CPU%  RSS_KB S LAST ALLOWED COMM\n") && strstr(t1.s, want[2]),
+		   && strstr(t1.s, "  PID  CPU% CHILD%  RSS_KB S LAST ALLOWED COMM\n") && strstr(t1.s, want[2]),
 		   "cpu: the table prints cpus=2, a percpu line per CPU from the second tick, LAST/ALLOWED columns and a pinned line for a bound process");
+		st(child_ok, "cpu: CHILD% shows the CPU of a child reaped between two tables (this process's row)");
 		free(t0.s); free(t1.s);
 	}
 	/* (4) /proc/gpon_island and /proc/driver/sfp_i2c/stats: raw when present, `not present` when absent */

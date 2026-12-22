@@ -31,6 +31,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx);
 int optic_ll_tx_laserdelay_set ( const uint8_t bitdelay );
 int optic_powerlevel_set ( const uint8_t powerlevel );
+int optic_powerlevel_get ( uint8_t *powerlevel );
 int goi_lts_trigger ( void );
 int optic_tx_enable (bool enable);	/* returns the backend's status */
 struct tod_sync_shadow;
@@ -124,6 +125,58 @@ void ploam_sn_pl_exit(void)
 	cancel_work_sync(&sn_pl_work);
 }
 
+#include "drv_onu_ploam_pl.h"
+
+STATIC bool pl_keep0;	/* the switch: false = olt (the default), true = normal; written on the island */
+
+STATIC long pl_keep0_apply(void *arg)
+{
+	struct ploam_context *ploam_ctx = &onu_control[0].ploam_ctx;
+	uint8_t in_force = 0;
+
+	pl_keep0 = *(const bool *)arg;
+	if (!pl_keep0)
+		return 0;
+	sn_pl_pending = false;		/* a discovery step requested before the switch is not made */
+	if (optic_powerlevel_get(&in_force) != 0)
+		in_force = 0;
+	if (ploam_pl_keep0_on(ploam_ctx->powerlevel, in_force, &ploam_ctx->powerlevel) != PLOAM_PL_NO_CALL) {
+		sn_pl_olt_level();	/* the optic's level is no longer the discovery stepping's */
+		(void)optic_powerlevel_set(0);
+		ONU_DEBUG_MSG("power level 0 (power_level normal; was %u in force)", in_force);
+	}
+	return 0;
+}
+
+STATIC int power_level_set(const char *val, const struct kernel_param *kp)
+{
+	bool keep0;
+
+	(void)kp;
+	if (sysfs_streq(val, "olt"))
+		keep0 = false;
+	else if (sysfs_streq(val, "normal"))
+		keep0 = true;
+	else
+		return -EINVAL;
+	return (int)gpon_island_call(pl_keep0_apply, &keep0, "onu power_level");
+}
+
+STATIC int power_level_get(char *buf, const struct kernel_param *kp)
+{
+	(void)kp;
+	return sysfs_emit(buf, "%s\n", pl_keep0 ? "normal" : "olt");
+}
+
+static const struct kernel_param_ops power_level_ops = {
+	.set = power_level_set,
+	.get = power_level_get,
+};
+module_param_cb(power_level, &power_level_ops, NULL, 0644);
+MODULE_PARM_DESC(power_level,
+	"What the OLT's transmit power-level requests do: olt (default: applied, as the original firmware) or normal (not applied: "
+	"the laser stays at full power)");
+
 /** \addtogroup ONU_MAPI_REFERENCE_INTERNAL
    @{
 */
@@ -200,7 +253,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 	union ploam_up_msg msg_up;
 	uint8_t pl_headroom;
 
-	if (sn_pl_on &&
+	if (sn_pl_on && !pl_keep0 &&
 	    ploam_ctx->sn_request_count == ploam_ctx->serial_number_request_threshold)
 		sn_pl_step_request();
 
@@ -523,25 +576,14 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 
 	gtc_ranged_delay_enable(false);
 
-	ploam_ctx->powerlevel = 0;
-	switch (msg->up_overhead.flags & PLOAM_POWER_LEVEL_MODE_MASK) {
-	case PLOAM_POWER_LEVEL_MODE_NORMAL:
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_3DB:
-		ploam_ctx->powerlevel = 1;
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_6DB:
-		ploam_ctx->powerlevel = 2;
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_RES:
-		break;
-	}
-	if (ploam_ctx->powerlevel != 0) {
-		sn_pl_olt_level();
-		optic_powerlevel_set( ploam_ctx->powerlevel );
-	} else if (sn_pl_moved) {
-		sn_pl_moved = false;
-		optic_powerlevel_set(0);
+	{
+		const int pl = ploam_pl_upstream_overhead(pl_keep0, msg->up_overhead.flags, ploam_ctx->powerlevel,
+							  sn_pl_moved, &ploam_ctx->powerlevel);
+
+		if (pl != PLOAM_PL_NO_CALL) {
+			sn_pl_olt_level();
+			optic_powerlevel_set((uint8_t)pl);
+		}
 	}
 	if (sn_pl_pending)
 		sn_pl_pending = false;
@@ -901,22 +943,26 @@ STATIC INLINE int fsm_o4_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o4_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 					       union ploam_dn_msg *msg)
 {
+	int pl;
+
 	if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_INCREASE) {
 		ONU_DEBUG_MSG("FSM O4 increasing power level");
-		if(ploam_ctx->powerlevel > 0)
-			ploam_ctx->powerlevel--;
 	} else if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_DECREASE) {
 		ONU_DEBUG_MSG("FSM O4 decreasing power level");
-		if(ploam_ctx->powerlevel < 2)
-			ploam_ctx->powerlevel++;
 	} else {
 		ONU_DEBUG_WRN("FSM O4 no action (CPL ctrl=0x%04x)",
 			      msg->chg_pow_lvl.ctrl);
 		return 0;
 	}
 
+	pl = ploam_pl_change_power_level(pl_keep0, msg->chg_pow_lvl.ctrl, ploam_ctx->powerlevel, &ploam_ctx->powerlevel);
+	if (pl == PLOAM_PL_NO_CALL) {
+		ONU_DEBUG_MSG("FSM O4 power level request not applied (power_level normal)");
+		return 0;
+	}
+
 	sn_pl_olt_level();
-	optic_powerlevel_set ( ploam_ctx->powerlevel );
+	optic_powerlevel_set ( (uint8_t)pl );
 
 	return 0;
 }
@@ -1410,22 +1456,26 @@ STATIC INLINE int fsm_o5_phy_eqpmnt_err_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o5_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 					       union ploam_dn_msg *msg)
 {
+	int pl;
+
 	if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_INCREASE) {
 		ONU_DEBUG_MSG("FSM O5 increasing power level");
-		if (ploam_ctx->powerlevel > 0)
-			ploam_ctx->powerlevel--;	/* less attenuation */
 	} else if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_DECREASE) {
 		ONU_DEBUG_MSG("FSM O5 decreasing power level");
-		if (ploam_ctx->powerlevel < 2)
-			ploam_ctx->powerlevel++;	/* more attenuation */
 	} else {
 		ONU_DEBUG_WRN("FSM O5 no action (CPL ctrl=0x%04x)",
 			      msg->chg_pow_lvl.ctrl);
 		return 0;
 	}
 
+	pl = ploam_pl_change_power_level(pl_keep0, msg->chg_pow_lvl.ctrl, ploam_ctx->powerlevel, &ploam_ctx->powerlevel);
+	if (pl == PLOAM_PL_NO_CALL) {
+		ONU_DEBUG_MSG("FSM O5 power level request not applied (power_level normal)");
+		return 0;
+	}
+
 	sn_pl_olt_level();
-	optic_powerlevel_set ( ploam_ctx->powerlevel );
+	optic_powerlevel_set ( (uint8_t)pl );
 
 	return 0;
 }

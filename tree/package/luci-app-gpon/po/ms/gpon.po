@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r704\n"
+"Project-Id-Version: Peter-Pon r705\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-09-30 19:12+0100\n"
-"PO-Revision-Date: 2026-12-15 13:18+0000\n"
+"PO-Revision-Date: 2026-12-20 18:58+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ms\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: 7aefc1b5d8dad7e4\n"
+"X-Peterpon-Template: a6898161835dd464\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -866,6 +866,11 @@ msgstr "%s tidak lagi digunakan oleh perisian tegar ini"
 #, python-format
 msgid "%s is not in a format this page writes"
 msgstr "%s bukan dalam format yang ditulis oleh halaman ini"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+#, python-format
+msgid "%s is the board's own setting"
+msgstr "%s ialah tetapan papan itu sendiri"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 #, python-format
@@ -2038,28 +2043,39 @@ msgstr "Lanjutan"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
 "After 5 fibre losses within the window below, restore the default settings "
-"and reboot: the address returns to 192.168.1.10 and the root password is "
+"and reboot: the address returns to the default and the root password is "
 "removed. Off by default."
 msgstr ""
 "Selepas 5 kehilangan gentian dalam tempoh di bawah, pulihkan tetapan lalai "
-"dan but semula: alamat kembali kepada 192.168.1.10 dan kata laluan root "
-"dibuang. Mati secara lalai."
+"dan but semula: alamat kembali kepada lalai dan kata laluan root dibuang. "
+"Mati secara lalai."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+#, python-format
+msgid ""
+"After 5 fibre losses within the window below, restore the default settings "
+"and reboot: the module then answers on %s (netmask %s, no gateway) and the "
+"root password is removed. Off by default."
+msgstr ""
+"Selepas 5 kehilangan gentian dalam tempoh di bawah, pulihkan tetapan lalai "
+"dan but semula: modul kemudian menjawab pada %s (topeng rangkaian %s, tiada "
+"get laluan) dan kata laluan root dibuang. Mati secara lalai."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
 "After 5 fibre signal losses within the window below, the signal must return "
 "for 10 seconds. The module then restores the defaults and reboots. Another "
 "loss during those 10 seconds or disabling the fibre-loss check cancels the "
-"restore. The address returns to 192.168.1.10 with the default netmask and "
-"gateway. The root password is removed. The module keeps its MAC address. Off "
-"by default."
+"restore. The module's address and netmask return to the defaults, and its "
+"gateway is removed. The root password is removed. The module keeps its MAC "
+"address. Off by default."
 msgstr ""
 "Selepas 5 kehilangan isyarat gentian dalam tetingkap di bawah, isyarat mesti "
 "kembali selama 10 saat. Modul kemudian memulihkan lalai dan but semula. "
 "Kehilangan lain dalam 10 saat itu atau mematikan semakan kehilangan gentian "
-"membatalkan pemulihan. Alamat kembali kepada 192.168.1.10 dengan netmask dan "
-"get laluan lalai. Kata laluan root dibuang. Modul mengekalkan alamat MACnya. "
-"Mati secara lalai."
+"membatalkan pemulihan. Alamat dan netmask modul kembali kepada lalai, dan "
+"get laluannya dibuang. Kata laluan root dibuang. Modul mengekalkan alamat "
+"MACnya. Mati secara lalai."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid ""
@@ -2688,15 +2704,6 @@ msgstr "Purata"
 msgid "Average number of tasks running or waiting over the last minute."
 msgstr ""
 "Purata bilangan tugas yang berjalan atau menunggu dalam seminit terakhir."
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Average share of upstream capacity allocated by the OLT to all modules on "
-"this fibre over short samples. Actual traffic may differ."
-msgstr ""
-"Purata bahagian kapasiti huluan yang diperuntukkan oleh OLT kepada semua "
-"modul pada gentian ini, berdasarkan sampel pendek. Trafik sebenar mungkin "
-"berbeza."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "BOSA: laser driver and receiver"
@@ -4167,6 +4174,10 @@ msgstr ""
 "Ralat yang dibetulkan adalah biasa pada pautan yang panjang atau lemah. Blok "
 "yang tidak boleh dibetulkan bermaksud kehilangan data. Bersihkan penyambung "
 "dan semak gentian."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid "Downstream capacity"
+msgstr "Kapasiti hiliran"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Downstream data ports"
@@ -5653,8 +5664,12 @@ msgid "Graded on the original ONT's identity alone."
 msgstr "Digredkan berdasarkan identiti ONT asal sahaja."
 
 #: package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json
-msgid "Grant access to the GPON ONU configuration pages"
-msgstr "Beri akses kepada halaman konfigurasi ONU GPON"
+msgid ""
+"Grant access to the GPON pages (read access cannot change the module, but it "
+"shows the line's credentials: serial, PLOAM password, LOID)"
+msgstr ""
+"Beri akses ke halaman GPON (akses baca tidak boleh mengubah modul, tetapi ia "
+"menunjukkan kelayakan talian: nombor siri, kata laluan PLOAM, LOID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Granted now"
@@ -5768,14 +5783,6 @@ msgstr ""
 "Penggunaan tertinggi penimbal paket kongsi yang direkodkan sejak but. Puncak "
 "sebenar mungkin lebih tinggi."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Highest share of upstream capacity allocated by the OLT to all modules on "
-"this fibre in the last minute. Actual traffic may differ."
-msgstr ""
-"Bahagian tertinggi kapasiti huluan yang diperuntukkan oleh OLT kepada semua "
-"modul pada gentian ini dalam minit terakhir. Trafik sebenar mungkin berbeza."
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "History kept"
 msgstr "Sejarah disimpan"
@@ -5804,6 +5811,39 @@ msgstr "Cara TV sampai ke penghala dipilih pada halaman Sambungan."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid "How completely this ONT is modelled"
 msgstr "Sejauh mana ONT ini dimodelkan"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"How far into each upstream frame the OLT's grants to all modules on this "
+"fibre reach, averaged over short samples; gaps between grants and unused "
+"grants count."
+msgstr ""
+"Sejauh mana peruntukan OLT kepada semua modul pada gentian ini mencapai ke "
+"dalam setiap bingkai huluan, dipuratakan daripada sampel pendek; ruang "
+"antara peruntukan dan peruntukan yang tidak digunakan turut dikira."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
+msgid ""
+"How far into each upstream frame the OLT's grants to all modules on this "
+"fibre reach, averaged over short samples; gaps between grants and unused "
+"grants count. The dark segment shows this module's share. The marker shows "
+"the peak over the last minute."
+msgstr ""
+"Sejauh mana peruntukan OLT kepada semua modul pada gentian ini mencapai ke "
+"dalam setiap bingkai huluan, dipuratakan daripada sampel pendek; ruang "
+"antara peruntukan dan peruntukan yang tidak digunakan turut dikira. Segmen "
+"gelap menunjukkan bahagian modul ini. Penanda menunjukkan puncak dalam minit "
+"terakhir."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"How far into the upstream frame the OLT's grants to all modules on this "
+"fibre reach, in the latest reading; gaps between grants and unused grants "
+"count."
+msgstr ""
+"Sejauh mana peruntukan OLT kepada semua modul pada gentian ini mencapai ke "
+"dalam bingkai huluan, dalam bacaan terkini; ruang antara peruntukan dan "
+"peruntukan yang tidak digunakan turut dikira."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "How identity works"
@@ -6155,6 +6195,10 @@ msgstr ""
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Ignore PLOAM receive losses"
 msgstr "Abaikan kehilangan penerimaan PLOAM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Ignore the OLT's transmit power level"
+msgstr "Abaikan tahap kuasa pancaran yang diminta OLT"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
@@ -6843,13 +6887,13 @@ msgstr "Kata laluan LOID"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 #, python-format
-msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash (%s), a GPON BOSA."
+msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA."
 msgstr ""
-"Lantiq FALC ON-S, MIPS 34Kc, RAM 64 MB, memori kilat 16 MB (%s), BOSA GPON."
+"Lantiq FALC ON-S, MIPS 34Kc, RAM 64 MB, memori kilat %d MB (%s), BOSA GPON."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, 16 MB flash, a GPON BOSA."
-msgstr "Lantiq FALC ON-S, MIPS 34Kc, RAM 64 MB, flash 16 MB, BOSA GPON."
+msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, a GPON BOSA."
+msgstr "Lantiq FALC ON-S, MIPS 34Kc, RAM 64 MB, BOSA GPON."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Laser"
@@ -7160,6 +7204,10 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "Line details (optional)"
 msgstr "Butiran talian (pilihan)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid "Line taken down by its switch in ONU Configuration"
+msgstr "Talian dimatikan oleh suisnya dalam Konfigurasi ONU"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Link Down"
@@ -11363,14 +11411,6 @@ msgid ""
 "Share of time Linux kept the processors busy: the mean of CPU0 and CPU1."
 msgstr "Peratus masa Linux memastikan pemproses sibuk: purata CPU0 dan CPU1."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
-msgid ""
-"Share of upstream capacity allocated by the OLT to all modules on this fibre "
-"in the latest reading. Actual traffic may differ."
-msgstr ""
-"Bahagian kapasiti huluan yang diperuntukkan oleh OLT kepada semua modul pada "
-"gentian ini dalam bacaan terkini. Trafik sebenar mungkin berbeza."
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
 msgid "Shared fibre in use"
@@ -12121,6 +12161,10 @@ msgid "Tagged, VLAN %d"
 msgstr "Bertag, VLAN %d"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Take the PON line down"
+msgstr "Matikan talian PON"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Takes effect once the OLT has set up the services."
 msgstr "Berkuat kuasa sebaik sahaja OLT menyediakan perkhidmatan."
 
@@ -12581,6 +12625,14 @@ msgid ""
 msgstr ""
 "OLT di hujung lain gentian. Nombor VLANnya berada di sebelah kiri setiap "
 "lorong."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The OLT can ask the module to transmit at a lower power. Switch this on to "
+"keep normal power. Off by default."
+msgstr ""
+"OLT boleh meminta modul memancar pada kuasa yang lebih rendah. Hidupkan ini "
+"untuk mengekalkan kuasa biasa. Mati secara lalai."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT checked the LOID and reported it as unknown."
@@ -13922,6 +13974,14 @@ msgstr ""
 msgid "The download failed: %s"
 msgstr "Muat turun gagal: %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"The downstream capacity the shared fibre's shares are measured against. "
+"Error correction lowers it."
+msgstr ""
+"Kapasiti hiliran yang menjadi asas ukuran bahagian gentian dikongsi. "
+"Pembetulan ralat mengurangkannya."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "The driver cannot report its shapers' state."
 msgstr "Pemacu tidak dapat melaporkan keadaan pembentuk."
@@ -14205,6 +14265,16 @@ msgid "The full backup holds this part."
 msgstr "Sandaran penuh mengandungi bahagian ini."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
+msgid ""
+"The furthest the OLT's grants to all modules on this fibre reached into the "
+"upstream frame in the last minute; gaps between grants and unused grants "
+"count."
+msgstr ""
+"Titik paling jauh yang dicapai oleh peruntukan OLT kepada semua modul pada "
+"gentian ini ke dalam bingkai huluan dalam minit terakhir; ruang antara "
+"peruntukan dan peruntukan yang tidak digunakan turut dikira."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "The highest share of the downstream in use in the last minute."
 msgstr "Bahagian tertinggi hiliran yang digunakan dalam minit terakhir."
 
@@ -14323,6 +14393,10 @@ msgstr "Kernel menulis ke konsol bersiri yang dimatikan"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "The key is being made: it appears here in a few seconds."
 msgstr "Kunci sedang dibuat: ia akan dipaparkan di sini dalam beberapa saat."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
+msgid "The key is shown only to a user who may change settings."
+msgstr "Kunci hanya ditunjukkan kepada pengguna yang boleh mengubah tetapan."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The kind of statement"
@@ -15062,6 +15136,14 @@ msgid ""
 msgstr ""
 "Modul terus menjalankan perisian tegar ini; salinan diperiksa sebelum "
 "ditanda sah. Kira-kira dua minit."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The module leaves the PON as if the fibre were unplugged: the laser is off "
+"and there is no service until this switch is turned off."
+msgstr ""
+"Modul meninggalkan PON seolah-olah gentian dicabut: laser dimatikan dan "
+"tiada perkhidmatan sehingga suis ini dimatikan."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The module makes this entity itself."
@@ -16337,6 +16419,14 @@ msgstr ""
 "Penghala menerima perkhidmatan ini bertag berganda: VLAN luar %d, VLAN %d di "
 "dalam. Modul membuang tag luar sebelum ke pengendali."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The router has not read the module yet. If the board has its own EEPROM "
+"chip, the router gets that chip's identity, not this one."
+msgstr ""
+"Penghala belum membaca modul. Jika papan mempunyai cip EEPROM sendiri, "
+"penghala mendapat identiti cip itu, bukan identiti ini."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
 "The router has not yet read A0h. On the first read, the module responds only "
@@ -16933,6 +17023,14 @@ msgstr ""
 "Ujian memadam %s, menulis corak ujian ke setiap blok, membacanya semula dan "
 "memadam imej sekali lagi. Modul terus berjalan daripada %s. Uji hanya imej "
 "yang tidak diperlukan lagi, contohnya sebelum menulis perisian tegar baharu."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
+msgid ""
+"The text for the agent holds its login: it is shown only to a user who may "
+"change settings."
+msgstr ""
+"Teks untuk ejen mengandungi butiran log masuknya: ia hanya ditunjukkan "
+"kepada pengguna yang boleh mengubah tetapan."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid ""
@@ -17535,19 +17633,20 @@ msgstr ""
 "Permintaan jenis ini boleh menjalankan arahan pada modul. Ia dilog di sini "
 "sebagai rujukan; tiada apa-apa dilaksanakan."
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
-msgid "This unit's identity"
-msgstr "Identiti unit ini"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 #, python-format
 msgid ""
-"This unit's own targets (%s) are stored where the optics tool never looks, "
-"so the laser runs on the defaults above, as in the original firmware."
+"This unit has transmit power targets of its own (%s), but they are stored "
+"where the optics tool does not read them. The laser therefore uses the "
+"defaults above, as it did with the original firmware."
 msgstr ""
-"Sasaran modul ini sendiri (%s) disimpan di tempat yang tidak pernah dilihat "
-"oleh alat optik, jadi laser berjalan pada nilai lalai di atas, seperti dalam "
-"perisian tegar asal."
+"Modul ini mempunyai sasaran kuasa pancaran sendiri (%s), tetapi sasaran itu "
+"disimpan di tempat yang tidak dibaca oleh alat optik. Oleh itu laser "
+"menggunakan nilai lalai di atas, seperti dengan perisian tegar asal."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
+msgid "This unit's identity"
+msgstr "Identiti unit ini"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "This was already sent a moment ago."
@@ -18156,16 +18255,6 @@ msgstr "Huluan yang diperuntukkan pada gentian (terkini)"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Upstream allocated on the fibre (peak, 1 min)"
 msgstr "Huluan yang diperuntukkan pada gentian (puncak, 1 min)"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
-msgid ""
-"Upstream allocation for all modules on this fibre, as a share of each frame. "
-"The dark segment shows this module's share. The marker shows the peak over "
-"the last minute."
-msgstr ""
-"Peruntukan huluan untuk semua modul pada gentian ini, sebagai bahagian "
-"setiap bingkai. Segmen gelap menunjukkan bahagian modul ini. Penanda "
-"menunjukkan puncak dalam minit terakhir."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Upstream grant timing"
@@ -19536,6 +19625,11 @@ msgid "adding the settings"
 msgstr "menambah tetapan"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+msgid "addmisc is the board's own setting, so its options are read-only here:"
+msgstr ""
+"addmisc ialah tetapan papan itu sendiri, jadi pilihannya baca sahaja di sini:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "addmisc was changed by hand, so its options are read-only here:"
 msgstr ""
 "addmisc telah diubah secara manual, jadi pilihannya baca sahaja di sini:"
@@ -20186,6 +20280,13 @@ msgid "fixed"
 msgstr "tetap"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
+msgid ""
+"flashargs is the board's own setting, so its options are read-only here:"
+msgstr ""
+"flashargs ialah tetapan papan itu sendiri, jadi pilihannya baca sahaja di "
+"sini:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "flashargs was changed by hand, so its options are read-only here:"
 msgstr ""
 "flashargs telah diubah secara manual, jadi pilihannya baca sahaja di sini:"
@@ -20196,11 +20297,27 @@ msgstr "dibanjiri"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
+"for creating Astra, which joined the party late but quickly made decisive "
+"contributions."
+msgstr ""
+"kerana mencipta Astra, yang menyertai kami lewat tetapi dengan cepat "
+"memberikan sumbangan yang menentukan."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
 "for creating Claude, the AI that built this firmware together with us — this "
 "project would not have been possible without it."
 msgstr ""
 "kerana mencipta Claude, AI yang membina perisian tegar ini bersama kami — "
 "projek ini tidak mungkin terlaksana tanpanya."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
+"for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the "
+"code and the release with us."
+msgstr ""
+"kerana mencipta Gemini: Gemini Carbon, bersama ejen Neon, menyemak kod dan "
+"keluaran ini bersama kami."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "for creating Grok, and for the compute Claude runs on."
@@ -20215,6 +20332,16 @@ msgid ""
 msgstr ""
 "kerana longgokan perisian tegar, rakaman OMCI ONT milik pengendali mereka "
 "sendiri, ujian beta dan laporan:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid ""
+"for his careful review of the first public release — two reports that made "
+"the firmware safer, and the fixes he sent with them; and for testing Peter-"
+"Pon on his own fibre."
+msgstr ""
+"atas semakan teliti beliau terhadap keluaran awam pertama — dua laporan yang "
+"menjadikan perisian tegar lebih selamat, serta pembetulan yang beliau hantar "
+"bersamanya; dan atas pengujian Peter-Pon pada gentian optik beliau sendiri."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""

@@ -50,6 +50,13 @@ int co_uci_commit(const char *arg);   /* < 0 = NOT saved (logged; -ENOSPC: an op
 int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *changed);
 /* 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX) */
 int co_uci_pkg_err(const char *pkg);
+/* the same, and where an unparsable file stops: *line its 1-based line (0 = not a parse error), *why the parser's reason (a
+ * static string, NULL = none) — never the line's text */
+int co_uci_pkg_err_at(const char *pkg, int *line, const char **why);
+/* the bring-up said in its one line that gpon cannot be read; _quiet: true while that holds for `pkg` (a line that would only
+ * repeat the cause is not written) */
+void co_uci_unread_said(void);
+bool co_uci_unread_quiet(const char *pkg);
 #ifdef CONFIG_ONU_SANDBOX
 void co_uci_dirs_set(const struct ucf_dirs *d);   /* test builds: read and commit under these dirs */
 #endif

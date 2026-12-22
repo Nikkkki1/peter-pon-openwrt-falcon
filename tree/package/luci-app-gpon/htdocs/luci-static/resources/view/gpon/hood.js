@@ -770,6 +770,9 @@ return view.extend({
 		]) ]);
 		const a = d.a2_110 || {}, id = d.identity || {}, hw = d.host_writes || {};
 		const byChip = Array.isArray(d.eeprom_addr) && d.eeprom_addr[0] === 0xFF;
+		/* A0h LISTENING (0x80 | its address): the census of the router's bus did not decide, and the router has not read since —
+		 * the emulated identity below is only what the module answers if nothing else does */
+		const listening = Array.isArray(d.eeprom_addr) && !byChip && (d.eeprom_addr[0] & 0x80) !== 0;
 		const sid = this.sid || {}, chip = sid.eeprom || {}, cu = sid.user_set || {};
 		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
@@ -789,7 +792,8 @@ return view.extend({
 			: ppg.box(_('Identity reported by the EEPROM'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
-			]) ]),
+			]) ].concat(listening ? [ E('p', { 'class': 'ppg-note' }, [
+				_('The router has not read the module yet. If the board has its own EEPROM chip, the router gets that chip\'s identity, not this one.') ]) ] : [])),
 			ppg.box(_('Writes by the router'), [ ppg.kv([
 				[ _('Writes'), typeof hw.count === 'number' ? String(hw.count) : null ], [ _('Last written'), hw.last || null ]
 			]), cmds.length ? E('ol', { 'class': 'pph-tl' }, cmds.map(function(c) {
