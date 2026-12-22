@@ -25,7 +25,7 @@ model 3909 how well the module knows the ONT model in force (its fidelity), what
 files 2991 where things are on the module
 terms 2346 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
 me 8275 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(5244) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(7655) doc.live_slow(5248) doc.live_inv(663) doc.qos_hw(2745) doc.vlan_hw(3157) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2778) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(23007) doc.tv(6566) doc.slot_verify(1087) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4897) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
+doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(5244) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(7655) doc.live_slow(5248) doc.live_inv(663) doc.qos_hw(2745) doc.vlan_hw(3157) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2778) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(23007) doc.tv(6566) doc.slot_verify(1097) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4897) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -1145,7 +1145,7 @@ flash_test 54 age=yes /var/run/omci-ng/flash_test.json | omng flash_test | while
 flash_map 72 age=yes /var/run/omci-ng/flash_map.json | omng flash_map | while a job runs; omng flash_map show --json for the map | the flash layout and a running copy/backup job
 service_map 206 age=yes /var/run/omci-ng/service_map.json | omcid | every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services | the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router
 tv 152 age=yes /var/run/omci-ng/tv.json | omcid | on a compile or a join / leave (at most 1/s); counters every 60 s, every 10 s while read over ubus; none without multicast | the TV service: the OLT's set-up (source olt), the router's channels (router), the multicast core's counts (module), traffic (measured)
-slot_verify 57 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
+slot_verify 58 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
 omcid 144 age=yes /var/run/omci-ng/omcid.json | omcid | at each start and after every MIB template load (start, OLT MIB reset) | omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations (the identity in force: persona.json)
 persona 159 age=yes /var/run/omci-ng/persona.json | omcid | with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts; and when the OLT first reads one of the model's unknown values (fidelity.asked_unknown), a count alone at most every 300 s | the identity omcid shows the OLT: the model in force and its layers, every value the OLT reads and who gives it (the owner's settings as read are owner.json's), the answer rule, the Dying Gasp decision, what was answered without being carried out
 owner 8 age=yes /var/run/omci-ng/owner.json | omcid | with omcid.json and persona.json, at the same writes | the owner's settings as read: every option of the owner's that is part of what the OLT sees, and every item of the custom profile in use, with what became of each; a text the option's validator refuses is named by its option and place, never shown
@@ -2821,7 +2821,7 @@ overlay o?
 overlay.<offset|bytes> i
 overlay.kind s?
 ecc.part s?
-ecc.<supported|scanned|complete> b
+ecc.<supported|requested|scanned|complete> b
 ecc.regions[3].region s
 ecc.regions[3].<units|eccdi|eeccd|eecc|unreadable> i
 ecc.first_event i?

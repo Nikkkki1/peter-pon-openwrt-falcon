@@ -37,6 +37,8 @@ int sv_erofs_sb_crc(const u8 *blk, u32 blksz);
 enum { SV_R_KERNEL = 0, SV_R_ROOTFS, SV_R_REST, SV_R_N };
 struct sv_ecc {
 	bool supported, scanned, done;
+	bool requested;                    /* the run asked for the scan (no --no-ecc) and the part has ECC: only then can the
+	                                    * verdict wait for it */
 	u64 slot_off, slot_size;
 	u64 r_end[SV_R_N];                 /* absolute end of each region (kernel, rootfs, the rest of the slot) */
 	u32 units[SV_R_N], eccdi[SV_R_N], eeccd[SV_R_N], eecc[SV_R_N], unreadable[SV_R_N];

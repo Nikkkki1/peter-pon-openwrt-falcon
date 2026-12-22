@@ -254,6 +254,7 @@ int main(int argc, char **argv, char **envp)
 		return 2;
 	}
 	part();
+	R.ecc.requested = ecc && R.ecc.supported;   /* the scan this run asks for: not with --no-ecc */
 
 	u8 *m = mmap(NULL, SI_MEM_TOTAL, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if (m == MAP_FAILED) {
@@ -304,7 +305,7 @@ int main(int argc, char **argv, char **envp)
 				R.overlay_off = 0;
 			}
 		}
-		if (ecc && R.ecc.supported) ecc_scan(deadline);
+		if (R.ecc.requested) ecc_scan(deadline);
 		if (R.cmp_file) compare(&d);
 	}
 	if (d.fd >= 0) close(d.fd);
