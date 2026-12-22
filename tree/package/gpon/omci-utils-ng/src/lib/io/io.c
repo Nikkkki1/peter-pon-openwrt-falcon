@@ -69,7 +69,7 @@ long io_read_full(int fd, void *buf, size_t n)
 	while (got < n) {
 		ssize_t r = read(fd, (u8 *)buf + got, n - got);
 		if (r < 0 && errno == EINTR) continue;
-		if (r < 0) return got ? (long)got : -errno;
+		if (r < 0) return -errno;   /* the bytes before it are not the file: a read error is never an early EOF */
 		if (r == 0) break;
 		got += (size_t)r;
 	}

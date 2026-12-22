@@ -5,7 +5,7 @@
 #include "base/base.h"
 
 /* ---- full I/O ---- */
-long io_read_full(int fd, void *buf, size_t n);              /* until n, EOF or error; EINTR-retried */
+long io_read_full(int fd, void *buf, size_t n);              /* until n or EOF; any error -errno; EINTR-retried */
 long io_write_all(int fd, const void *buf, size_t n);        /* until n or error; EINTR retried, EAGAIN polled (5 s) */
 long io_pread_full(int fd, void *buf, size_t n, s64 off);
 long io_pwrite_all(int fd, const void *buf, size_t n, s64 off);
