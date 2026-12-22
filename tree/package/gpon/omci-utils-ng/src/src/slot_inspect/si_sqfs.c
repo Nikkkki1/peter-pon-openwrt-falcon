@@ -265,7 +265,8 @@ static int dir_walk(struct sqfs *q, u64 dir, si_dirent_cb cb, void *ctx)
 			if (left < 8u) return bad(q, "sqfs_dir_bad");
 			if (mread(q, &cur, e, 8) < 0) return -EIO;
 			u32 nl = si_le16(e + 6) + 1u;
-			if (left - 8u < nl) return bad(q, "sqfs_dir_bad");
+			/* a name is at most 256 bytes (SQUASHFS_NAME_LEN); a longer size field is a bad image */
+			if (nl > 256u || left - 8u < nl) return bad(q, "sqfs_dir_bad");
 			if (mread(q, &cur, nm, nl) < 0) return -EIO;
 			left -= 8u + nl;
 			u64 ino = ((u64)start << 16) | si_le16(e);
