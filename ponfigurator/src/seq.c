@@ -19,6 +19,7 @@
  * what is installed and what is not.
  */
 #include "install.h"
+#include "bar.h"
 #include "probe.h"
 #include "json/json.h"
 #include "omng_status.h"
@@ -563,16 +564,15 @@ static int tgz_members(const struct buf *gz, struct buf *names)
 int seq_settings_save(struct inst *in, const struct progress *p, char *err, size_t errlen)
 {
 	struct tr_res r;
-	progress_say(p, "saving this image's settings into the backup folder");
+	bar_step("carry");
 	int k = tr_run(&in->t, TR_PATH_SET "sysupgrade -b " REMOTE_ARCHIVE, NULL, 0, T_STEP, &r);
 	bool ok = !k && !r.timed_out && r.rc == 0;
 	tr_res_free(&r);
 	struct buf a = { 0 };
 	if (ok)
-		ok = !tr_fetch(&in->t, REMOTE_ARCHIVE, &a, T_STEP);
-	tr_run(&in->t, TR_PATH_SET "rm -f " REMOTE_ARCHIVE, NULL, 0, T_STEP, &r);
-	tr_res_free(&r);
-	if (!ok || tgz_members(&a, &in->members)) {
+		ok = !tr_fetch(&in->t, REMOTE_ARCHIVE, &a);
+	tr_clean(&in->t, TR_PATH_SET "rm -f " REMOTE_ARCHIVE);
+	if (!ok || tgz_members(&a, &in->members) || !in->members.n) {   /* (an archive of nothing is no saved settings) */
 		buf_wipe(&a);
 		snprintf(err, errlen, "this image's settings could not be saved: nothing was written to the flash. Without them: --no-carry");
 		return RC_FAIL;
@@ -669,17 +669,18 @@ static int step_settings(struct inst *in, const char *addr, const struct progres
 	char oth[24], now_words[200];
 	slot_words(in->other_slot, oth, sizeof oth);
 	ev(p, "settings", "start");
-	progress_say(p, "restoring the saved settings into %s", oth);
+	bar_phase(BAR_WRITING);
+	bar_step("settings");
 	struct buf a = { 0 }, chk = { 0 }, names = { 0 };
 	struct tr_res r;
 	const char *why = NULL;
 	if (read_file(in->archive, &a, (size_t)16 << 20))
 		why = "the saved settings could not be read on this computer";
-	else if (tr_send(&in->t, a.p, a.n, REMOTE_ARCHIVE, T_STEP))
+	else if (tr_send(&in->t, a.p, a.n, REMOTE_ARCHIVE))
 		why = "the saved settings could not be sent to the module";
 	buf_wipe(&a);
 	if (!why) {
-		int k = tr_run(&in->t, TR_PATH_SET "sysupgrade -r " REMOTE_ARCHIVE " && rm -f " REMOTE_ARCHIVE, NULL, 0, T_STEP, &r);
+		int k = tr_run(&in->t, TR_PATH_SET "sysupgrade -r " REMOTE_ARCHIVE "; r=$?; rm -f " REMOTE_ARCHIVE "; exit $r", NULL, 0, T_STEP, &r);
 		if (k || r.timed_out || r.rc != 0)
 			why = "the module could not restore the saved settings";
 		tr_res_free(&r);
@@ -692,23 +693,26 @@ static int step_settings(struct inst *in, const char *addr, const struct progres
 		later_add(later, "settings", "failed", why);
 		return RC_FAIL;
 	}
-	progress_say(p, "restarting the module so that the settings apply");
+	bar_step("settings:wait");
+	bar_phase(BAR_RESTARTING);
 	tr_run(&in->t, TR_PATH_SET "(trap '' HUP; sleep 2; reboot) </dev/null >/dev/null 2>&1 &", NULL, 0, T_STEP, &r);
 	tr_res_free(&r);
 	bool empty_pw = false;
-	if (inst_wait(in, addr, p, after, &empty_pw)) {
+	if (inst_wait(in, addr, !strcmp(in->board, "sps") ? BAR_USUAL_RESTART_S : 0, p, after, &empty_pw)) {
 		ev(p, "settings", "failed");
 		snprintf(err, errlen, "the settings were restored in %s and the module restarted, but it did not answer at %s within %u s. "
 			 "To check it: " PONF_NAME " detect %s", oth, addr, INSTALL_WAIT_S, addr);
 		later_add(later, "settings", "failed", "the module did not come back after the restart that applies the settings");
 		return RC_FAIL;
 	}
+	bar_phase(BAR_NO_PHASE);
+	bar_step("settings:check");
 	/* the proof: a second archive holds every member of the first; the identity values' states are the image's they came from */
 	int k = tr_run(&in->t, TR_PATH_SET "sysupgrade -b " REMOTE_CHECK, NULL, 0, T_STEP, &r);
 	bool ok = !k && !r.timed_out && r.rc == 0;
 	tr_res_free(&r);
 	if (ok)
-		ok = !tr_fetch(&in->t, REMOTE_CHECK, &chk, T_STEP) && !tgz_members(&chk, &names);
+		ok = !tr_fetch(&in->t, REMOTE_CHECK, &chk) && !tgz_members(&chk, &names);
 	tr_run(&in->t, TR_PATH_SET "rm -f " REMOTE_CHECK, NULL, 0, T_STEP, &r);
 	tr_res_free(&r);
 	buf_wipe(&chk);
@@ -734,7 +738,7 @@ static int step_settings(struct inst *in, const char *addr, const struct progres
 			snprintf(b4, sizeof b4, "%.*s", (int)(x.n < 7 ? x.n : 7), x.p);
 		if (jv_get(jd(after), path, &x))
 			snprintf(af, sizeof af, "%.*s", (int)(x.n < 7 ? x.n : 7), x.p);
-		same += !strcmp(b4, af);
+		same += (!strcmp(b4, "true") || !strcmp(b4, "false")) && !strcmp(b4, af);   /* (not read on both sides: no match shown) */
 	}
 	char text[300];
 	snprintf(text, sizeof text, "%u of %u files of settings arrived in %s; the identity values' states (set / not set) %s", have,
@@ -752,6 +756,27 @@ static int step_settings(struct inst *in, const char *addr, const struct progres
 	return RC_OK;
 }
 
+/* the firmware's own count of its copy (blocks of 64 KiB erased, then copied) as the bar's; at: the phase it was in before */
+static void copy_bar(const struct buf *d, char *at, size_t cap)
+{
+	char phase[16] = "";
+	gs(d, "doc.flash_map.job.phase", phase, sizeof phase);
+	uint64_t done = (uint64_t)jv_get_s64(jd(d), "doc.flash_map.job.progress.done", 0) << 16,
+		 total = (uint64_t)jv_get_s64(jd(d), "doc.flash_map.job.progress.total", 0) << 16;
+	bool counted = !strcmp(phase, "erase") || !strcmp(phase, "copy");
+	if (strcmp(phase, at)) {
+		snprintf(at, cap, "%s", phase);
+		if (!strcmp(phase, "copy"))
+			bar_step("copy:copy");
+		else if (phase[0] && !counted && strcmp(phase, "invalidate"))
+			bar_step("copy:check");
+		if (counted)
+			bar_measure(BAR_COUNTED, total);
+	}
+	if (counted)
+		bar_count(done);
+}
+
 static int step_copy(struct inst *in, const char *now_runs, const char *target, const struct progress *p, struct buf *later,
 		     char *err, size_t errlen)
 {
@@ -761,7 +786,8 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 	snprintf(standing_w, sizeof standing_w, "Peter-Pon %s runs from %s; %s is unchanged (it holds %s)", in->rel.label, from, to,
 		 !strcmp(target, in->run_slot) ? in->run_holds : in->other_holds);
 	ev(p, "copy", "start");
-	progress_say(p, "the firmware's own copy of %s, with its settings, into %s", from, to);
+	bar_phase(BAR_WRITING);
+	bar_step("copy:erase");
 	struct buf d = { 0 };
 	struct jv job;
 	char state[16] = "";
@@ -788,6 +814,7 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 		goto fail;
 	}
 	uint64_t dl = now_ms() + T_COPY_S * 1000u;
+	char at[16] = "";
 	for (;;) {
 		char st[16] = "", js_state[16] = "", jerr[300] = "";
 		if (ubus(in, "flash_job_status", NULL, &d)) {
@@ -797,6 +824,7 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 		gs(&d, "state", st, sizeof st);
 		gs(&d, "doc.flash_map.job.state", js_state, sizeof js_state);
 		gs(&d, "doc.flash_map.job.error", jerr, sizeof jerr);
+		copy_bar(&d, at, sizeof at);
 		if (!strcmp(st, "finished") && !strcmp(js_state, "done"))
 			break;
 		if (!strcmp(st, "finished") || !strcmp(st, "died") || !strcmp(st, "none")) {
@@ -831,7 +859,8 @@ static int step_switch(struct inst *in, const char *target, const struct progres
 	char to[24], committed[16] = "", e[300] = "";
 	slot_words(target, to, sizeof to);
 	ev(p, "switch", "start");
-	progress_say(p, "the image switch: %s starts next", to);
+	bar_phase(BAR_WRITING);
+	bar_step("switch");
 	struct buf d = { 0 };
 	bool okb = false;
 	struct jv x;
@@ -855,6 +884,28 @@ static int step_switch(struct inst *in, const char *target, const struct progres
 	snprintf(text, sizeof text, "%s starts at the next restart", to);
 	later_add(later, "switch", "done", text);
 	return RC_OK;
+}
+
+void seq_bar(const struct inst *in)
+{
+	char run[24], oth[24], to[24];
+	slot_words(in->run_slot, run, sizeof run);
+	slot_words(in->other_slot, oth, sizeof oth);
+	if (in->carry) {
+		bar_add("settings", 1, "Restoring the saved settings into %s", oth);
+		bar_add("settings:wait", 1, "The module restarts so that the settings apply");
+		bar_add("settings:check", 1, "Checking the restored settings");
+	}
+	if (!strcmp(in->where, "both")) {
+		bool up = !strcmp(in->situation, "upgrade");
+		bar_add("copy:erase", 1, "Erasing %s", up ? oth : run);
+		bar_add("copy:copy", 1, "Copying %s into %s", up ? run : oth, up ? oth : run);
+		bar_add("copy:check", 1, "Checking the copy");
+	}
+	if (in->switch_to[0] || in->switch_only) {
+		slot_words(in->switch_only ? in->other_slot : in->switch_to, to, sizeof to);
+		bar_add("switch", 1, "Making %s start next", to);
+	}
 }
 
 int seq_after(struct inst *in, const char *addr, const struct progress *p, struct buf *later, struct buf *after, char *err,

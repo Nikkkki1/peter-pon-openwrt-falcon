@@ -66,10 +66,10 @@ bool omcid_overlay_view_on(void);
 /* msg_handle, origin OLT, around a Set whose mask names an attribute the overlay overrides on me while an override of me is
  * applied: begin puts the OLT's image in me->data (true) and the handler runs on it; false = none named (the Set runs on the
  * effective image: what it names is the OLT's in both) or none applied (me->data IS the OLT's image);
- * end (only after a true begin; me as the handler left it) makes me->data's values the shadows of every override of the ME,
- * each waiting for the next compile */
+ * end (only after a true begin; me as the handler left it, ok = it answered done) makes me->data's values the shadows of every
+ * override of the ME, each waiting for the next compile — or, where the Set moved nothing, puts the effective image back */
 bool omcid_overlay_set_begin(struct me *me, u16 mask);
-void omcid_overlay_set_end(struct me *me);
+void omcid_overlay_set_end(struct me *me, bool ok);
 /* msg_handle, origin OLT, after a write the handler ran (Create / Delete / Set / Set table; result r): a row of the OLT's
  * may have taken an overlay row's place (the row entries of the ME wait for the compile); a Delete drops the ME's entries;
  * a Create of a LOCAL id was yielded before (omcid_overlay_yield) */
@@ -78,6 +78,8 @@ void omcid_overlay_olt_wrote(struct mib *mib, u16 cls, u16 inst, u8 action, u16 
  * one) — every LOCAL instance of the family at that id goes, newest first, and every entry of the family there; the OLT's
  * Create proceeds; the next compile picks another id */
 void omcid_overlay_yield(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst);
+/* ... and an OLT ME the overlay moved into the place an OLT request now names: its attributes back as the OLT has them */
+void omcid_overlay_give_back(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst);
 
 /* ---- the VLAN group's side (omcid_me_vlan.c) ---- */
 enum { OMCID_OV_ROWS_OLT = 0, OMCID_OV_ROWS_OURS, OMCID_OV_ROWS_RESTORE };
@@ -98,6 +100,12 @@ bool omcid_ev_row_find(u16 inst, const u8 *key, struct omcid_ev_rowinfo *ri);
 
 /* the ext-VLAN API's side (omcid_api_vlan.c): does a key hold LAN port `lan`'s ext-VLAN slot (true + *key) */
 bool omcid_ev_lan_held(u32 lan, u32 *key);
+/* the key whose table LAN port `lan`'s row names now (the last one written), 0 = none */
+u32 omcid_ev_lan_runs(u32 lan);
+/* after a compile: every table where it leads now (omcid_me_vlan.c, ev_port_leads) */
+void omcid_ev_ports_sync(struct omci_ctx *ctx, struct mib *mib);
+/* ME 171 me_id gives its place up (its rows kept) until that says otherwise */
+void omcid_ev_leave(struct omci_ctx *ctx, u16 me_id);
 
 /* ---- the one ME 171 row decoder (G.988 9.3.13 attribute 6), shared by the Service Map and the realisation ---- */
 struct omcid_ev_fields {

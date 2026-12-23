@@ -12,6 +12,7 @@
 #include "sysglue/omcid_glue.h" /* the UCI batch; gpon.onu.olt_fw_download at a -p start */
 #include "omcid_misc.h"
 #include "omcid_uni.h"
+#include "omcid_laser.h"       /* the line waits for the laser's calibration */
 #include "omcid_mcc.h"         /* the multicast control core: its "exc" socket, rx, timers */
 #include "omcid_cli.h"         /* the command line (the ubus `cli` method's core) + the ubus interface listener */
 #include "../common/omng_estop.h"     /* the O7 latch is our file */
@@ -113,6 +114,14 @@ static void say(const char *fmt, ...)
 }
 
 static u64 now_ms(void) { return mono_ms(); }
+
+/* the line waits for the end of the laser's start-up calibration (omcid_laser.h) */
+static void laser_first(struct omci_ctx *ctx)
+{
+	if (omcid_sys_laser_wait(ctx) == OMCID_LASER_LATE)
+		say("[omcid] the laser's start-up calibration did not end within %u s: the PON line is enabled without it",
+		    OMCID_LASER_BOUND_MS / 1000u);
+}
 
 /* the basename of the template omcid builds its MIB from (omcid.json mib.template, the fallback record's `template`) */
 static const char *mib_base(void)
@@ -1877,12 +1886,29 @@ static int library_names(int argc)
 	return 0;
 }
 
-static bool settings_wait(void)
+/* Settings that cannot be used — /etc/config/gpon does not load (a mistake in a hand edit), is missing or has no section 'onu' — read as every
+ * option absent, and a start would present the shipped defaults' identity where the owner configured another.
+ *   the driver holds the PON line down (the bring-up saw the file first: config_onu/co_hold.h)  -> omcid starts on the shipped defaults:
+ *     the LAN port works only with omcid (omci_api_start), and nothing goes out. A reload with the corrected file applies it;
+ *   the line is not held: the file went bad under a running module and omcid was started again. The LAN port works, and the line is
+ *     the owner's -> it says so once and waits, looking every 5 s, before anything opens: no device, no line, no status document;
+ *   a missing or empty file without a driver that can hold the line (a test's box): an ordinary start, every option absent. */
+enum settings { SETTINGS_OK, SETTINGS_DEFAULTS, SETTINGS_QUIT };
+static enum settings settings_wait(void)
 {
 	char why[160];
 	bool said = false;
 	for (;;) {
-		if (omcid_glue_uci_pkg_err("gpon", why, sizeof why) >= 0)
+		int bad = omcid_glue_uci_pkg_err("gpon", why, sizeof why);
+		if (bad == 0)
+			break;
+		int off = omcid_sys_line_off();
+		if (off == 1) {
+			slog(LOG_WARNING, "[omcid] /etc/config/gpon cannot be read (%s): omcid starts on default settings, and the PON line "
+			     "stays down", why);
+			return SETTINGS_DEFAULTS;
+		}
+		if (bad > 0 && off < 0)
 			break;
 		if (!said) {
 			slog(LOG_ERR, "[omcid] /etc/config/gpon cannot be read (%s): the GPON settings were not read, so omcid does not "
@@ -1894,12 +1920,12 @@ static bool settings_wait(void)
 			int sig;
 			while ((sig = selfpipe_next()) != 0)
 				if (sig == SIGINT || sig == SIGTERM)
-					return false;
+					return SETTINGS_QUIT;
 		}
 	}
 	if (said)
 		say("[omcid] /etc/config/gpon reads again: omcid starts");
-	return true;
+	return SETTINGS_OK;
 }
 
 int main(int argc, char **argv)
@@ -1908,6 +1934,7 @@ int main(int argc, char **argv)
 	char msg[2048];
 	strbuf sb;
 	int rc, mcc_fd = -1;
+	enum settings st = SETTINGS_OK;
 
 	if (argc >= 2 && !strcmp(argv[1], "--check-profile"))
 		return check_profile(argc, argv);   /* THE loader as a validator, nothing started */
@@ -1933,11 +1960,14 @@ int main(int argc, char **argv)
 	rc = omcid_opts_parse(&g_opts, argc, argv, NULL);
 	g_given_argv = g_opts.given;
 	g_cfg_io.omcc_argv = g_opts.omcc;
-	if (rc == 0 && !(g_opts.given & OMCID_OPT_P) && !settings_wait())
+	if (rc == 0 && !(g_opts.given & OMCID_OPT_P))
+		st = settings_wait();
+	if (st == SETTINGS_QUIT)
 		return 0;   /* SIGTERM / SIGINT while waiting: nothing opened, nothing written */
 	env_phase_begin();   /* the start's env reads (configuration, software images, the first MIB) from one open */
 	if (rc == 0)
-		lib_refresh(), cfg_resolve_batch(&g_cfg, g_opts.given, false);   /* the library first */
+		lib_refresh(), cfg_resolve_batch(&g_cfg, g_opts.given, st == SETTINGS_DEFAULTS);   /* the library first */
+	g_on_defaults = st == SETTINGS_DEFAULTS;
 	/* the identity omcid sets (the UCI start; every later configuration is copied into g_cfg itself) */
 	omcid_ident_set(rc == 0 && g_cfg.from_uci ? &g_cfg.id : NULL);
 	omcid_profile_set(rc == 0 ? &g_cfg.prof : NULL);   /* the profile in force, before the first MIB build */
@@ -1986,6 +2016,7 @@ int main(int argc, char **argv)
 	g_ctx.run.tmpl_path = g_opts.mib_path;
 	g_ctx.run.hook = hook;
 	g_ctx.run.now_ms = now_ms;
+	g_ctx.run.before_line = laser_first;
 	omcid_equip_hooks_set(&g_equip_hooks);   /* before the MIB: the ONU-G / ONU2-G inits read the EEPROM / env */
 	omcid_olt_hooks_set(&g_olt_hooks);       /* the kept OLT (read at the first build of a persona stating modes) */
 	omcid_soe_hooks_set(&g_soe_hooks);       /* the upstream timing record and the driver's view */

@@ -6,7 +6,7 @@
  "sha256": "1eea70860e9980a54233684b1dab4ccf0d3748cc93b3bfba235e4a532647d963",
  "src": "DATA: the model's own firmware",
  "attrs_whole": true,
- "classes_whole": false,
+ "classes_whole": true,
  "std_types": {
   "0": "every table a plugin registers: Realtek's omci_app keeps one table per class and no OLT mode"
  },

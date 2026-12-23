@@ -6,6 +6,7 @@
 #include "parse/parse.h"
 #include "io/io.h"
 #include "slog/slog.h"
+#include "mono/mono.h"
 #include "uenv/uenv.h"
 #include <string.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #define LOCK_PATH "/var/lock/fw_printenv.lock"   /* fw_env_main.c's, the one both images' fw_* tools take */
 
 void (*omng_env_written_hook)(struct omng_uenv *x);
+void (*omng_env_doc_hook)(const struct omng_uenv *x, int r, bool written);
 
 int omng_mtd_guard_dev(const char *path, bool is_chr, bool write_switch, bool accept_deleted, bool *deleted)
 {
@@ -241,6 +243,27 @@ int omng_uenv_safety(const struct omng_uenv *x, char *why, u32 cap)
 				  e->redundant && e->scheme == UENV_FLAG_BOOLEAN, geo, why, cap);
 }
 
+/* 8. */
+void omng_env_failed_forget(void) { unlink(OMNG_ENV_FAILED_PATH); }
+
+static void failed_note(const struct uenv *e, int r)
+{
+	char t[64];
+	int n = snprintf(t, sizeof t, "error %d copy %d uptime_s %u\n", r, e->redundant ? !e->current : 0, (u32)(mono_ms() / 1000));
+	mkdir("/var/run", 0755);
+	mkdir("/var/run/omci-ng", 0755);
+	io_replace_file(OMNG_ENV_FAILED_PATH, t, (size_t)n, 0644);
+}
+
+/* 8. and 9., after uenv_setvars / uenv_setimage */
+static void write_note(const struct omng_uenv *x, int r, bool written)
+{
+	const struct uenv *e = &x->e;
+	if (written) omng_env_failed_forget();             /* the flash took a write */
+	else if (r && e->touched && !e->resync) failed_note(e, r);   /* (a resync's one try is not held against the writers after it) */
+	if (e->touched && omng_env_doc_hook) omng_env_doc_hook(x, r, written);
+}
+
 int omng_uenv_setvars(struct omng_uenv *x, const char *const *names, const char *const *values, u32 n, bool *written,
 		      char *why, u32 cap)
 {
@@ -268,6 +291,7 @@ int omng_uenv_setvars(struct omng_uenv *x, const char *const *names, const char 
 		return -EPROTO;
 	}
 	int r = uenv_setvars(e, names, values, n, written);
+	write_note(x, r, *written);
 	if (!r && *written && omng_env_written_hook) omng_env_written_hook(x);
 	return r;
 }
@@ -289,6 +313,7 @@ int omng_uenv_setimage(struct omng_uenv *x, const u8 *data, u32 dlen, bool force
 		return -EPROTO;
 	}
 	int r = uenv_setimage(e, data, dlen, force, written);
+	write_note(x, r, *written);
 	if (r == 0 && *written && omng_env_written_hook != NULL) omng_env_written_hook(x);   /* the write-through */
 	return r;
 }
@@ -382,6 +407,10 @@ int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *c
 	 * stick's layout) — refused whole, nothing written; then the write (CRC last) and the hook */
 	const char *nm[OMNG_UENV_WR_MAX];
 	for (u32 k = 0; k < w->nb; k++) nm[k] = names[w->idx[k]];
+	if (access(OMNG_ENV_FAILED_PATH, F_OK) == 0) {     /* 8.: the block is not erased again for every writer of this start */
+		strlcpy(w->why, "its flash block failed a write earlier in this start and is not erased again until the next one", sizeof w->why);
+		return wr_end(w, OMNG_UENV_WR_UNSAFE, -EIO);
+	}
 	int r = omng_uenv_setvars(x, nm, w->val, w->nb, &w->written, w->why, sizeof w->why);
 	if (r) return wr_end(w, r == -EPROTO ? OMNG_UENV_WR_UNSAFE : e->touched ? OMNG_UENV_WR_WRITE : OMNG_UENV_WR_REFUSED, r);
 	return 0;
@@ -403,6 +432,7 @@ int omng_env_boot_check(const char *flag, const char *tag)
 	} else {
 		v = omng_uenv_safety(&x, why, sizeof why);
 	}
+	if (omng_env_doc_hook) omng_env_doc_hook(r ? NULL : &x, r, false);
 	omng_uenv_release(&x);
 	if (v == OMNG_ENVSAFE_OK) {
 		unlink(f);

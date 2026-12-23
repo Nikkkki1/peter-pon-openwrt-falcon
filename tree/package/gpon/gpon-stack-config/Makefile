@@ -26,9 +26,9 @@ define Package/gpon-stack-config
 endef
 
 define Package/gpon-stack-config/description
-  The module's boot-time configuration: the GPON bring-up service /etc/init.d/gpon (S21; its early half gpon_early, S11 —
-  the code is omci-utils-ng's `config_onu boot`, run right after the network service), config_onu's procd service
-  (S23 / K15: one transaction per Save & Apply on a /etc/config/gpon, network or sfp_pins change), omcid.sh (33) and
+  The module's boot-time configuration: the GPON bring-up service /etc/init.d/gpon (S13; its early half gpon_early, S11, ends with the laser's set-up —
+  the code is omci-utils-ng's `config_onu boot`), omcid.sh (14), config_onu's procd service
+  (S21 / K15: one transaction per Save & Apply on a /etc/config/gpon, network or sfp_pins change), the LCT address gpon_lct (21) and
   load_ocal.sh (34), the OMCI MIB tables omcid selects between, the gpon optic hotplug handler, the GPON uci-defaults, and
   the GPON UCI files. gpon's instance `eeprom` is the EEPROM monitor (reloaded on an /etc/config/sfp_eeprom change);
   gpon_early makes the emulated EEPROM readable right after the driver loads. The UCI files are conffiles, so a

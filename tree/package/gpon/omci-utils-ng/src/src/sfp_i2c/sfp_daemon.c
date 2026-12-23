@@ -3,6 +3,7 @@
 #include "../common/omng_host_lane.h"   /* the host-link choice's word in the status */
 #include "sfp_dev.h"
 #include "sfp_env.h"
+#include "omng_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
 #include "sfp_rd.h"
@@ -886,7 +887,8 @@ static void status_tick(void)
 	}
 	if (D.snap_at && D.now >= D.snap_at && D.processing_ok) {
 		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
-		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* a failed attempt: again after the same wait */
+		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* the env or the EEPROM not readable now: again after the same
+								       * wait. A write that failed is not (sfp_snapshot_sync) */
 	}
 	bool force = D.tail_dirty;
 	D.tail_dirty = false;
@@ -1100,6 +1102,7 @@ static void wp_put(strbuf *sb)
 static void on_signal(int sig)
 {
 	if (sig == SIGHUP) {                                           /* stock ignored it */
+		omng_env_failed_forget();                                 /* the owner's Save & Apply: the env's flash is tried again */
 		bool was = D.allow_boot_env;
 		D.allow_boot_env = allow_boot_env_read();
 		D.tail_dirty = true;                                      /* the status "policy" follows at the next pass */

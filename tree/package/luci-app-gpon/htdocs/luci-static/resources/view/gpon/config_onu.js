@@ -140,7 +140,7 @@ return view.extend({
 	load: function() {
 		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
 		return Promise.all([
-			uci.load('gpon'),
+			gpon.loadSettings(),
 			L.resolveDefault(gpon.callIpHost(), null),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			sfpJson,                                                    /* what the router reads */
@@ -160,6 +160,8 @@ return view.extend({
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const caps = data[2] || {};
 		const eff = function(key, trigger) { return gpon.applyEffect(caps, key, trigger); };
 		const restarts = function(key) { return eff(key) === 'reregister'; };   /* omcid re-registers in-process */
@@ -982,7 +984,7 @@ return view.extend({
 			return gpon.omcidRestartNow();
 		};
 
-		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Delay Before Registering'), _('Seconds the module waits at boot before it starts communicating with the OLT. Empty or 0 = no wait.'));
+		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Delay Before Registering'), _('Seconds the PON line stays down after a start, while the network port, SSH and this web interface already work: time to undo a setting. At least 5. Empty or 0 = no delay.'));
 		o.placeholder = '0';
 		o.validate = gpon.vKey('gpon.onu.failsafe_delay');
 		T(o, K('gpon.onu.failsafe_delay'));

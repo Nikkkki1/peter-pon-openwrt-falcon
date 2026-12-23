@@ -36,10 +36,12 @@ static const char *base(const char *p)
  * of the U-Boot environment a configuration backup carries) — src/common/omng_unitsnap.h, installed into omng_env.c's
  * omng_env_written_hook for whichever applet runs */
 void omng_unitsnap_install_hook(void);
+void omng_envdoc_install_hook(void);     /* … and renews /var/run/omci-ng/uboot_env.json (src/common/omng_envdoc.h) */
 
 int main(int argc, char **argv, char **envp);
 int main(int argc, char **argv, char **envp)
 {
+	omng_envdoc_install_hook();
 	omng_unitsnap_install_hook();
 	const struct applet *a = find(base(argv[0]));
 	if (!a && argc > 1 && str_eq(base(argv[0]), OMNG_NAME) && (a = find(argv[1]))) {

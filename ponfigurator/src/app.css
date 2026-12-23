@@ -64,7 +64,7 @@ dl.kv dt { color: var(--dim); } dl.kv dd { margin: 0; }
 .verdict small { display: block; font-weight: 400; color: var(--dim); margin-top: 2px; }
 
 /* notices: calm by default */
-.notice { margin: 16px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--note-bg); color: var(--note); }
+.notice { margin: 16px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--note-bg); color: var(--note); overflow-wrap: anywhere; }
 .notice.bad { background: var(--bad-bg); color: var(--bad); }
 .notice code, .plan code, .mono { font-family: var(--mono); font-size: 13px; }
 .cmd { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(127,127,127,.14); color: var(--fg); font-family: var(--mono); font-size: 13px; user-select: all; }
@@ -83,6 +83,35 @@ dl.kv dt { color: var(--dim); } dl.kv dd { margin: 0; }
 .steps li.ok { color: var(--fg); } .steps li.ok::before { content: "✓"; color: var(--ok); }
 .steps li.fail::before { content: "✗"; color: var(--bad); }
 .power { margin-top: 14px; font-weight: 600; }
+.progress { scroll-margin: 24px 0 40px; margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.progress[hidden], .progress p:empty { display: none; }
+.progress p { margin: 0; }
+.progress .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.progress .title { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.progress .stop { padding: 0 2px; font-size: 13px; color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.progress .stop[hidden] { display: none; }
+.progress .time, .progress .detail { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.progress:not(.done) .detail:empty { display: block; } .progress .detail { min-height: 1.5em; }   /* (its line stays: nothing below moves) */
+.progress .near { margin-top: 4px; font-size: 13px; color: var(--note); }
+.progress .fixed { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.progress .bar { display: flex; height: 8px; margin: 10px 0 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.progress .fill { flex: none; width: 0; background: var(--accent); transition: width .4s linear; }
+.progress .rest { flex: 1; position: relative; overflow: hidden; }
+/* (the box says what moves and what does not: the button that started the job turns no wheel beside it) */
+main:has(.progress:not([hidden])) .busy::after { display: none; }
+/* nothing to measure: a stripe that says only that time passes; still: a transfer in which nothing moves stands without colour */
+.progress.moving .rest::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 4px; background: var(--accent);
+	opacity: .4; animation: slide 1.8s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.progress.waits .detail { color: var(--note); }
+.progress.waits:not(.moving) .fill, .progress.stopped .fill { background: var(--dim); }
+.progress.done .fill { background: var(--ok); }
+@media (prefers-reduced-motion: reduce) {
+	.progress .fill { transition: none; }
+	.progress.moving .rest::after { animation: none; width: 100%; border-radius: 0; opacity: .35;
+		background: repeating-linear-gradient(-45deg, var(--accent) 0 5px, transparent 5px 10px); }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* (one rule added to the design: its .actions sets display: flex, which would show an actions row the page hides — the run
    stage's data-run-actions — and its .confirm sets display: flex on the install's carry row, so [hidden] wins here as it does

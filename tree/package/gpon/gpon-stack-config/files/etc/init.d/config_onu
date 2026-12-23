@@ -1,7 +1,10 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
 
-START=23
+# START=21: before every service that can announce a changed setting (omci_ngd, 23: the router writing the module's identity into
+# its EEPROM; omci_agent, 24: a trial that ends). procd runs an event's triggers when it arrives and keeps none for a service
+# that registers later, so a setting changed before this script would be stored and never applied.
+START=21
 STOP=15
 USE_PROCD=1
 

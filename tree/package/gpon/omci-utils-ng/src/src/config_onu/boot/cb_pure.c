@@ -426,20 +426,26 @@ const struct cb_step CB_PLAN[] = {
 	{ "U", CB_EARLY, "unaligned", "unaligned_action.sh", 0, 0, NULL, 30 },
 	{ "E0", CB_EARLY, "eeprom_early", "sfp_eeprom_early", 0, 0, NULL, 300 },
 	{ "M", CB_EARLY, "model", "stick_id --write-model", 0, 0, NULL, 60 },
-	{ "R", CB_CHAIN, "recover_goi", "recover_goi.sh", 0, 0, NULL, 300 },
+	/* The laser before everything that does not feed it: its calibration in the driver takes over three seconds from step O on
+	 * and the PON line waits for its end, so what else the start-up does runs beside it. T right behind O: the driver reads
+	 * the host's TX_DISABLE pin when that calibration ends and it switches the laser on. */
+	{ "R", CB_OPTIC, "recover_goi", "recover_goi.sh", 0, 0, NULL, 300 },
+	{ "O", CB_OPTIC, "optic", "optic.sh", CB_NEED_OPTIC, 0, NULL, 600 },
+	{ "T", CB_OPTIC, "tx_pins", "pin_cfg.sh (the TX pins)", 0, 0, NULL, 120 },
 	{ "I", CB_CHAIN, "init", "config_onu (start)", 0, CB_NEED_ONU, NULL, 600 },
-	{ "O", CB_CHAIN, "optic", "optic.sh", CB_NEED_OPTIC, 0, NULL, 600 },
 	{ "N", CB_CHAIN, "onu", "onu.sh", 0, 0, "O", 1200 },
-	{ "P", CB_LAN, "pins", "pin_cfg.sh", 0, 0, NULL, 120 },
+	{ "P", CB_LAN, "pins", "pin_cfg.sh (the LOS pin)", 0, 0, NULL, 120 },
 	{ "L", CB_LAN, "lan", "lan.sh", 0, 0, NULL, 300 },
-	{ "C", CB_LAN, "lct", "lct.sh", 0, 0, NULL, 600 },
+	{ "C", CB_LAN, "lct", "lct.sh", 0, 0, NULL, 120 },
 	{ "H", CB_LAN, "host_pin", "lan_link_mode", 0, 0, NULL, 60 },
+	/* after omcid's start: nothing here reaches a driver, and netifd runs by then */
+	{ "D", CB_LCT, "lct_addr", "lct.sh (the address)", 0, 0, NULL, 600 },
 	{ "B", CB_OCAL, "ocal_env", "load_ocal.sh (service_started)", 0, 0, NULL, 120 },
 };
 const u32 CB_NPLAN = sizeof CB_PLAN / sizeof CB_PLAN[0];
 _Static_assert(sizeof CB_PLAN / sizeof CB_PLAN[0] <= CB_NPLAN_MAX, "CB_NPLAN_MAX");
 
-static const char *const STAGE[CB_NSTAGE] = { "early", "chain", "lan", "ocal" };
+static const char *const STAGE[CB_NSTAGE] = { "early", "optic", "chain", "lan", "lct", "ocal" };
 static const char *const RES[CB_R_N] = { "ok", "failed", "crashed", "timeout", "skipped" };
 
 const char *cb_res_name(int r)
@@ -499,10 +505,11 @@ u32 cb_stage_run(enum cb_stage st, const struct cb_ops *ops, void *ctx, int *res
 			if ((s->needs & b) && !(met & b)) miss |= b;
 		}
 		const char *dep = NULL;
-		for (u32 j = 0; s->after && j < i; j++)
-			if (str_eq(CB_PLAN[j].id, s->after) && CB_PLAN[j].stage == st &&
-			    (r[j] == CB_R_SKIPPED || r[j] == CB_R_TIMEOUT))
-				dep = CB_PLAN[j].id;
+		for (u32 j = 0; s->after && j < i; j++) {
+			if (!str_eq(CB_PLAN[j].id, s->after)) continue;
+			int was = CB_PLAN[j].stage == st ? r[j] : ops->earlier(s->after, ctx);
+			if (was == CB_R_SKIPPED || was == CB_R_TIMEOUT) dep = CB_PLAN[j].id;
+		}
 		if (miss || dep) {
 			ops->skipped(s, miss, dep, ctx);
 			r[i] = CB_R_SKIPPED;

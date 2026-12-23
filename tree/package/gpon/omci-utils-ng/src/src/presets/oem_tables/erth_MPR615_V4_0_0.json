@@ -6,7 +6,7 @@
  "sha256": "2119a3bd19fa32aaf6203759c04c93637acb550b9f29c1d6449fa77505859ba0",
  "src": "DATA: the model's own firmware",
  "attrs_whole": true,
- "classes_whole": false,
+ "classes_whole": true,
  "std_types": {
   "0": "every table a plugin registers: Realtek's omci_app keeps one table per class and no OLT mode"
  },
@@ -727,6 +727,8 @@
    "type":"u8","size":1,"read":true,"write":false,"sbc":false,"option":1,"avc":false},{"n":4,
    "type":"u8","size":1,"read":true,"write":false,"sbc":false,"option":1,"avc":false},{"n":5,
    "type":"u8","size":1,"read":true,"write":false,"sbc":false,"option":16,"avc":false,"upload":false}],"plugin":"mib_OnuCapability.so","defaults":{"1":"43544300","2":"00","3":"01","4":"02","5":"01"}},
+  {"index":72,"class":336,
+   "name": "ONU dynamic power management control","std":0,"created_by":"onu","actions":null,"attrs":null,"plugin":"mib_OnuDynaPwrMgmtCtrl.so"},
   {"index":73,"class":65528,
    "std":0,"created_by":"onu","actions":384,"attrs":[{"n":1,
    "type":"string","size":4,"read":true,"write":false,"sbc":false,"option":1,"avc":false},{"n":2,

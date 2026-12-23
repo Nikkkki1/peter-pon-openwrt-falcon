@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "cb.h"
+#include "co_hold.h"
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -22,8 +23,9 @@
 
 static const struct { const char *id; int (*fn)(void); } STEP_FN[] = {
 	{ "A", cb_step_agent }, { "U", cb_step_unaligned }, { "E0", cb_step_eeprom_early }, { "M", cb_step_model }, { "R", cb_step_recover_goi },
-	{ "I", cb_step_init }, { "O", cb_step_optic }, { "N", cb_step_onu },
+	{ "O", cb_step_optic }, { "T", cb_step_tx_pins }, { "I", cb_step_init }, { "N", cb_step_onu },
 	{ "P", cb_step_pins }, { "L", cb_step_lan }, { "C", cb_step_lct }, { "H", cb_step_host_pin },
+	{ "D", cb_step_lct_addr },
 	{ "B", cb_step_ocal_env },
 };
 
@@ -94,7 +96,7 @@ static void backstop(int sig)
 	n[i] = 0;
 	do { n[--i] = (char)('0' + v % 10); v /= 10; } while (v && i > 0);
 	if (g_child > 0) kill(g_child, SIGKILL);
-	if (g_stage == CB_CHAIN)                         /* the PON set-up is what omcid needs complete */
+	if (g_stage == CB_CHAIN || g_stage == CB_OPTIC)  /* the PON set-up is what omcid needs complete */
 		mark_raw(s ? s->replaces : "the start-up", ": did not end within the stage's ", "bound");
 	put("config_onu boot: step ");
 	put(s ? s->id : "-");
@@ -193,7 +195,7 @@ static void refused_json(strbuf *sb)
 	sb_putc(sb, ']');
 }
 
-static void doc_write(void)
+void cb_doc_write(void)
 {
 	static char text[8192], doc[16384], reason[256];
 	strbuf sb;
@@ -242,6 +244,21 @@ static void doc_write(void)
 	}
 	sb_putc(&sb, ']');
 	refused_json(&sb);
+	struct co_hold h;
+	sb_puts(&sb, ",\"settings_held\":");
+	if (co_hold_get(&h)) {
+		sb_puts(&sb, "{\"state\":");
+		omng_json_str(&sb, h.state);
+		sb_puts(&sb, ",\"line\":");
+		if (h.line > 0) sb_printf(&sb, "%d", h.line);
+		else sb_puts(&sb, "null");
+		sb_puts(&sb, ",\"why\":");
+		omng_json_str(&sb, h.why);
+		sb_putc(&sb, '}');
+	} else sb_puts(&sb, "null");
+	u64 until = co_failsafe_until();
+	if (until) sb_printf(&sb, ",\"failsafe_held\":{\"until_ms\":%llu}", (unsigned long long)until);
+	else sb_puts(&sb, ",\"failsafe_held\":null");
 	sb_putc(&sb, '}');
 	u32 now = (u32)(mono_ms() / 1000u);
 	omng_env_close(&sb, 0, now);
@@ -259,7 +276,7 @@ static void record(const struct cb_step *s, int res, u64 t0, u64 t1, int rc)
 		if (l > 0) io_write_all(fd, line, (size_t)MIN((size_t)l, sizeof line - 1));
 		close(fd);
 	}
-	doc_write();
+	cb_doc_write();
 }
 
 static void mark(const struct cb_step *s, const char *why)
@@ -361,26 +378,76 @@ static void skipped(const struct cb_step *s, unsigned need, const char *dep, voi
 	record(s, CB_R_SKIPPED, t, t, 0);
 }
 
+/* the last result recorded for step `id` this boot (CB_STEPS), -1 = none: another process ran its stage */
+static int earlier(const char *id, void *ctx)
+{
+	static char text[8192];
+	int r = -1;
+	(void)ctx;
+	long n = io_read_file(CB_STEPS, text, sizeof text - 1);
+	text[n > 0 ? n : 0] = 0;
+	for (char *l = text; l && *l; l = strchr(l, '\n'), l = l ? l + 1 : NULL) {
+		char is[8], res[16];
+		if (sscanf(l, "%*15s %7s %15s", is, res) != 2 || !str_eq(is, id)) continue;
+		for (int i = 0; i < CB_R_N; i++)
+			if (str_eq(res, cb_res_name(i))) r = i;
+	}
+	return r;
+}
+
+/* /etc/config/gpon that cannot be used (co_hold.h) read as every option absent, without a word: the module would have registered with
+ * the shipped defaults' identity. The start says it ONCE — the reason and the line, never the line's text — and records it; the
+ * steps then run on the defaults, step N holds the PON line down (co_knob_line), and omcid starts for the LAN port's sake. */
 static void settings_check(void)
 {
-	int line = 0;
-	const char *why = NULL;
-	char at[96];
-	int e = co_uci_pkg_err_at("gpon", &line, &why);
-	if (!e || e == -ENOENT) return;
-	if (line > 0) snprintf(at, sizeof at, "line %d is not valid (%s)", line, why ? why : "parse error");
-	else snprintf(at, sizeof at, "error %d", -e);
-	co_logt_err("[config_onu]", "/etc/config/gpon cannot be read: %s. The GPON settings were not read, so omcid is not started "
-		    "and the module stays off the PON line. Correct the file, then restart the module.", at);
-	mark_raw("/etc/config/gpon cannot be read: ", at, "; the GPON settings were not read");
+	struct co_hold h;
+	char at[256];
+	if (!co_hold_settings_bad(&h)) {
+		co_hold_clear();
+		return;
+	}
+	co_hold_set(h.state, h.line, h.why);
+	co_hold_text(&h, at, sizeof at);
+	/* nothing of a missing or empty file can be corrected. After the shipped one a start stores the serial number back into it from the
+	 * boot settings (id_anchor) and uses the PLOAM password and the LOID pair of the boot settings, which it keeps while the file names
+	 * none (cb_steps.c gtc_config, omng_loid.h) */
+	const bool gone = h.line == 0 && (str_eq(h.why, CO_HOLD_MISSING) || str_eq(h.why, CO_HOLD_EMPTY));
+	co_logt_err("[config_onu]", "/etc/config/gpon cannot be read: %s. The module starts on default settings with the PON line held "
+		    "down: nothing goes out to the operator. %s", at, !gone ?
+		    "Correct the file and save it; its settings then apply." :
+		    "To start again from the shipped file: cp /rom/etc/config/gpon /etc/config/gpon, then restart the module. It then takes "
+		    "the serial number, the PLOAM password and the LOID from the boot settings where they are stored there; every other "
+		    "GPON setting has to be made again.");
 	co_uci_unread_said();                           /* its consequences stay quiet in the steps */
 }
 
+/* one stage, in this process: its number of steps that did not end ok */
+static u32 stage_run(enum cb_stage st)
+{
+	static const struct cb_ops ops = { ready, run, skipped, earlier };
+	g_stage = st;
+	if (st == CB_OPTIC) {                            /* the first of the two that decide it */
+		unlink(CB_INCOMPLETE);
+		settings_check();
+	}
+	if (st != CB_OPTIC && co_hold_get(NULL)) co_uci_unread_said();     /* the optic stage said it */
+	steps_drop_stage(st);
+	struct sigaction sa;
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = backstop;
+	sigaction(SIGALRM, &sa, NULL);
+	g_bound = cb_stage_bound(st);
+	alarm(g_bound);
+	u32 bad = cb_stage_run(st, &ops, NULL, NULL);
+	alarm(0);
+	return bad;
+}
+
 static const char cb_usage[] =
-	"usage: config_onu boot early|chain|lan|ocal --at-boot|--force\n"
+	"usage: config_onu boot early|optic|chain|lan|lct|ocal --at-boot|--force\n"
 	"       config_onu boot --plan\n"
-	"Runs one stage of the module's start-up; the init scripts gpon_early and gpon call it with --at-boot.\n"
-	"early, chain, lan and ocal initialise the ONU and optic drivers, the EEPROM and the LAN port: run by hand on a\n"
+	"Runs one stage of the module's start-up; the init scripts gpon_early, gpon and gpon_lct call it with --at-boot.\n"
+	"The stages initialise the ONU and optic drivers, the EEPROM, the LAN port and its address: run by hand on a\n"
 	"working module they restart that initialisation under the running line and can drop the connection, so they\n"
 	"refuse without --force.\n"
 	"  --plan   the steps of every stage, in order\n";
@@ -427,18 +494,10 @@ int co_boot_verb(int argc, char **argv)
 	const char *w = getenv("CB_TEST_WAIT_MS");
 	if (w && co_digits(w)) g_wait_ms = (u32)co_atoi(w);
 #endif
-	g_stage = (enum cb_stage)st;
-	if (g_stage == CB_CHAIN) unlink(CB_INCOMPLETE);   /* this run decides it again */
-	if (g_stage == CB_CHAIN) settings_check();
-	steps_drop_stage(g_stage);
-	struct sigaction sa;
-	memset(&sa, 0, sizeof sa);
-	sa.sa_handler = backstop;
-	sigaction(SIGALRM, &sa, NULL);
-	g_bound = cb_stage_bound(g_stage);
-	alarm(g_bound);
-	static const struct cb_ops ops = { ready, run, skipped };
-	u32 bad = cb_stage_run(g_stage, &ops, NULL, NULL);
-	alarm(0);
+	/* the chain needs the optic stage: gpon_early ran it before; switched off, or by hand (--force), it runs here */
+	bool both = st == CB_CHAIN && (force || earlier("O", NULL) < 0);
+	u32 bad = 0;
+	if (both) bad = stage_run(CB_OPTIC);
+	bad += stage_run((enum cb_stage)st);
 	return bad ? 1 : 0;
 }

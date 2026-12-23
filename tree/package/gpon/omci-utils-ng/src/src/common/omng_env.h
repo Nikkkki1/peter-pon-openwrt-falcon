@@ -79,6 +79,21 @@ extern void (*omng_env_written_hook)(struct omng_uenv *x);
  * removed when there is none (omng_env.c; unit_env's reset and flash_map's preinit). */
 const char *omng_uenv_preinit_cfg(const char *tmpcfg);
 #define OMNG_ENV_UNSAFE_FLAG "/var/run/omci-ng/uboot_env_unsafe"
+/* 8. A WRITE THAT FAILED IS REMEMBERED UNTIL THE NEXT START. lib/uenv has then erased and written the copy three times; every later
+ *    writer of the same start would do the same to the same block (the copy in use never changes when a write fails), one after
+ *    the other. So omng_uenv_setvars and omng_uenv_setimage note a failure in OMNG_ENV_FAILED_PATH (tmpfs) — one line "error
+ *    <code> copy <0|1> uptime_s <n>" — and a write that succeeds removes it; while it is there omng_uenv_write refuses
+ *    (UNSAFE, -EIO, why) before anything is erased. A resync that failed (uenv.h `resync`: one try, no value changed) is not
+ *    noted: a writer with something to store still has its three tries. The owner's own action has the flash tried again: config_onu's verbs that
+ *    carry one out (and its calibration import) and the EEPROM page's reload call omng_env_failed_forget first, and the programs whose whole purpose is such a
+ *    write (unit_env, flash_map) do not go through omng_uenv_write. */
+#define OMNG_ENV_FAILED_PATH "/var/run/omci-ng/uboot_env_failed"
+void omng_env_failed_forget(void);
+/* 9. AFTER EVERY WRITE THAT REACHED THE FLASH, failed or not: this hook, x still open and locked (x->e's resync / tries / erase_ms
+ *    are that write's); and once at each start from the boot-time check (4.), which only read: x->e.touched false, or x NULL when
+ *    the environment cannot be read (r = why). NULL (the default) = nothing; /usr/sbin/omng installs omng_envdoc_note (omng_envdoc.h: the status document
+ *    and the log line). It must not reopen the env. */
+extern void (*omng_env_doc_hook)(const struct omng_uenv *x, int r, bool written);
 int omng_env_boot_check(const char *flag, const char *tag);
 
 #define OMNG_UENV_WR_MAX 32u               /* config_onu's largest batch is the U-Boot page's (CU_MAXCH 20) */

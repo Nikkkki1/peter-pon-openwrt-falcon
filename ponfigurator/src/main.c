@@ -4,6 +4,7 @@
  * pages on 127.0.0.1 and opens the browser. Both call the same engine (engine.h).
  */
 #include "engine.h"
+#include "bar.h"
 #include "setup.h"
 #include "install.h"
 #include "tr.h"
@@ -60,7 +61,8 @@ static void usage(FILE *o)
 		"  --version | --help\n"
 		"\n"
 		"  --login USER                 the login of the firmware the module runs (default root; Nokia's own firmware: ONTUSER)\n"
-		"  --json                       machine-readable JSON output instead of the summary\n"
+		"  --json                       machine-readable JSON output instead of the summary; while it runs, the progress as\n"
+		"                               JSON lines on the error output (\"document\":\"progress\")\n"
 		"  The password is asked for, or read from the environment variable " PONF_PASSWORD_ENV "; --empty-password\n"
 		"  says the login has none (Peter-Pon's root at first: on Windows a variable cannot be set empty). A module set up\n"
 		"  with SSH keys: name the private key file in " PONF_KEY_ENV " instead: an ed25519 key (OpenSSH's form, its .pub\n"
@@ -166,7 +168,7 @@ static void wipe_free(char *s)
 
 static void console_line(void *ctx, const char *line)
 {
-	fprintf(stderr, "%s\n", line);
+	bar_say(line);
 }
 
 static int cmd_detect(int argc, char **argv)
@@ -205,8 +207,11 @@ static int cmd_backup(int argc, char **argv)
 	struct buf j = { 0 };
 	char err[1200];
 	struct progress p = { console_line, NULL, NULL };
+	bar_console(a.json);
+	bar_start(BAR_READING, a.release ? "Opening the release" : "Reading the module");
 	rc = a.release ? engine_backup_release(a.pos[0], a.login, pw, a.pos[1], a.release, &p, &j, err, sizeof err)
 		       : engine_backup(a.pos[0], a.login, pw, a.pos[1], &p, &j, err, sizeof err);
+	bar_end(rc == RC_OK);
 	wipe_free(pw);
 	if (rc != RC_OK)
 		say("%s", err);
@@ -303,8 +308,11 @@ static int cmd_setup(int argc, char **argv)
 	}
 	struct progress p = { console_line, NULL, NULL };
 	struct buf j = { 0 };
+	bar_console(a.json);
 	if (a.from) {
+		bar_start(BAR_READING, "Reading the module");
 		rc = engine_setup(a.pos[0], a.login, pw, &v, a.show, &p, &j, err, sizeof err);
+		bar_end(rc == RC_OK);
 	} else {
 		/* the prompts need the state first: read it, ask, then apply on the same connection */
 		struct transport t;
@@ -327,8 +335,13 @@ static int cmd_setup(int argc, char **argv)
 					rc = RC_REFUSED;
 				}
 			}
-			if (!rc)
+			if (!rc) {
+				bar_start(BAR_READING, "Reading the settings");
 				rc = su_apply(&t, a.pos[0], a.login, pw, &v, &p, &j, err, sizeof err);
+				if (rc && bar_stopping())
+					stopped_words(NULL, false, err, sizeof err);
+				bar_end(rc == RC_OK);
+			}
 			tr_close(&t);
 			su_state_free(&s);
 		}
@@ -417,7 +430,10 @@ static int cmd_install(int argc, char **argv)
 	struct progress p = { console_line, NULL, NULL };
 	struct buf doc = { 0 };
 	char err[2400];
+	bar_console(a.json);
+	bar_start(BAR_READING, sw ? "Reading the module" : "Opening the release");
 	rc = install_plan(&in, a.pos[0], a.login, pw, &o, &p, &doc, err, sizeof err);
+	bar_end(rc == RC_OK);
 	if (!rc) {
 		fprintf(stderr, "%s", buf_str(&in.text));
 		if (!sw && in.untested[0] && !in.experimental) /* a board not yet run on as a real unit (tested.h); an experimental
@@ -436,10 +452,14 @@ static int cmd_install(int argc, char **argv)
 					snprintf(err, sizeof err, "nothing was written: the plan was not confirmed");
 				free(yes);
 			}
-			if (!go)
+			if (!go) {
+				inst_unsend(&in);
 				rc = RC_REFUSED;
-			else
+			} else {
+				install_bar(&in);
 				rc = install_run(&in, &p, &doc, err, sizeof err);
+				bar_end(rc == RC_OK);
+			}
 		}
 	}
 	wipe_free(pw);
@@ -475,6 +495,7 @@ static int cmd_gui(int argc, char **argv, bool open)
 
 int main(int argc, char **argv)
 {
+	bar_init();
 #ifdef _WIN32
 	SetConsoleOutputCP(CP_UTF8);
 	_setmode(_fileno(stdout), _O_BINARY);           /* the document's bytes as they are */

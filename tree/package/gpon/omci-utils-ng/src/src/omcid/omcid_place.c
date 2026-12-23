@@ -238,7 +238,7 @@ static struct omcid_ov *want_same(u8 op, u16 cls, u16 inst, u8 attr, const u8 *r
 	for (u32 i = 0; i < g_want.n; i++) {
 		struct omcid_ov *e = &g_want.e[i];
 		if (e->op == op && e->cls == cls && e->inst == inst &&
-		    (op == OMCID_OV_ATTR ? e->attr == attr : op == OMCID_OV_ROW && !memcmp(e->val, row, 8)))
+		    (op == OMCID_OV_ATTR ? e->attr == attr : op == OMCID_OV_ROW && !omcid_ev_row_key_cmp(e->val, row)))
 			return e;
 	}
 	return NULL;
@@ -958,6 +958,22 @@ static void ro_form_text(const struct ro_bad *b, char *t, u32 cap)
 }
 
 enum { RO_NONE = 0, RO_COPY, RO_OVER, RO_M78, RO_REFUSED };
+static bool ev_assoc_lan(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 assoc, u16 ptr, u32 *lan);
+/* is LAN port `lan`'s ext-VLAN slot taken by the OLT — by a ME that holds it by its own association? A LOCAL ME 171, or one of
+ * the OLT's that R4 moved there, holds it by our doing: the realisation takes that back before it makes anything. Asked before
+ * the realisation (*key: whoever holds it), of the OLT's own values: a bridge port's table (type 0) never takes the slot itself */
+static bool olt_holds(struct mib *mib, u32 lan, u32 *key)
+{
+	struct omci_ctx *c = M.ctx ? M.ctx : mib->ctx;
+	const struct me *me;
+	u32 own;
+	if (!omcid_ev_lan_held(lan, key) || omcid_overlay_is_local((u16)(*key >> 16), (u16)*key))
+		return false;
+	if (*key >> 16 != 171 || !(me = mib_me_find(mib, 171, (u16)*key)))
+		return true;
+	return olt_num(me, 1) != 0 && ev_assoc_lan(c, mib, me->instance, (u8)olt_num(me, 1), (u16)olt_num(me, 7), &own) && own == lan;
+}
+
 static u8 route_how(const struct pl_cand *c, const struct omcid_intent *in, u32 *key, struct ro_bad *bad)
 {
 	static u8 own[PL_ROWS][16];
@@ -970,7 +986,7 @@ static u8 route_how(const struct pl_cand *c, const struct omcid_intent *in, u32 
 	memset(bad, 0, sizeof *bad);
 	if (!point_lan(M.p0_cls, M.p0_inst, &lan))
 		return RO_REFUSED;
-	if (!omcid_ev_lan_held(lan, key) || omcid_overlay_is_local((u16)(*key >> 16), (u16)*key))
+	if (!olt_holds(M.mib, lan, key))
 		return RO_COPY;
 	src = route_ev(c, &stored);
 	n = src ? route_rows(src, stored, own) : 0;
@@ -1246,8 +1262,11 @@ static bool ev_uni_side(const struct pl_ev *e)
 static void place_ext_vlan(void)
 {
 	const struct pl_ev *at = NULL, *cand = NULL;
+	u32 lan = 0, key = 0;
+	bool held = point_lan(M.p_cls, M.p_inst, &lan) && omcid_ev_lan_held(lan, &key);
 	for (u32 i = 0; i < M.nev; i++) {
-		if (!at && ev_at_p(&M.ev[i]))
+		bool holds = held && key == omci_ext_vlan_key(171, M.ev[i].me);   /* (of two of the OLT's there: the one in force) */
+		if ((!at || holds) && ev_at_p(&M.ev[i]))
 			at = &M.ev[i];
 		if (!cand && ev_uni_side(&M.ev[i]))
 			cand = &M.ev[i];
@@ -1269,6 +1288,7 @@ static void place_ext_vlan(void)
 	}
 }
 
+static void row_model(const u8 *row, u8 rule);
 /* P's rows as the OLT wrote them (none for a LOCAL ME 171) */
 static void rows_read(void)
 {
@@ -1283,6 +1303,9 @@ static void rows_read(void)
 		M.row_rule[M.nrow] = 0;
 		M.nrow++;
 	}
+	/* (a table on a model's sink has none until R4 moves it to P: it gets the create's defaults with that) */
+	for (u32 d = 0; !n && d < 3u; d++)
+		row_model(pl_defaults[d], 0);
 	memcpy(M.row0, M.row, sizeof M.row0);
 	M.nrow0 = M.nrow;
 }
@@ -1915,8 +1938,7 @@ static void place_intent_rows(const struct omcid_intent *in)
 		}
 		{
 			u32 lan = 0, key = 0;
-			if (p_lan(&lan) && omcid_ev_lan_held(lan, &key) &&
-			    !omcid_overlay_is_local((u16)(key / 65536u), (u16)(key % 65536u))) {
+			if (p_lan(&lan) && olt_holds(M.mib, lan, &key)) {
 				conflict(7, "uvlan / tvlan not placed: LAN %u's VLAN operation slot is held by ME %u 0x%04x",
 					 (unsigned)lan, (unsigned)(key / 65536u), (unsigned)(key % 65536u));
 				intent_why(in, OMCID_PL_R_LAN_SLOT_HELD, "not in force: the VLAN handling of the router's port (LAN %u) is already taken by ME %u 0x%04x "
@@ -5801,6 +5823,31 @@ static bool ev_assoc_lan(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 ass
 	}
 }
 
+/* the OLT gives LAN port `lan` a VLAN operation of its own, ME `cls` 0x`inst`: one there by the module's doing makes room */
+static void olt_takes(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, u32 lan)
+{
+	u32 key = 0;
+	if (olt_holds(mib, lan, &key) || key >> 16 != 171 || (cls == 171 && (u16)key == inst))
+		return;
+	if (omcid_overlay_is_local(171, (u16)key))
+		omcid_overlay_yield(ctx, mib, 171, (u16)key);
+	else
+		omcid_overlay_give_back(ctx, mib, 171, (u16)key);   /* the OLT's own ME there by R4: back where the OLT has it */
+}
+
+/* ... with a Create of the older ME 78 (G.988 9.3.12): the LAN its handler binds — association 0 / 10 the UNI and 11 the VEIP of
+ * its own id, 3 a bridge port's. Refused for our table's sake, the OLT's operation was only stored */
+void omcid_place_olt_78(struct omci_ctx *ctx, struct mib *mib, u16 inst, const u8 *content, u32 len)
+{
+	u32 lan = 0;
+	if (!ctx || !mib || len < 7 || mib_me_find(mib, 78, inst))
+		return;
+	if (content[4] == 0 || content[4] == 10 ? ev_assoc_lan(ctx, mib, 0xffffu, 2, inst, &lan) :
+	    content[4] == 11 ? omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, inst, &lan) == OMCI_API_SUCCESS :
+	    content[4] == 3 && ev_assoc_lan(ctx, mib, 0xffffu, 0, (u16)get_be16(content + 5), &lan))
+		olt_takes(ctx, mib, 78, inst, lan);
+}
+
 void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len)
 {
 	struct me *me = mib ? mib_me_find(mib, 171, inst) : NULL;
@@ -5821,8 +5868,8 @@ void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
 		u32 off = 2;
 		if (!(mask & 0x8200u))
 			return;
-		assoc = me->data[0];
-		ptr = (u16)get_be16(me->data + 24);
+		assoc = (u8)olt_num(me, 1);   /* (the Set runs on the OLT's image: omcid_overlay_set_begin) */
+		ptr = (u16)olt_num(me, 7);
 		for (u8 a = 1; a <= 7; a++) {
 			if (!(mask & (0x8000u >> (a - 1u))))
 				continue;
@@ -5837,10 +5884,16 @@ void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
 	} else {
 		return;
 	}
-	if (!ev_assoc_lan(ctx, mib, inst, assoc, ptr, &lan) || !omcid_ev_lan_held(lan, &key))
+	if (!ev_assoc_lan(ctx, mib, inst, assoc, ptr, &lan))
 		return;
-	if (key >> 16 == 171 && (u16)key != inst && omcid_overlay_is_local(171, (u16)key))
-		omcid_overlay_yield(ctx, mib, 171, (u16)key);
+	if (olt_holds(mib, lan, &key)) {
+		/* the only VEIP's own table: one there by the fallback gives the place up, as it would have been refused it afterwards */
+		const struct me *h = key >> 16 == 171 && (u16)key != inst ? mib_me_find(mib, 171, (u16)key) : NULL;
+		if (h && assoc == 10 && mib_me_find(mib, 329, ptr) && olt_num(h, 1) == 10 && !mib_me_find(mib, 329, (u16)olt_num(h, 7)))
+			omcid_ev_leave(ctx, h->instance);
+		return;
+	}
+	olt_takes(ctx, mib, 171, inst, lan);
 }
 
 void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len)
@@ -5862,8 +5915,8 @@ void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
 		u32 off = 2;
 		if (!(mask & 0x3000u))
 			return;
-		tp = me->data[3];
-		ptr = (u16)get_be16(me->data + 4);
+		tp = (u8)olt_num(me, 3);
+		ptr = (u16)olt_num(me, 4);
 		for (u8 a = 1; a <= 4; a++) {
 			if (!(mask & (0x8000u >> (a - 1u))))
 				continue;
@@ -5887,11 +5940,31 @@ void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
 		}
 }
 
+/* has the OLT a VLAN table for VEIP `ptr` — by its id, or on a bridge port of it — in the MIB, or kept by the default policy because
+ * the module refused its Create? */
+static bool veip_has_table(struct mib *mib, u16 ptr)
+{
+	for (u8 kept = 0; kept < 2; kept++) {
+		const struct me *e = kept ? omcid_accept_created_next(171, NULL) : olt_next(mib, 171, NULL);
+		while (e) {
+			u8 as = (u8)olt_num(e, 1);
+			u16 p = (u16)olt_num(e, 7);
+			const struct me *bp = as == 0 ? olt_find(mib, 47, p) : NULL;
+			if ((as == 10 && p == ptr) || (bp && olt_num(bp, 3) == 11 && (u16)olt_num(bp, 4) == ptr))
+				return true;
+			e = kept ? omcid_accept_created_next(171, e) : olt_next(mib, 171, (struct me *)e);
+		}
+	}
+	return false;
+}
+
 bool omcid_place_veip_fallback(struct mib *mib, u16 self, u16 ptr, u16 *veip)
 {
+	struct omci_ctx *c = M.ctx ? M.ctx : mib ? mib->ctx : NULL;
 	struct me *v, *e;
-	u32 n = 0;
+	u32 n = 0, lan = 0, l;
 	u16 only = 0;
+	bool own;
 	if (!mib)
 		return false;
 	for (v = mib_me_next(mib, 329, NULL); v; v = mib_me_next(mib, 329, v)) {
@@ -5900,9 +5973,20 @@ bool omcid_place_veip_fallback(struct mib *mib, u16 self, u16 ptr, u16 *veip)
 	}
 	if (n != 1 || ptr == only)
 		return false;
-	for (e = mib_me_next(mib, 171, NULL); e; e = mib_me_next(mib, 171, e))
-		if (e->instance != self && e->data[0] == 10 && get_be16(e->data + 24) == only)
+	/* the OLT's own values: an ext-VLAN ME the placement moved there (R4, R7) is this rule's effect, not a reason against it —
+	 * read as the OLT's it refused the rule at the next compile, which then undid it, and so on at every write of the OLT's */
+	/* a table on the UNI that shares the VEIP's LAN port has the port's one table too: where VEIP `ptr` has a table of its own the two
+	 * cannot be one point's — it is a point the module lacks, and R5 lays its table over that one (or says why not) */
+	own = c && veip_has_table(mib, ptr) && omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, only, &lan) == OMCI_API_SUCCESS;
+	for (e = olt_next(mib, 171, NULL); e; e = olt_next(mib, 171, e)) {
+		if (e->instance == self)
+			continue;
+		if (olt_num(e, 1) == 10 && (u16)olt_num(e, 7) == only)
 			return false;
+		if (own && olt_num(e, 1) == 2 && omci_map_index_get(c, OMCI_MAP_PPTPETHUNI, (u16)olt_num(e, 7), &l) == OMCI_API_SUCCESS &&
+		    l == lan)
+			return false;
+	}
 	*veip = only;
 	return true;
 }
@@ -5925,6 +6009,11 @@ int omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32
 	memset(&g_nested, 0, sizeof g_nested);   /* (named again by place_intent_rows) */
 	memset(&g_wrapped, 0, sizeof g_wrapped);   /* (named again by place_intent_rows) */
 	(void)omcid_bridge_pmapper_resolve(ctx, mib);
+	{
+		u8 prev = omcid_mib_origin(mib, OMCID_ORIGIN_POLICY);
+		omcid_ev_ports_sync(ctx, mib);   /* (a table whose port the OLT moved holds the LAN's slot no longer) */
+		omcid_mib_origin(mib, prev);
+	}
 	model_read(mib);
 	M.ctx = ctx;
 	M.reading = true;
@@ -6012,6 +6101,19 @@ int omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32
 	{
 		u8 prev = omcid_mib_origin(mib, OMCID_ORIGIN_POLICY);
 		omci_mcast_lan_owner_sync(ctx, mib);
+		omcid_mib_origin(mib, prev);
+	}
+	/* the VLAN tables where the finished plan has them: one on a bridge port follows its port; the router port's row names the
+	 * router point's own table — another table of the OLT's for the same LAN port may have written it since (the last one wins) */
+	{
+		u32 lan = 0;
+		struct me *t;
+		u8 prev = omcid_mib_origin(mib, OMCID_ORIGIN_POLICY);
+		omcid_ev_ports_sync(ctx, mib);
+		t = M.has_p171 && p_lan(&lan) && omcid_ev_lan_runs(lan) != omci_ext_vlan_key(171, M.p171) ?
+			    mib_me_find(mib, 171, M.p171) : NULL;
+		if (t && omcid_me_update(ctx, mib, t, NULL, 0x8200u) != OMCI_MR_OK)
+			conflict(4, "ext-VLAN 0x%04x could not take the router's LAN port: its update was refused", (unsigned)M.p171);
 		omcid_mib_origin(mib, prev);
 	}
 	m78_realise(ctx, mib);      /* the owner's rows in the ME 78's own table (or out of it) */

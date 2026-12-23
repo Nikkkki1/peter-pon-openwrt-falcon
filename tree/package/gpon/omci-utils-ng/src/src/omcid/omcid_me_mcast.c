@@ -1611,6 +1611,7 @@ static const struct me_class *const mcast_classes[] = { &me_mgi, &me_mop, &me_ms
 static void mcast_reset(struct omci_ctx *ctx)
 {
 	if (ctx) {
+		omci_mcc_ports_forget(ctx);            /* (a group joined on a port no ME 310 names) */
 		(void)omci_mcast_port_tv_clear(ctx);   /* no ME owns the router port's own TV program — cleared here */
 		timer_mib = ctx->mib;
 	} else {

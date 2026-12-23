@@ -8,29 +8,18 @@
  * THE INSTALL is two jobs: the plan (install_plan: the backup, the files sent, the script's dry run) and, after the user read
  * the plan, its confirmation (install_run on the SAME session: the connection the plan was made on, kept in memory between the
  * two — never a file). Any other job started in between ends that session; a confirmation then finds no plan to confirm.
- * WHILE A JOB RUNS its status carries "live": the script's step records so far (the run's progress, as the script states it)
- * and, while the module is waited for after a restart, the wait {address, elapsed_s, limit_s}.
+ * WHILE A JOB RUNS its status carries "live": the script's step records so far, and "bar": how far the run is (bar.h), which
+ * stays as it ended with the finished job.
  */
 #include "jobs.h"
+#include "bar.h"
+#include "thr.h"
 #include "setup.h"
 #include "install.h"
 #include "omng_status.h"
 #include "json/json.h"
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-typedef CRITICAL_SECTION mutex_t;
-#define mutex_init(m) InitializeCriticalSection(m)
-#define mutex_lock(m) EnterCriticalSection(m)
-#define mutex_unlock(m) LeaveCriticalSection(m)
-#else
-#include <pthread.h>
-typedef pthread_mutex_t mutex_t;
-#define mutex_init(m) pthread_mutex_init(m, NULL)
-#define mutex_lock(m) pthread_mutex_lock(m)
-#define mutex_unlock(m) pthread_mutex_unlock(m)
-#endif
 
 struct job {
 	int id, kind;
@@ -46,10 +35,6 @@ struct job {
 	struct su_values v;
 	bool with_values, show;
 	struct buf steps;         /* the step records so far, a JSON array's members */
-	bool waiting;
-	char wait_addr[300];
-	unsigned wait_limit;
-	uint64_t wait_since;
 };
 
 static mutex_t g_mu;
@@ -96,15 +81,6 @@ static void event(void *ctx, const char *kind, const char *json)
 		if (g_job.steps.n)
 			buf_adds(&g_job.steps, ",");
 		buf_adds(&g_job.steps, json);
-	} else if (!strcmp(kind, "wait")) {
-		g_job.waiting = json != NULL;
-		if (json) {
-			struct jv d = jv_at(json, json + strlen(json));
-			g_job.wait_addr[0] = 0;
-			jv_get_str(d, "address", g_job.wait_addr, sizeof g_job.wait_addr);
-			g_job.wait_limit = (unsigned)jv_get_s64(d, "limit_s", 0);
-			g_job.wait_since = now_ms();
-		}
 	}
 	mutex_unlock(&g_mu);
 }
@@ -120,8 +96,9 @@ static void wipe(char **s)
 	}
 }
 
-static void run(struct job *j)
+static void run(void *arg)
 {
+	struct job *j = arg;
 	struct progress p = { line, NULL, event };
 	struct buf res = { 0 };
 	char err[2400] = "";
@@ -148,6 +125,7 @@ static void run(struct job *j)
 		g_inst_plan = 0;
 		mutex_unlock(&g_mu);
 	}
+	bar_end(rc == RC_OK);
 	mutex_lock(&g_mu);
 	buf_free(&j->result);
 	j->result = res;
@@ -158,20 +136,6 @@ static void run(struct job *j)
 	j->running = false;
 	mutex_unlock(&g_mu);
 }
-
-#ifdef _WIN32
-static DWORD WINAPI thread_main(LPVOID a)
-{
-	run(a);
-	return 0;
-}
-#else
-static void *thread_main(void *a)
-{
-	run(a);
-	return NULL;
-}
-#endif
 
 static struct job *job_new(int kind)
 {
@@ -194,16 +158,14 @@ static struct job *job_new(int kind)
 
 static bool job_thread(struct job *j)
 {
-#ifdef _WIN32
-	HANDLE h = CreateThread(NULL, 0, thread_main, j, 0, NULL);
-	bool ok = h != NULL;
-	if (h)
-		CloseHandle(h);
-#else
-	pthread_t th;
-	bool ok = !pthread_create(&th, NULL, thread_main, j) && !pthread_detach(th);
-#endif
+	/* (the bar is this job's from the moment its id is given out) */
+	if (j->kind == JOB_INSTALL_RUN)
+		install_bar(&g_inst);
+	else
+		bar_start(BAR_READING, j->release && !j->switch_to[0] ? "Opening the release" : "Reading the module");
+	bool ok = thread_start(run, j);
 	if (!ok) {
+		bar_end(false);
 		mutex_lock(&g_mu);
 		j->running = false;
 		j->rc = RC_FAIL;
@@ -275,20 +237,7 @@ int jobs_start(int kind, const char *address, const char *login, const char *pas
 		install_free(&g_inst);
 		g_inst_plan = 0;
 	}
-	struct job *j = &g_job;
-	buf_free(&j->progress);
-	buf_free(&j->result);
-	buf_free(&j->steps);
-	free(j->address);
-	free(j->login);
-	free(j->folder);
-	free(j->release);
-	wipe(&j->password);
-	su_values_free(&j->v);
-	memset(j, 0, sizeof *j);
-	j->id = g_next++;
-	j->kind = kind;
-	j->running = true;
+	struct job *j = job_new(kind);
 	j->address = xstrdup(address);
 	j->login = xstrdup(login);
 	j->password = xstrdup(password ? password : "");
@@ -303,6 +252,25 @@ int jobs_start(int kind, const char *address, const char *login, const char *pas
 	mutex_unlock(&g_mu);
 	job_thread(j);
 	return id;
+}
+
+bool jobs_stop(int id)
+{
+	init();
+	mutex_lock(&g_mu);
+	bool ok = g_job.running && g_job.id == id && bar_ask_stop();
+	mutex_unlock(&g_mu);
+	return ok;
+}
+
+void jobs_quit(void)
+{
+	init();
+	mutex_lock(&g_mu);
+	bool stopping = g_job.running && bar_ask_stop();
+	mutex_unlock(&g_mu);
+	for (uint64_t dl = now_ms() + 20000; stopping && jobs_busy() && now_ms() < dl;)
+		sleep_ms(50);
 }
 
 int jobs_status(int id, struct buf *out)
@@ -333,17 +301,9 @@ int jobs_status(int id, struct buf *out)
 		buf_adds(out, "null");
 	buf_adds(out, ",\"live\":{\"steps\":[");
 	buf_add(out, j->steps.p, j->steps.n);
-	buf_adds(out, "],\"wait\":");
-	if (j->running && j->waiting) {
-		char a[700];
-		strbuf sb2;
-		sb_init(&sb2, a, sizeof a);
-		omng_json_str(&sb2, j->wait_addr);
-		buf_printf(out, "{\"address\":%.*s,\"elapsed_s\":%llu,\"limit_s\":%u}", sb_ok(&sb2) ? (int)sb2.len : 4,
-			   sb_ok(&sb2) ? a : "null", (unsigned long long)((now_ms() - j->wait_since) / 1000), j->wait_limit);
-	} else
-		buf_adds(out, "null");
-	buf_adds(out, "},\"progress\":[");
+	buf_adds(out, "]},\"bar\":");
+	bar_json(out);
+	buf_adds(out, ",\"progress\":[");
 	buf_add(out, j->progress.p, j->progress.n);
 	buf_printf(out, "],\"confirmable\":%s,\"result\":", !j->running && j->kind == JOB_INSTALL_PLAN && g_inst_plan == j->id
 		   ? "true" : "false");

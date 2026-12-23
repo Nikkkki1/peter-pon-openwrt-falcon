@@ -14,8 +14,8 @@
 struct progress {
 	void (*fn)(void *ctx, const char *line);
 	void *ctx;
-	/* optional: a structured event for the pages, kind "step" (json: the script's step record) or "wait" (json:
-	 * {"address", "limit_s"} while the module is waited for after a restart, null when the wait ends) */
+	/* optional: a structured event for the pages, kind "step" (json: the script's step record). How far the run is goes to its
+	 * bar (bar.h), not through here */
 	void (*event)(void *ctx, const char *kind, const char *json);
 };
 __attribute__((format(printf, 2, 3))) void progress_say(const struct progress *p, const char *fmt, ...);
@@ -27,6 +27,9 @@ struct probe_view {
 };
 struct transport;
 struct facts;
+/* the message of a run the user stopped while it only read (bar.h). folder: the backup folder, NULL none; complete: every copy of
+ * the backup is in it */
+void stopped_words(const char *folder, bool complete, char *err, size_t errlen);
 /* connect and probe, the connection left open for the caller: RC_OK, or RC_FAIL (err) */
 int engine_open(struct transport *t, struct facts *f, const char *address, const char *login, const char *password,
 		struct buf *json, struct buf *text, struct probe_view *v, char *err, size_t errlen);

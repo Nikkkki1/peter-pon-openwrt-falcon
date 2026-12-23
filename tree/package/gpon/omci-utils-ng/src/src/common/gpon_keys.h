@@ -379,10 +379,10 @@ const struct gpon_key GPON_KEYS[] = {
 		  "OMCI log (shown while the serial console is on)"),
 	  .verify = GK_T("doc:omcid log.target"),
 	  .risk = GK_T("1 sends the log to the console and none to the file: set 0 or remove the option to undo") },
-	/* the boot's recovery window: omcid.sh sleeps it before the boot's FIRST omcid only */
+	/* the boot's recovery window: the PON line held down after the boot's first omcid start (config_onu/co_hold.h) */
 	{ .key = "gpon.onu.failsafe_delay", .trigger = "change", .effect = "next_boot", .owner = "boot", .reader = "owrt:package/gpon/gpon-stack-config/files/etc/init.d/omcid.sh",
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_UINT, .hi = 3600u, .def = "|0", .side = GKS_MODULE,
-	  .meaning = GK_T("Seconds the boot waits before it starts omcid the first time (a recovery window)"),
+	  .meaning = GK_T("Seconds the PON line stays down after a start while the LAN, SSH and the web interface work (a recovery window; at least 5)"),
 	  .detail = GK_T("The module stays off the operator's network for this many seconds after boot. Use this time to undo a setting on"
 		  " this page that caused the OLT to reject or disconnect the module.\nApplies from the next boot."),
 	  .when = GK_T("a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted"),

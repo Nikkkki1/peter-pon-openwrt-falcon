@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r706\n"
+"Project-Id-Version: Peter-Pon r707\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-10-01 00:27+0100\n"
-"PO-Revision-Date: 2026-12-22 14:50+0000\n"
+"PO-Revision-Date: 2026-12-23 01:23+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ru\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: f7de21dc52427510\n"
+"X-Peterpon-Template: 8200d0950fb1ac43\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -1405,6 +1405,15 @@ msgstr "+ тег"
 msgid "+ the SFP EEPROM engine"
 msgstr "+ движок SFP EEPROM"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "/etc/config/gpon cannot be read."
+msgstr "Не удаётся прочитать /etc/config/gpon."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#, python-format
+msgid "/etc/config/gpon, line %d: %s"
+msgstr "/etc/config/gpon, строка %d: %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "/s"
 msgstr "/с"
@@ -1668,6 +1677,10 @@ msgstr ""
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "A cardholder or circuit pack of any plug-in type is accepted."
 msgstr "Принимается держатель плат или плата любого типа."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "A change could not be stored in the boot settings"
+msgstr "Изменение не удалось сохранить в настройках загрузки"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "A change of the slot sizes is waiting for a restart."
@@ -3780,6 +3793,17 @@ msgstr "Скопировать работающую прошивку в %s?"
 msgid "Copying"
 msgstr "Копирование"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Correct it, then run:"
+msgstr "Исправьте её, затем выполните:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"Correct the file over SSH and save it: its settings then apply without a "
+"restart."
+msgstr ""
+"Исправьте файл по SSH и сохраните его: настройки применятся без перезапуска."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js
 msgid "Corrected and detected errors"
 msgstr "Исправленные и обнаруженные ошибки"
@@ -3999,6 +4023,10 @@ msgstr "Отладочная информация"
 msgid "Delay Before Registering"
 msgstr "Задержка перед регистрацией"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Delay before registering"
+msgstr "Задержка перед регистрацией"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Delete"
 msgstr "Удалить"
@@ -4142,6 +4170,15 @@ msgid ""
 msgstr ""
 "Не отключайте питание модуля. Если питание пропадёт, модуль всё равно "
 "загрузит %s."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"Do not restart or unplug the module: it may not start again. Make a backup "
+"now (System > Backup / Flash Firmware), then send us a PON Logger report."
+msgstr ""
+"Не перезапускайте модуль и не вынимайте его: он может больше не запуститься. "
+"Сделайте резервную копию сейчас (Система > Восстановление / Обновление), "
+"затем пришлите нам отчёт журнала PON."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Done, with nothing (result 0)"
@@ -9245,6 +9282,10 @@ msgid "Only log it"
 msgstr "Только записать в журнал"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Only one good copy of the boot settings is left"
+msgstr "Осталась только одна исправная копия настроек загрузки"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Only printable ASCII characters; write any other byte as \"\\xHH\"."
 msgstr ""
 "Только печатаемые символы ASCII; любой другой байт записывайте как «\\xHH»."
@@ -9443,6 +9484,14 @@ msgstr "Вне диапазона: %d"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Outer VLAN"
 msgstr "Внешний VLAN"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Over SSH, put the shipped file back and restart the module:"
+msgstr "По SSH верните файл из состава прошивки и перезапустите модуль:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Over SSH, this names the line:"
+msgstr "По SSH эта команда укажет строку:"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Overload above"
@@ -10804,6 +10853,19 @@ msgstr "Перезапустить сейчас?"
 msgid "Restart the GPON service"
 msgstr "Перезапустить службу GPON"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Restart the module"
+msgstr "Перезапустите модуль"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Restart the module to apply the corrected settings."
+msgstr "Перезапустите модуль, чтобы применить исправленные настройки."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#, python-format
+msgid "Restart the module: %s takes effect at a start only."
+msgstr "Перезапустите модуль: %s действует только при запуске."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Restart to use the new sizes"
 msgstr "Перезапустите, чтобы применить новые размеры"
@@ -11126,11 +11188,13 @@ msgstr "Поиск: класс, имя, экземпляр (0x5901), любое 
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
-"Seconds the module waits at boot before it starts communicating with the "
-"OLT. Empty or 0 = no wait."
+"Seconds the PON line stays down after a start, while the network port, SSH "
+"and this web interface already work: time to undo a setting. At least 5. "
+"Empty or 0 = no delay."
 msgstr ""
-"Сколько секунд модуль ждёт при загрузке, прежде чем начать обмен с OLT. "
-"Пусто или 0 = без ожидания."
+"Сколько секунд после запуска линия PON остаётся выключенной, пока сетевой "
+"порт, SSH и этот веб-интерфейс уже работают: время, чтобы отменить "
+"настройку. Не менее 5. Пусто или 0 = без задержки."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Seconds to wait before the one-shot reboot. 60-300 is recommended."
@@ -11466,6 +11530,10 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Settings (U-Boot environment)"
 msgstr "Настройки (окружение U-Boot)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Settings file not usable"
+msgstr "Файл настроек непригоден"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Settings it reads"
@@ -13546,6 +13614,10 @@ msgstr ""
 "Журнал PON записывает, что делает модуль, и собирает отчёт, который можно "
 "отправить."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "The PON line is held down: what to do"
+msgstr "Линия PON не включается: что делать"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "The SFP EEPROM firmware memory is not reserved"
 msgstr "Память прошивки SFP EEPROM не зарезервирована"
@@ -13785,6 +13857,10 @@ msgstr "Настройки загрузчика пусты."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "The boot settings area could not be read."
 msgstr "Не удалось прочитать область настроек загрузчика."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The boot settings cannot be read"
+msgstr "Не удаётся прочитать настройки загрузки"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "The boot settings could not be read."
@@ -14399,6 +14475,19 @@ msgstr "Не удалось прочитать флеш-память."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The flash device is not the one examined."
 msgstr "Устройство флеш-памяти — не то, что было проверено."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The flash did not take the last write; the module keeps running on the copy "
+"it has. Make a backup now (System > Backup / Flash Firmware) and keep it on "
+"a PC. Then restart the module once. If this message comes back, do not "
+"switch or resize the boot slots, and send us a PON Logger report."
+msgstr ""
+"Последняя запись во флеш-память не удалась; модуль продолжает работать с "
+"имеющейся копией. Сделайте резервную копию сейчас (Система > "
+"Восстановление / Обновление) и сохраните её на своём PC. Затем перезапустите "
+"модуль один раз. Если это сообщение появится снова, не переключайте разделы "
+"загрузки, не меняйте их размер и пришлите нам отчёт журнала PON."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The flash layout was changed. Restart the module first."
@@ -15308,6 +15397,10 @@ msgstr ""
 "Модуль постоянно теряет связь с OLT, а в системном журнале видны "
 "переполнения очереди событий."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The module keeps running on the settings it read before."
+msgstr "Модуль продолжает работать с настройками, прочитанными ранее."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid ""
 "The module keeps running this firmware; the copy is checked before it is "
@@ -15582,6 +15675,14 @@ msgid ""
 msgstr ""
 "Модуль перезапустится, сбросит настройки и снова будет доступен по адресу %s "
 "примерно через 2 минуты."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The module runs on default settings and keeps the PON line down: nothing "
+"goes out to the operator."
+msgstr ""
+"Модуль работает с настройками по умолчанию и не включает линию PON: "
+"оператору ничего не передаётся."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -16959,6 +17060,17 @@ msgstr "Одинаковых: %d"
 msgid "The scan did not finish; what it read is below."
 msgstr "Проверка не завершилась; ниже то, что она успела прочитать."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The second copy is damaged and could not be written again. Nothing is lost: "
+"the module uses the good one. Make a backup now (System > Backup / Flash "
+"Firmware), keep it on a PC, and do not switch or resize the boot slots."
+msgstr ""
+"Вторая копия повреждена, и записать её заново не удалось. Ничего не "
+"потеряно: модуль использует исправную. Сделайте резервную копию сейчас "
+"(Система > Восстановление / Обновление), сохраните её на своём PC и не "
+"переключайте разделы загрузки и не меняйте их размер."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 #, python-format
 msgid "The secret gist: %d files, %s."
@@ -17088,6 +17200,10 @@ msgstr "Не удалось прочитать услуги."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The settings backup could not be made, or it is too big."
 msgstr "Резервную копию настроек не удалось создать, или она слишком велика."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The settings file cannot be used"
+msgstr "Файл настроек использовать нельзя"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid ""
@@ -17726,6 +17842,17 @@ msgid ""
 msgstr ""
 "У этого модуля один раздел прошивки: копировать, переключать или проверять "
 "нечего."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"This module keeps its boot settings only once, and the flash did not take "
+"the last write. Do not restart or unplug it. Make a backup now (System > "
+"Backup / Flash Firmware), keep it on a PC, then send us a PON Logger report."
+msgstr ""
+"Этот модуль хранит настройки загрузки только в одном экземпляре, а последняя "
+"запись во флеш-память не удалась. Не перезапускайте и не вынимайте его. "
+"Сделайте резервную копию сейчас (Система > Восстановление / Обновление), "
+"сохраните её на своём PC, затем пришлите нам отчёт журнала PON."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "This module keeps one copy of its boot settings; the test needs two."
@@ -19039,6 +19166,11 @@ msgstr "Ожидание, пока OLT настроит линию."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Waiting for the link"
 msgstr "Ожидание соединения"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+#, python-format
+msgid "Waiting, %d s left"
+msgstr "Ожидание, ещё %d с"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Warning"
@@ -22893,6 +23025,10 @@ msgstr "контекст потока %d, единолично на VPE%d"
 #, python-format
 msgid "threshold %s mA · slope %s µW/mA"
 msgstr "порог %s мА · наклон %s мкВт/мА"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "to apply the corrected settings"
+msgstr "чтобы применить исправленные настройки"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "to the OLT"

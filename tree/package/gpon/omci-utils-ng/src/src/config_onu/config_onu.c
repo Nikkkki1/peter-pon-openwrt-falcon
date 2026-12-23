@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "co_hold.h"
 #include "co_sys.h"
 #include "co_pure.h"
 #include "co_goi.h"
@@ -584,6 +585,7 @@ static void cmd_update_goi(void)
 			co_log("goi_config: the previous value is saved in " GOI_BACKUP_PREV ".");
 		}
 		const char *n[1] = { "goi_config" }, *v[1] = { g_goival };
+		omng_env_failed_forget();                       /* the owner's import: tried whatever failed earlier (omng_env.h 8.) */
 		if (co_env_set(n, v, 1)) {
 			co_log("goi_config not updated: the U-Boot environment write failed.");
 			return;                                 /* overwrite/goivalue stay: retried at the next stop */
@@ -1514,23 +1516,115 @@ static int cmd_key_check(void)
 	return rc;
 }
 
-static void omcid_handover(bool cred)
+/* false = omcid runs and did not take the settings (or could not say so) */
+static bool omcid_handover(bool cred)
 {
 	int pid = omcid_pid_other(0);
 	if (pid <= 0) {
 		if (cred)
 			co_log("GPON serial / PLOAM password not applied live: omcid is not running; the next boot applies them.");
-		return;
+		return true;
 	}
 	char json[128], out[4096];
 	snprintf(json, sizeof json, "{\"by\":\"config_onu\",\"credentials\":%s}", cred ? "true" : "false");
 	int rc = omcid_call("reload", json, out, sizeof out);
 	if (rc == 0)                       /* omcid logged what it did (and a failure: its re-registration's own line) */
-		return;
+		return strstr(out, "\"result\": \"ok\"") || strstr(out, "\"result\": \"partial\"");
 	int k = co_omcid_hup(pid);
 	co_log("ubus call omcid reload FAILED (exit %d): %s%s", rc, k == 0 ? "SIGHUP sent to omcid, which reloads without a reply"
 	       : "SIGHUP could not be sent either: omcid takes the saved settings at its next start",
 	       cred ? "; the GPON serial / PLOAM password are applied at the next boot." : ".");
+	return false;
+}
+
+/* The options of the corrected settings that only a start hands to the drivers (gpon_keys.h GK_BOOT: read by the bring-up) and that are not
+ * what this start used, the defaults; "" = none */
+static void start_only(char *out, size_t cap)
+{
+	char v[CO_V], def[64];
+	out[0] = 0;
+	for (unsigned i = 0; i < GPON_KEYS_N; i++) {
+		const struct gpon_key *k = &GPON_KEYS[i];
+		if (!k->reader || !str_eq(k->reader, GK_BOOT) || !str_startswith(k->key, "gpon.")) continue;
+		if (co_uci_get(k->key, v, sizeof v) != 0 || !v[0]) continue;
+		if (gk_def_value(k, def, sizeof def) && str_eq(v, def)) continue;
+		if (gk_check(k->key, v, NULL, NULL, NULL, 0) == GK_REFUSED) continue;     /* a start uses the default */
+		if (out[0]) strlcat(out, ", ", cap);
+		strlcat(out, k->key, cap);
+	}
+}
+
+/* the settings were not usable at the start, load now and were applied: the line goes up, as after a start with them (co_hold.h) */
+static void hold_release(bool took)
+{
+	char keys[200];
+	if (!took) {
+		co_hold_set("restart", 0, "omcid did not take the corrected settings");
+		co_log("The PON line stays off: omcid did not take the corrected settings. Restart the module.");
+		cb_doc_write();
+		return;
+	}
+	start_only(keys, sizeof keys);
+	if (keys[0]) {
+		co_hold_set("restart", 0, keys);
+		co_log("The corrected settings are applied, but %s takes effect at a start only: the PON line stays off until the "
+		       "module is restarted.", keys);
+	} else {
+		co_hold_clear();
+		co_log("The corrected settings are applied%s.", co_line_held() ? "" : "; the PON line is no longer held down");
+		co_knob_line();
+		(void)co_cred_boot_check();
+	}
+	cb_doc_write();
+}
+
+/* gpon.onu.failsafe_delay, the owner's window to undo a setting before the module registers: `config_onu failsafe_hold SECONDS`
+ * (omcid.sh, before it starts omcid) holds the PON line down, `config_onu failsafe_wait` (a procd instance beside omcid, so a stop
+ * and a start of the service goes on where it was) lets it go when the time is over. 0 done · 1 the line could not be held / no
+ * delay runs · 2 usage */
+static int cmd_failsafe(bool wait, const char *arg)
+{
+	char have[16] = "";
+	if (!wait) {
+		if (!arg || !co_digits(arg) || strlen(arg) > 4 || !co_atoi(arg)) {
+			dprintf(2, "usage: config_onu failsafe_hold SECONDS\n");
+			return 2;
+		}
+		u32 s = MAX((u32)co_atoi(arg), CO_FAILSAFE_MIN_S);
+		if (co_failsafe_set(mono_ms() + (u64)s * 1000u)) co_knob_line();
+		if (io_read_file(OMNG_PON_LINE_PARAM, have, sizeof have) <= 0 || !str_startswith(have, "off")) {
+			co_failsafe_clear();
+			co_log("Delay before registering not applied: the PON line could not be held down.");
+			return 1;
+		}
+		co_log("Delay before registering: the PON line is held down for %u seconds; the LAN port, SSH and the web interface work.", s);
+		cb_doc_write();
+		return 0;
+	}
+	u64 until = co_failsafe_until(), now;
+	if (!until && access(OMNG_LINE_HOLD_FAILSAFE, F_OK) != 0) return 1;
+	while ((now = mono_ms()) < until) mono_sleep_ms((u32)MIN(until - now, (u64)60000u));
+	co_failsafe_clear();
+	co_log("Delay before registering: over.");
+	if (!co_hold_get(NULL)) co_knob_line();
+	cb_doc_write();
+	return 0;
+}
+
+/* `config_onu settings_again` (the monitor, when /etc/config/gpon changed while the line is held): settings that can be used now are
+ * applied as a saved change is, by procd's config.change event. 0 sent · 1 not held, still not usable, or not sent */
+static int cmd_settings_again(void)
+{
+	if (!co_hold_get(NULL)) return 1;
+	struct co_hold h;
+	if (co_hold_settings_bad(&h)) {
+		co_hold_set(h.state, h.line, h.why);
+		cb_doc_write();
+		return 1;
+	}
+	const char *argv[] = { CO_UBUS_BIN, "-t", "10", "call", "service", "event",
+			       "{\"type\":\"config.change\",\"data\":{\"package\":\"gpon\"}}", NULL };
+	return co_run(argv, 15000) ? 1 : 0;
 }
 
 static bool reload_gpon_readable(void)
@@ -1746,7 +1840,7 @@ static void cmd_factory_reset(void)
 	if (cr == 0) {
 		for (u32 i = 0; i < ARRAY_LEN(FR_GPON); i++) co_uci_delete(FR_GPON[i]);
 		cr = co_uci_commit("gpon.onu");
-	} else if (cr == -ENOENT) {
+	} else if (cr == -ENOENT || cr == -ENODATA) {
 		cr = 0;
 	}
 	if (cr >= 0 && co_uci_get("network.lct", sec, sizeof sec) == 0) {
@@ -1797,11 +1891,23 @@ static void cmd_factory_reset(void)
 	intent_save();          /* the starting point of the next Save & Apply: the configuration this verb left */
 }
 
+static void init_settings(void);
+
 /* `reload` — the ONE Save & Apply transaction (the section header above: persist -> driver knobs -> omcid). */
 static void cmd_reload(void)
 {
 	intent_load();
 	bool gpon_ok = reload_gpon_readable(), loid = false, pw = false;
+	/* the start had no usable settings: what it left out comes first; still not usable, the record names today's reason */
+	struct co_hold h;
+	const bool held = co_hold_get(NULL);
+	if (held && gpon_ok) {
+		init_settings();
+		cmd_init_asc();
+	} else if (held && co_hold_settings_bad(&h)) {
+		co_hold_set(h.state, h.line, h.why);
+		cb_doc_write();
+	}
 	/* ---- 1 persist ---- */
 	if (gpon_ok) {
 		/* the version anchors follow a user change (the intent record) */
@@ -1839,8 +1945,9 @@ static void cmd_reload(void)
 	explicit_bzero(probe, sizeof probe);
 	(void)loid;
 	(void)pw;
-	omcid_handover(live);
+	bool took = omcid_handover(live);
 	intent_save();
+	if (held) hold_release(took);
 }
 
 static bool cstr_field(const u8 *p, u32 len, char *out)
@@ -2029,6 +2136,23 @@ static void report_retired(void)
 static void cmd_init(void)
 {
 	(void)omng_env_boot_check(NULL, "config_onu");
+	/* settings that cannot be used write nothing, neither into the file nor into the environment or the EEPROM (co_hold.h) */
+	const bool usable = id_gpon_readable();         /* (it says so) */
+	if (usable) init_settings();
+	else g_rc = 1;
+	cmd_reboot_cause();
+	cmd_reboot_num();
+	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, by name), as at every boot */
+	if (!usable) return;
+	cmd_init_asc();
+	apply_mgmt_vlan();      /* reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
+	intent_save();
+	report_retired();
+}
+
+/* what a start stores from the settings, and into them (the identity's and the credentials' other homes) */
+static void init_settings(void)
+{
 	apply_gpon_sn(true, false);
 	id_anchor();                                    /* env/EEPROM -> config (a fresh flash is never blank) */
 	id_apply();
@@ -2042,13 +2166,6 @@ static void cmd_init(void)
 	if (!g_id_hold) anchors_persist(false);     /* the credentials' env anchors, from the configuration */
 	co_uci_delete("gpon.onu.rebootdirect");
 	co_uci_commit("gpon.onu");
-	cmd_reboot_cause();
-	cmd_reboot_num();
-	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, by name), as at every boot */
-	cmd_init_asc();
-	apply_mgmt_vlan();      /* reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
-	intent_save();
-	report_retired();
 }
 
 int co_cmd_init(void)
@@ -2136,6 +2253,9 @@ int main(int argc, char **argv, char **envp)
 	int sr = co_sbx_verb(c, argc, argv);
 	if (sr >= 0) return sr;
 #endif
+	/* what the owner asks for has the environment's flash tried again, whatever failed earlier in this start (omng_env.h 8.) */
+	static const char *const OWNER[] = { "reload", "switch", "factoryreset", "uboot_set", "uboot_undo" };
+	for (u32 i = 0; i < ARRAY_LEN(OWNER); i++) if (str_eq(c, OWNER[i])) omng_env_failed_forget();
 	if (str_eq(c, "load")) apply_env_to_uci();                    /* by hand: the env's credentials into the config */
 	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* 1 = the identity was refused */
 	else if (str_eq(c, "reload")) { cmd_reload(); return g_rc; }
@@ -2155,6 +2275,9 @@ int main(int argc, char **argv, char **envp)
 	else if (str_eq(c, "omcid_restart_process"))                   /* the monitor's process restart */
 		return cmd_omcid_restart_process(argc > 2 ? argv[2] : NULL);
 	else if (str_eq(c, "omcid_capture")) return cmd_omcid_capture(argc > 2 ? argv[2] : NULL);
+	else if (str_eq(c, "failsafe_hold")) return cmd_failsafe(false, argc > 2 ? argv[2] : NULL);
+	else if (str_eq(c, "failsafe_wait")) return cmd_failsafe(true, NULL);
+	else if (str_eq(c, "settings_again")) return cmd_settings_again();
 	else if (str_eq(c, "cred_check")) return co_cred_boot_check();  /* once per boot; omcid.sh at omcid's start */
 	else if (str_eq(c, "host_identity")) return cmd_host_identity(argc > 2 ? argv[2] : NULL);   /* sfp_i2c's daemon */
 	else if (str_eq(c, "uboot_state")) return co_uboot_state();    /* the LuCI U-Boot page (co_uboot_cmd.c) */

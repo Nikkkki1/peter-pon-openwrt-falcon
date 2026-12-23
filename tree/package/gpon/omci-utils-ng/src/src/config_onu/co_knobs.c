@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "co_hold.h"
 #include "co_knobs.h"
 #include "co_pure.h"
 #include "base/base.h"
@@ -413,8 +414,10 @@ static void pins_los(const struct pins *P, const char *tag)
 		snprintf(cmd, sizeof cmd, "onu_los_pin_cfg_set %s ", pin);
 		co_dbg_exec("%s", dbg);
 		co_dbg_fail(co_onu_cli(cmd, g_kr, sizeof g_kr) ? 1 : 0, "%s", dbg);
-		co_uci_delete("gpon.onu.disable_rx_los_status");
-		co_uci_commit("gpon.onu");
+		if (!co_uci_pkg_err("gpon")) {
+			co_uci_delete("gpon.onu.disable_rx_los_status");
+			co_uci_commit("gpon.onu");
+		}
 	}
 	/* off with the line already following the fibre: nothing to do, and the stored option (absent, '0', any text) stays as it is */
 }
@@ -692,13 +695,15 @@ void co_knob_us_pause(void)
 	co_logt("[onu]", "Upstream pause %s: gpon.onu.us_pause is '%s'", want, opt[0] ? opt : "absent");
 }
 
-#define LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
+#define LINE_PARAM OMNG_PON_LINE_PARAM
 #define LINE_KEY "gpon.onu.line"
 void co_knob_line(void)
 {
 	const struct gpon_key *row = gk_row(LINE_KEY);
 	char opt[CO_V], want[16] = "", have[32], why[160];
+	const bool held = co_line_held();               /* down whatever the settings say (co_hold.h) */
 	uget(LINE_KEY, opt, sizeof opt);
+	if (held) strlcpy(opt, "off", sizeof opt);
 	if (opt[0] && !gk_enum_word(LINE_KEY, opt, want, sizeof want)) {
 		gk_refused_words(LINE_KEY, why, sizeof why);
 		co_logt("[onu]", "PON line: gpon.onu.line is refused (%s); the default is used", why);
@@ -722,6 +727,12 @@ void co_knob_line(void)
 	}
 	if (!cat_file(LINE_PARAM, have, sizeof have) || !str_eq(have, want)) {
 		co_logt_err("[onu]", "PON line: wrote '%s' to %s but it reads '%s'", want, LINE_PARAM, have);
+		return;
+	}
+	if (held) {
+		co_logt("[onu]", "PON line held down: %s", co_hold_get(NULL) ? "the GPON settings are not in force" :
+			"the delay before registering runs");
+		if (!co_line_held()) co_knob_line();    /* let go since it was asked above */
 		return;
 	}
 	co_logt("[onu]", "PON line %s: gpon.onu.line is '%s'",
@@ -1003,12 +1014,8 @@ void co_lct_device(char *dev, size_t cap, bool at_boot)
 	dev[0] = 0;
 	if (co_uci_get("network.lct", sec, sizeof sec) != 0) return;     /* no LCT interface configured: nothing to ask */
 	const char *st[] = { "/bin/ubus", "-t", "5", "call", "network.interface.lct", "status", NULL };
-	if (at_boot) {
-		const char *wf[] = { "/bin/ubus", "-t", "10", "wait_for", "network.interface.lct", NULL };
-		(void)co_run_capture(wf, out, sizeof out, 15000);
-	}
 	char nd[64] = "", cd[64] = "", ci[64] = "";
-	if (co_run_capture(st, out, sizeof out, 10000) == 0) {
+	if (!at_boot && co_run_capture(st, out, sizeof out, 10000) == 0) {
 		const char *p = strstr(out, "\"device\": \"");
 		if (p) {
 			p += 11;
@@ -1046,9 +1053,21 @@ bool co_lct_mac_target(struct co_lct_mac_target *t, bool at_boot)
 	return true;
 }
 
+/* the netdev's MAC: lct.sh's `[ "$(cat /sys/class/net/<dev>/address)" = "$raw" ] || ip link set dev <dev> address <raw>` */
+static bool netdev_mac_set(const char *dev, const char *raw)
+{
+	char path[96], cur[32];
+	snprintf(path, sizeof path, "/sys/class/net/%s/address", dev);
+	if (cat_file(path, cur, sizeof cur) && str_eq(cur, raw)) return true;
+	const char *argv[] = { "/sbin/ip", "link", "set", "dev", dev, "address", raw, NULL };
+	if (co_run(argv, 10000) == 0) return true;
+	co_logt_err("[onu]", "could not set the MAC address of %s", dev);
+	return false;
+}
+
 bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce)
 {
-	char args[160], cur_s[32];
+	char args[160];
 	u8 cur[6];
 	bool ok = true;
 	snprintf(args, sizeof args, "lanpmcg %s ", t->port);
@@ -1059,17 +1078,20 @@ bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce)
 		ok = onu_sh(args);
 		if (announce) co_log("LCT MAC filter (LAN port %s) set to the LCT MAC %s.", t->port, t->raw);
 	}
-	/* the netdev: lct.sh's `[ "$(cat /sys/class/net/<dev>/address)" = "$raw" ] || ip link set dev <dev> address <raw>` */
-	char path[96];
-	snprintf(path, sizeof path, "/sys/class/net/%s/address", t->dev);
-	if (!cat_file(path, cur_s, sizeof cur_s) || !str_eq(cur_s, t->raw)) {
-		const char *argv[] = { "/sbin/ip", "link", "set", "dev", t->dev, "address", t->raw, NULL };
-		if (co_run(argv, 10000) != 0) {
-			co_logt_err("[onu]", "lct_mac_cfg_set: could not set the MAC of %s", t->dev);
-			ok = false;
-		}
-	}
-	return ok;
+	return netdev_mac_set(t->dev, t->raw) && ok;
+}
+
+/* The host netdev (the PON side's IP host) gets its configured MAC before omcid starts: the driver gives a netdev none, omcid
+ * reports this one to the OLT (IP host config data) and filters on it, and netifd, which sets the same one, starts after omcid.
+ * Only a configured MAC, as netifd: with none configured the netdev stays as it is. */
+bool co_host_mac_boot(void)
+{
+	struct omng_mac_pick r;
+	char dev[64], raw[18];
+	co_mac_pick("host", 0, NULL, dev, sizeof dev, &r, false);
+	if (!omng_mac_configured(&r)) return true;
+	omng_mac_fmt(r.mac, raw, false);
+	return netdev_mac_set(dev, raw);
 }
 
 void co_knob_lct_mac(void)

@@ -21,6 +21,25 @@
              "olt_requests.pretend.images[].sha256",
              "olt.raw.vendor_id", "olt.raw.equipment_id", "olt.raw.version"],
   "tools": {
+    "uboot_env": {
+      "state": "str|diagnostic",
+      "copies": ["list", {"crc_ok": "bool|diagnostic", "active": "bool|diagnostic"}, null],
+      "identical": "bool|diagnostic",
+      "held": "bool|diagnostic",
+      "writes": "int|diagnostic",
+      "failed": "int|diagnostic",
+      "last": {
+        "__nullable__": true,
+        "written": "bool|diagnostic",
+        "resync": "bool|diagnostic",
+        "error": "int|diagnostic",
+        "copy": "int|diagnostic",
+        "tries": "int|diagnostic",
+        "erase_ms": "int|diagnostic",
+        "at_s": "int|diagnostic",
+        "by": "str|diagnostic"
+      }
+    },
     "cred_change": {
       "state": "str|diagnostic",
       "saved": "bool|diagnostic",
@@ -1488,7 +1507,9 @@
       "steps": ["list", {"stage": "str|diagnostic", "id": "str|diagnostic", "name": "str|diagnostic", "replaces": "str|diagnostic",
                          "start_ms": "int|diagnostic", "ms": "int|diagnostic", "result": "str|diagnostic", "rc": "int|diagnostic"}, null],
       "refused": ["list", {"stage": "str|diagnostic", "key": "str|diagnostic", "value": "str|diagnostic", "used": "str|diagnostic",
-                           "why": "str|diagnostic"}, null]
+                           "why": "str|diagnostic"}, null],
+      "settings_held": {"__nullable__": true, "state": "str|diagnostic", "line": "int?|diagnostic", "why": "str|diagnostic"},
+      "failsafe_held": {"__nullable__": true, "until_ms": "int|diagnostic"}
     },
     "assist": {
       "__optional__": true,
@@ -1531,7 +1552,7 @@
          "id": "str|diagnostic",
          "code": "str|diagnostic",
          "severity": "str|diagnostic",
-         "stage": "str|diagnostic",
+         "stage": "str?|diagnostic",
          "text": "str|personal",
          "detail": "str|personal",
          "applied": "bool|diagnostic",
@@ -1663,6 +1684,7 @@
     },
     "assist_facts": {
       "__optional__": true,
+      "copies": "int?|diagnostic",
       "deactivations": "int?|diagnostic",
       "refused_writes": "int?|diagnostic",
       "delivered": "int?|diagnostic", "not_delivered": "int?|diagnostic", "unclear": "int?|diagnostic",

@@ -6,6 +6,8 @@
 #define OMNG_SBIN "/usr/sbin/"
 #define OMNG_LIBEXEC "/usr/libexec/omci-ng/"          /* internal programs: run by procd, omcid, the monitor, rpcd only */
 
+/* mod_onu's own switch of the PON line, "on" / "off" */
+#define OMNG_PON_LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
 #define OMNG_BIN_CONFIG_ONU OMNG_SBIN "config_onu"
 #define OMNG_BIN_OMCI_TRACE OMNG_SBIN "omci_trace"
 #define OMNG_BIN_OMCID OMNG_SBIN "omcid"

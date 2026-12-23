@@ -734,7 +734,7 @@ int gui_serve(unsigned short port, bool open)
 			buf_free(&out);
 		} else if (!strcmp(p, "/api/detect") || !strcmp(p, "/api/quit") || !strcmp(p, "/api/backup") ||
 			   !strcmp(p, "/api/setup") || !strcmp(p, "/api/install") || !strcmp(p, "/api/install/confirm") ||
-			   !strcmp(p, "/api/start")) {
+			   !strcmp(p, "/api/start") || !strcmp(p, "/api/job/stop")) {
 			if (strcmp(r.method, "POST"))
 				respond_text(c, 405, "POST only");
 			else if (strncmp(r.ctype, "application/json", 16))
@@ -752,6 +752,13 @@ int gui_serve(unsigned short port, bool open)
 				api_install(c, &r, false, true);
 			else if (!strcmp(p, "/api/install/confirm"))
 				api_install(c, &r, true, false);
+			else if (!strcmp(p, "/api/job/stop")) {
+				const char *body = buf_str(&r.raw) + r.body_off;
+				if (jobs_stop((int)jv_get_s64(jv_at(body, body + r.clen), "job", 0)))
+					respond(c, 200, "application/json", "{\"stopping\":true}\n", 18, NULL);
+				else
+					json_reply(c, 409, "{\"error\":%s}\n", "This task cannot be stopped now.");
+			}
 			else if (jobs_busy())
 				json_reply(c, 409, "{\"rc\":1,\"error\":%s,\"detect\":null}\n", "Another task is still running. Wait for it to finish.");
 			else
@@ -763,6 +770,7 @@ int gui_serve(unsigned short port, bool open)
 		net_close(c);
 	}
 	net_close(ls);
+	jobs_quit();
 	release_drop();
 	return RC_OK;
 }

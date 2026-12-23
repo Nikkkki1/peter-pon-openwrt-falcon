@@ -801,7 +801,7 @@ return view.extend({
 			(r && r.installed) ? this.settings() : Promise.resolve(''),
 			(a && a.enabled != null) ? this.agentSettings() : Promise.resolve(''),
 			(a && a.monitor && a.monitor.enabled != null) ? this.monitorSettings() : Promise.resolve(''),
-			expert ? this.omciLogSettings() : Promise.resolve('')
+			(expert && uci.get('gpon', 'onu')) ? this.omciLogSettings() : Promise.resolve('')
 		]).then(L.bind(function(maps) {
 			if (!maps.some(Boolean))
 				this.handleSave = this.handleSaveApply = this.handleReset = null;

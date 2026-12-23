@@ -115,6 +115,7 @@
 /lib/network/config.sh
 /sbin/logd
 /etc/init.d/gpon
+/etc/init.d/gpon_lct
 /sbin/netifd
 /etc/optic/goi_age
 /etc/optic/goi_table_laser_ref.csv

@@ -46,10 +46,20 @@ bool omci_olt_vendor_is(struct omci_ctx *ctx, const char *four)
 	return memcmp(id.vendor, four, 4) == 0;
 }
 
+/* the ext-VLAN key whose table each LAN port's row names, 0 = none. A LAN port row holds ONE table per direction, so the last
+ * one written is the one its frames meet — a table on a UNI's bridge port writes the row and never takes the map's slot */
+#define EV_LANS 8u
+static u32 ev_lan_run[EV_LANS];
+/* ... and each GEM port's (both its rows, upstream and downstream) */
+#define EV_GEMS 256u
+static u32 ev_gem_run[EV_GEMS];
+
 void omci_vlan_api_reset(struct omci_ctx *ctx)
 {
 	(void)ctx;
 	memset(vmaps, 0, sizeof vmaps);
+	memset(ev_lan_run, 0, sizeof ev_lan_run);
+	memset(ev_gem_run, 0, sizeof ev_gem_run);
 	memset(ev_dscp_held, 0, sizeof ev_dscp_held);
 }
 
@@ -99,6 +109,40 @@ bool omcid_ev_lan_held(u32 lan, u32 *key)
 			return true;
 		}
 	return false;
+}
+
+u32 omcid_ev_lan_runs(u32 lan) { return lan < EV_LANS ? ev_lan_run[lan] : 0u; }
+
+static int ev_lan_write(struct omci_ctx *ctx, u32 key, u32 lan, u8 ds_en, u8 ds_idx, u8 us_en, u8 us_idx, u8 inc)
+{
+	int rc = omci_api_lan_port_ext_vlan_set(ctx, lan, ds_en, ds_idx, us_en, us_idx, inc);
+	if (rc == 0 && lan < EV_LANS)
+		ev_lan_run[lan] = key;
+	return rc;
+}
+
+static int ev_gem_write(struct omci_ctx *ctx, u32 key, u32 gpix, u8 us_en, u8 us_idx, u8 inc, u8 ds_en, u8 ds_idx)
+{
+	int rc = omci_api_us_gem_ext_vlan_set(ctx, gpix, us_en, us_idx, inc);
+	if (rc == 0)
+		rc = omci_api_ds_gem_ext_vlan_set(ctx, gpix, ds_en, ds_idx);
+	if (rc == 0 && gpix < EV_GEMS)
+		ev_gem_run[gpix] = key;
+	return rc;
+}
+
+/* the GEM ports whose rows name `key`'s table name none, but the n in keep[] */
+static int ev_gems_leave(struct omci_ctx *ctx, u32 key, const u32 *keep, u32 n)
+{
+	for (u32 g = 0; g < EV_GEMS; g++) {
+		bool stays = ev_gem_run[g] != key;
+		int rc;
+		for (u32 i = 0; i < n && !stays; i++)
+			stays = (keep[i] & 0xffffu) == g;
+		if (!stays && (rc = ev_gem_write(ctx, 0, g, 0, 0, 0, 0, 0)) != 0)
+			return rc;
+	}
+	return 0;
 }
 
 static int foreign_map_get(u32 stock_type, u32 id, u32 *idx)
@@ -1034,30 +1078,37 @@ int omci_api_ext_vlan_cfg_data_update(struct omci_ctx *ctx, u8 assoc, u16 me_id,
 		return OMCI_API_ERROR;   /* 7, 8, 9: "Unsupported Association Type %u" */
 	}
 
+	if (assoc == 0)
+		(void)vmap_remove(VM_EV_LAN, key);   /* (a bridge port's table holds no slot: one the placement gives back leaves its own) */
+	/* the association moved: a LAN port it leaves names this table no longer */
+	for (lan = 0; lan < EV_LANS; lan++)
+		if (ev_lan_run[lan] == key && !(kind == 0 && lan == conn)) {
+			rc = ev_lan_write(ctx, 0, lan, 0, 0, 0, 0, 0);
+			if (rc != 0)
+				return rc;
+		}
 	if (kind == 1) {
-		rc = omci_api_us_gem_ext_vlan_set(ctx, conn & 0xffffu, 1, (u8)idx[0], 1);
-		if (rc != 0)
-			return rc;
-		return omci_api_ds_gem_ext_vlan_set(ctx, conn & 0xffffu, ndir == 2u, (u8)idx[1]);
+		rc = ev_gems_leave(ctx, key, &conn, 1);
+		return rc != 0 ? rc : ev_gem_write(ctx, key, conn & 0xffffu, 1, (u8)idx[0], 1, ndir == 2u, (u8)idx[1]);
 	}
 	if (kind == 2) {
 		u32 itp[8];
 		rc = pm_itp_get(ctx, conn & 0xffffu, itp);
 		if (rc != 0)
 			return rc;   /* "pMapper at index %u get failed" */
-		for (u32 i = 0; i < 8; i++) {
-			if (itp[i] == 255)
-				continue;
-			rc = omci_api_us_gem_ext_vlan_set(ctx, itp[i], 1, (u8)idx[0], 1);
-			if (rc == 0)
-				rc = omci_api_ds_gem_ext_vlan_set(ctx, itp[i], ndir == 2u, (u8)idx[1]);
-			if (rc != 0)
-				return rc;
-		}
+		rc = ev_gems_leave(ctx, key, itp, 8);
+		for (u32 i = 0; i < 8 && rc == 0; i++)
+			if (itp[i] != 255)
+				rc = ev_gem_write(ctx, key, itp[i], 1, (u8)idx[0], 1, ndir == 2u, (u8)idx[1]);
+		if (rc != 0)
+			return rc;
 		return 0;
 	}
+	rc = ev_gems_leave(ctx, key, NULL, 0);
+	if (rc != 0)
+		return rc;
 	if (kind == 0)
-		return omci_api_lan_port_ext_vlan_set(ctx, conn & 0xffffu, ds_mode != 1, (u8)idx[1], 1, (u8)idx[0], 1);
+		return ev_lan_write(ctx, key, conn & 0xffffu, ds_mode != 1, (u8)idx[1], 1, (u8)idx[0], 1);
 	return 0;
 }
 
@@ -1072,11 +1123,17 @@ static int ev_destroy(struct omci_ctx *ctx, u32 key, bool absent_lan_is_error)
 			if (rc != 0)
 				return rc;
 		}
-	if (vmap_get(VM_EV_LAN, key, &lan) != OMCI_API_SUCCESS)
-		return absent_lan_is_error ? OMCI_API_NOT_FOUND : 0;
-	rc = omci_api_lan_port_ext_vlan_set(ctx, lan, 0, 0, 0, 0, 0);
+	for (lan = 0; lan < EV_LANS; lan++)
+		if (ev_lan_run[lan] == key) {
+			rc = ev_lan_write(ctx, 0, lan, 0, 0, 0, 0, 0);
+			if (rc != 0)
+				return rc;
+		}
+	rc = ev_gems_leave(ctx, key, NULL, 0);
 	if (rc != 0)
 		return rc;
+	if (vmap_get(VM_EV_LAN, key, &lan) != OMCI_API_SUCCESS)
+		return absent_lan_is_error ? OMCI_API_NOT_FOUND : 0;
 	(void)vmap_remove(VM_EV_LAN, key);
 	return 0;
 }
@@ -1367,7 +1424,7 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 		break;
 	}
 	if (lan != 0xffffffffu) {
-		rc = omci_api_lan_port_ext_vlan_set(ctx, lan & 0xffffu, ds_mode != 0, (u8)ds, us_mode != 0, (u8)us, 1);
+		rc = ev_lan_write(ctx, key, lan & 0xffffu, ds_mode != 0, (u8)ds, us_mode != 0, (u8)us, 1);
 		if (rc != 0)
 			return rc;
 		if (vmap_get(VM_EV_LAN, key, &tmp) != OMCI_API_SUCCESS) {
@@ -1377,10 +1434,7 @@ int omci_api_vlan_tagging_operation_conf_data_update(struct omci_ctx *ctx, u16 m
 		}
 	}
 	if (gpix != 0xffffffffu) {
-		rc = omci_api_us_gem_ext_vlan_set(ctx, gpix, us_mode != 0, (u8)us, 1);
-		if (rc != 0)
-			return rc;
-		return omci_api_ds_gem_ext_vlan_set(ctx, gpix, ds_mode != 0, (u8)ds);
+		return ev_gem_write(ctx, key, gpix & 0xffffu, us_mode != 0, (u8)us, 1, ds_mode != 0, (u8)ds);
 	}
 	return rc;
 }

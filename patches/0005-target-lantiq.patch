@@ -436,7 +436,7 @@ index be214df52912307742e32064fd8a7d69576551bc..04cc37e90fe5da308a514848851741e8
  
  	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" "$lan_mac"
 diff --git a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
-index d088601bb010df09bed46844e39fc37e3a58063a..0a581186ed65866c9d9ce111f4ce17efa8f8b812 100755
+index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed1abfff3d 100755
 --- a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
 @@ -1,10 +1,638 @@
@@ -962,7 +962,7 @@ index d088601bb010df09bed46844e39fc37e3a58063a..0a581186ed65866c9d9ce111f4ce17ef
 +# ⭐ A BACKUP RESTORE NEVER CHANGES THIS UNIT'S OPTICAL CALIBRATION. LuCI's "Restore backup" and `sysupgrade -r FILE` call this hook instead of their plain
 +# `tar -C / -xzf FILE` (sysupgrade: `type -t platform_restore_backup`).
 +#   WHY: /etc/config/goi_config is the laser calibration the boot's recover_goi step (config_onu boot, from /etc/init.d/gpon at
-+#   START=21) extracted from THIS unit's U-Boot env, once: the
++#   START=13) extracted from THIS unit's U-Boot env, once: the
 +#   stamp /etc/optic/.goi_recovered stops a second extraction. OpenWrt's backup carries /etc/config/ whole (base-files keep.d),
 +#   not the stamp, and a restore untars over the running system — so an archive made on ANOTHER unit replaced this unit's file,
 +#   this unit's stamp kept it, and optic.sh's `config_apply` drove the laser on the other unit's calibration (measured: all

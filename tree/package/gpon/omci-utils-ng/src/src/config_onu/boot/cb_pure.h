@@ -89,7 +89,7 @@ void cb_ip_fields(const char *ip, char *a, char *gw, char *nm, size_t cap);
  * when it is four dot-separated 1-3 digit fields each < lim, else "" — the text itself, not a canonical form */
 void cb_ip4(const char *v, u32 lim, char *out, size_t cap);
 
-enum cb_stage { CB_EARLY = 0, CB_CHAIN, CB_LAN, CB_OCAL, CB_NSTAGE };
+enum cb_stage { CB_EARLY = 0, CB_OPTIC, CB_CHAIN, CB_LAN, CB_LCT, CB_OCAL, CB_NSTAGE };
 #define CB_NEED_OPTIC 1u               /* /dev/optic0 (waited for with a deadline; missing = the step is skipped) */
 #define CB_NEED_ONU 2u
 enum cb_res { CB_R_OK = 0, CB_R_FAILED, CB_R_CRASHED, CB_R_TIMEOUT, CB_R_SKIPPED, CB_R_N };
@@ -124,6 +124,7 @@ struct cb_ops {
 	bool (*ready)(unsigned need, void *ctx);
 	int (*run)(const struct cb_step *s, void *ctx);
 	void (*skipped)(const struct cb_step *s, unsigned need, const char *dep, void *ctx);
+	int (*earlier)(const char *id, void *ctx);   /* the cb_res an earlier stage of this boot had for step `id`; -1 = it did not run */
 };
 u32 cb_stage_run(enum cb_stage st, const struct cb_ops *ops, void *ctx, int *res);
 

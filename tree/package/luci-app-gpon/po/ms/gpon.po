@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r706\n"
+"Project-Id-Version: Peter-Pon r707\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-09-30 19:12+0100\n"
-"PO-Revision-Date: 2026-12-22 14:50+0000\n"
+"PO-Revision-Date: 2026-12-23 01:23+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ms\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: f7de21dc52427510\n"
+"X-Peterpon-Template: 8200d0950fb1ac43\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -1278,6 +1278,15 @@ msgstr "+ tag"
 msgid "+ the SFP EEPROM engine"
 msgstr "+ enjin EEPROM SFP"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "/etc/config/gpon cannot be read."
+msgstr "/etc/config/gpon tidak dapat dibaca."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#, python-format
+msgid "/etc/config/gpon, line %d: %s"
+msgstr "/etc/config/gpon, baris %d: %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "/s"
 msgstr "/s"
@@ -1542,6 +1551,10 @@ msgstr ""
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "A cardholder or circuit pack of any plug-in type is accepted."
 msgstr "Pemegang kad atau pek litar dengan apa-apa jenis palam diterima."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "A change could not be stored in the boot settings"
+msgstr "Satu perubahan tidak dapat disimpan dalam tetapan but"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "A change of the slot sizes is waiting for a restart."
@@ -3653,6 +3666,18 @@ msgstr "Salin perisian tegar yang sedang berjalan ke %s?"
 msgid "Copying"
 msgstr "Penyalinan"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Correct it, then run:"
+msgstr "Betulkannya, kemudian jalankan:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"Correct the file over SSH and save it: its settings then apply without a "
+"restart."
+msgstr ""
+"Betulkan fail itu melalui SSH dan simpan: tetapannya kemudian berkuat kuasa "
+"tanpa mula semula."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js
 msgid "Corrected and detected errors"
 msgstr "Ralat yang dibetulkan dan dikesan"
@@ -3866,6 +3891,10 @@ msgstr "Maklumat Nyahpepijat"
 msgid "Delay Before Registering"
 msgstr "Lengah Sebelum Mendaftar"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Delay before registering"
+msgstr "Lengah sebelum mendaftar"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Delete"
 msgstr "Padam"
@@ -4009,6 +4038,15 @@ msgid ""
 msgstr ""
 "Jangan matikan kuasa modul. Jika bekalan kuasa terputus, ia tetap bermula "
 "daripada %s."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"Do not restart or unplug the module: it may not start again. Make a backup "
+"now (System > Backup / Flash Firmware), then send us a PON Logger report."
+msgstr ""
+"Jangan mulakan semula atau cabut modul: modul mungkin tidak dapat dimulakan "
+"lagi. Buat sandaran sekarang (Sistem > Sandaran / Tulis Perisian Tegar), "
+"kemudian hantar laporan Pengelog PON kepada kami."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Done, with nothing (result 0)"
@@ -9102,6 +9140,10 @@ msgid "Only log it"
 msgstr "Catat sahaja"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Only one good copy of the boot settings is left"
+msgstr "Hanya tinggal satu salinan tetapan but yang baik"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Only printable ASCII characters; write any other byte as \"\\xHH\"."
 msgstr "Hanya aksara ASCII boleh cetak; tulis bait lain sebagai \"\\xHH\"."
 
@@ -9297,6 +9339,15 @@ msgstr "Di luar julat: %d"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Outer VLAN"
 msgstr "VLAN luar"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Over SSH, put the shipped file back and restart the module:"
+msgstr ""
+"Melalui SSH, pulihkan fail asal perisian tegar dan mulakan semula modul:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Over SSH, this names the line:"
+msgstr "Melalui SSH, arahan ini menyatakan barisnya:"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Overload above"
@@ -10653,6 +10704,19 @@ msgstr "Mula semula sekarang?"
 msgid "Restart the GPON service"
 msgstr "Mulakan semula perkhidmatan GPON"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Restart the module"
+msgstr "Mulakan semula modul"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Restart the module to apply the corrected settings."
+msgstr "Mulakan semula modul untuk menggunakan tetapan yang telah dibetulkan."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#, python-format
+msgid "Restart the module: %s takes effect at a start only."
+msgstr "Mulakan semula modul: %s hanya berkuat kuasa semasa permulaan."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Restart to use the new sizes"
 msgstr "Mula semula untuk menggunakan saiz baharu"
@@ -10974,11 +11038,13 @@ msgstr "Cari: kelas, nama, kejadian (0x5901), sebarang nilai (VLAN 2007)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
-"Seconds the module waits at boot before it starts communicating with the "
-"OLT. Empty or 0 = no wait."
+"Seconds the PON line stays down after a start, while the network port, SSH "
+"and this web interface already work: time to undo a setting. At least 5. "
+"Empty or 0 = no delay."
 msgstr ""
-"Saat yang ditunggu modul semasa but sebelum ia mula berkomunikasi dengan "
-"OLT. Kosong atau 0 = tiada tunggu."
+"Bilangan saat talian PON kekal dimatikan selepas permulaan, sementara port "
+"rangkaian, SSH dan antara muka web ini sudah berfungsi: masa untuk membuat "
+"asal sesuatu tetapan. Sekurang-kurangnya 5. Kosong atau 0 = tiada lengah."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Seconds to wait before the one-shot reboot. 60-300 is recommended."
@@ -11319,6 +11385,10 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Settings (U-Boot environment)"
 msgstr "Tetapan (persekitaran U-Boot)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "Settings file not usable"
+msgstr "Fail tetapan tidak sah"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Settings it reads"
@@ -13396,6 +13466,10 @@ msgstr ""
 "Pengelog PON merekod apa yang dilakukan modul dan membungkus laporan yang "
 "boleh anda hantar."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "The PON line is held down: what to do"
+msgstr "Talian PON kekal dimatikan: apa yang perlu dibuat"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "The SFP EEPROM firmware memory is not reserved"
 msgstr "Ingatan perisian tegar EEPROM SFP tidak dikhaskan"
@@ -13639,6 +13713,10 @@ msgstr "Tetapan but kosong."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "The boot settings area could not be read."
 msgstr "Kawasan tetapan but tidak dapat dibaca."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The boot settings cannot be read"
+msgstr "Tetapan but tidak dapat dibaca"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "The boot settings could not be read."
@@ -14254,6 +14332,19 @@ msgstr "Flash tidak dapat dibaca."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The flash device is not the one examined."
 msgstr "Peranti flash bukan yang diperiksa."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The flash did not take the last write; the module keeps running on the copy "
+"it has. Make a backup now (System > Backup / Flash Firmware) and keep it on "
+"a PC. Then restart the module once. If this message comes back, do not "
+"switch or resize the boot slots, and send us a PON Logger report."
+msgstr ""
+"Penulisan terakhir ke flash gagal; modul terus berjalan dengan salinan yang "
+"ada. Buat sandaran sekarang (Sistem > Sandaran / Tulis Perisian Tegar) dan "
+"simpan pada PC anda. Kemudian mulakan semula modul sekali. Jika mesej ini "
+"muncul lagi, jangan tukar slot but atau ubah saiznya, dan hantar laporan "
+"Pengelog PON kepada kami."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The flash layout was changed. Restart the module first."
@@ -15138,6 +15229,10 @@ msgstr ""
 "Modul terus kehilangan OLT sementara log sistem menunjukkan limpahan baris "
 "gilir peristiwa."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The module keeps running on the settings it read before."
+msgstr "Modul terus berjalan dengan tetapan yang dibacanya sebelum ini."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid ""
 "The module keeps running this firmware; the copy is checked before it is "
@@ -15397,6 +15492,14 @@ msgid ""
 msgstr ""
 "Modul dimulakan semula, menetapkan semula dirinya dan kembali pada %s dalam "
 "kira-kira 2 minit."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The module runs on default settings and keeps the PON line down: nothing "
+"goes out to the operator."
+msgstr ""
+"Modul berjalan dengan tetapan lalai dan mengekalkan talian PON dimatikan: "
+"tiada apa-apa dihantar kepada pengendali."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -16747,6 +16850,17 @@ msgstr "Sama: %d"
 msgid "The scan did not finish; what it read is below."
 msgstr "Imbasan tidak selesai; apa yang dibacanya ada di bawah."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"The second copy is damaged and could not be written again. Nothing is lost: "
+"the module uses the good one. Make a backup now (System > Backup / Flash "
+"Firmware), keep it on a PC, and do not switch or resize the boot slots."
+msgstr ""
+"Salinan kedua rosak dan tidak dapat ditulis semula. Tiada apa-apa yang "
+"hilang: modul menggunakan salinan yang baik. Buat sandaran sekarang (Sistem "
+"> Sandaran / Tulis Perisian Tegar), simpan pada PC anda, dan jangan tukar "
+"slot but atau ubah saiznya."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 #, python-format
 msgid "The secret gist: %d files, %s."
@@ -16871,6 +16985,10 @@ msgstr "Perkhidmatan tidak dapat dibaca."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The settings backup could not be made, or it is too big."
 msgstr "Sandaran tetapan tidak dapat dibuat, atau terlalu besar."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The settings file cannot be used"
+msgstr "Fail tetapan tidak dapat digunakan"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid ""
@@ -17511,6 +17629,17 @@ msgid ""
 msgstr ""
 "Modul ini mempunyai satu slot perisian tegar: tiada apa-apa untuk disalin, "
 "ditukar atau diuji."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"This module keeps its boot settings only once, and the flash did not take "
+"the last write. Do not restart or unplug it. Make a backup now (System > "
+"Backup / Flash Firmware), keep it on a PC, then send us a PON Logger report."
+msgstr ""
+"Modul ini menyimpan tetapan butnya sekali sahaja, dan penulisan terakhir ke "
+"flash gagal. Jangan mulakan semula atau cabut modul. Buat sandaran sekarang "
+"(Sistem > Sandaran / Tulis Perisian Tegar), simpan pada PC anda, kemudian "
+"hantar laporan Pengelog PON kepada kami."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "This module keeps one copy of its boot settings; the test needs two."
@@ -18803,6 +18932,11 @@ msgstr "Menunggu OLT menyediakan talian."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Waiting for the link"
 msgstr "Menunggu pautan"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+#, python-format
+msgid "Waiting, %d s left"
+msgstr "Menunggu, %d s lagi"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Warning"
@@ -22642,6 +22776,10 @@ msgstr "konteks thread %d, bersendirian pada VPE%d"
 #, python-format
 msgid "threshold %s mA · slope %s µW/mA"
 msgstr "ambang %s mA · cerun %s µW/mA"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
+msgid "to apply the corrected settings"
+msgstr "untuk menggunakan tetapan yang dibetulkan"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "to the OLT"

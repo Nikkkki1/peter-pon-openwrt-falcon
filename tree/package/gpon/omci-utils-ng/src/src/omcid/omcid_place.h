@@ -19,6 +19,8 @@ bool omcid_place_lan_owner(struct omci_ctx *ctx, u16 bp_inst);
  * update of the port it names when another one holds it) */
 void omcid_place_lan_bound(struct omci_ctx *ctx, u16 bp_inst);
 void omcid_place_olt_ev(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len);
+/* ... before a Create of ME 78 runs (content: its set-by-create attributes) */
+void omcid_place_olt_78(struct omci_ctx *ctx, struct mib *mib, u16 inst, const u8 *content, u32 len);
 /* TV281, msg_handle, an OLT Create / Set of an ME 47 making it a bridge port of TP type 6 (attributes 3 / 4), before the handler
  * runs: the LOCAL TP-6 port a service profile pointer gave that ME 281 (omcid_place.c place_mc_attach) is deleted first — the
  * OLT's port wins and the GEM port is never bridged twice; the next compile names none */

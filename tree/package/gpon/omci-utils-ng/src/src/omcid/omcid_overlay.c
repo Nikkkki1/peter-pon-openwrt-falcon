@@ -10,6 +10,8 @@ struct ov_in {
 	u8   shadow[OMCID_OV_VAL];   /* ATTR on an OLT ME: the OLT's value */
 	bool has_shadow;
 	bool applied;                /* false: the OLT wrote over it after it was applied */
+	bool going;                  /* this apply undoes it (the compile no longer names it) */
+	bool redo;                   /* write it again if it is still wanted: a refused Set of the OLT's may have driven part of its own */
 };
 
 static struct ov_in g_in[OMCID_OV_MAX];
@@ -19,6 +21,7 @@ static u32 g_gen;
 static u8  g_rows_mode;
 static bool g_view;
 static u8  g_view_save[OMCID_ME_DATA_MAX];
+static u8  g_set_save[OMCID_ME_DATA_MAX], g_set_image[OMCID_ME_DATA_MAX];   /* the ME of an OLT Set: as it was, as the Set began */
 
 /* the entries are void once their MIB was rebuilt (every LOCAL instance, every overridden ME went with it) */
 static void ov_sync(void)
@@ -173,12 +176,22 @@ bool omcid_overlay_set_begin(struct me *me, u16 mask)
 	}
 	if (!named || !held)
 		return false;
+	memcpy(g_set_save, me->data, sizeof g_set_save);
 	omcid_overlay_olt_image(me, me->data);
+	memcpy(g_set_image, me->data, sizeof g_set_image);
 	return true;
 }
 
-void omcid_overlay_set_end(struct me *me)
+void omcid_overlay_set_end(struct me *me, bool ok)
 {
+	/* the Set moved nothing — refused, or the values the OLT had set already (its handler then drives nothing): the overrides are
+	 * still what the driver holds. Left as the OLT's image, the next compile took the overrides for gone and never undid them */
+	if (me && !memcmp(me->data, g_set_image, sizeof g_set_image)) {
+		memcpy(me->data, g_set_save, sizeof g_set_save);
+		for (u32 i = 0; i < g_n && !ok; i++)
+			g_in[i].redo |= g_in[i].w.op == OMCID_OV_ATTR && g_in[i].w.cls == me->class_id && g_in[i].w.inst == me->instance;
+		return;
+	}
 	for (u32 i = 0; me && i < g_n; i++) {
 		struct ov_in *e = &g_in[i];
 		const struct me_attr *at;
@@ -232,6 +245,13 @@ void omcid_overlay_yield(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 ins
 }
 
 /* ---- the realisation ---- */
+/* an entry in force that a compile names again: as this compile describes it (its rule and note may be another's now) */
+static void in_said(struct ov_in *m, const struct omcid_ov *w)
+{
+	m->w.rule = w->rule;
+	memcpy(m->w.note, w->note, sizeof m->w.note);
+}
+
 static int write_attrs(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst, const struct omcid_ov *const *e, u32 n,
 		       const u8 *const *vals)
 {
@@ -262,6 +282,29 @@ static void delete_row(const u8 *key, u8 *row)
 	memcpy(row + 8, del, 8);
 }
 
+/* the attributes of e's ME that go in this apply, back in ONE write, as they came: an association's type and pointer mean
+ * something together only — put back one by one, the type of one and the pointer of the other could name no ME, the write was
+ * refused and the entry stayed in force until the next compile. Refused as a whole: false (undo then tries e alone) */
+static bool undo_together(struct omci_ctx *ctx, struct mib *mib, const struct ov_in *e)
+{
+	const struct omcid_ov *w[16];
+	const u8 *v[16];
+	struct ov_in *in[16];
+	u32 n = 0;
+	for (u32 i = 0; i < g_n && n < 16u; i++)
+		if (g_in[i].w.op == OMCID_OV_ATTR && g_in[i].w.cls == e->w.cls && g_in[i].w.inst == e->w.inst && g_in[i].going &&
+		    g_in[i].has_shadow && g_in[i].applied) {
+			in[n] = &g_in[i];
+			w[n] = &g_in[i].w;
+			v[n++] = g_in[i].shadow;
+		}
+	if (n < 2 || write_attrs(ctx, mib, e->w.cls, e->w.inst, w, n, v) != 0)
+		return false;
+	for (u32 i = 0; i < n; i++)
+		in[i]->applied = false;   /* the OLT's value is back: nothing left to undo when its turn comes */
+	return true;
+}
+
 /* undo one entry in force (it is dropped by the caller): the OLT's value / row back; a LOCAL deleted */
 static int undo(struct omci_ctx *ctx, struct mib *mib, const struct ov_in *e)
 {
@@ -274,6 +317,8 @@ static int undo(struct omci_ctx *ctx, struct mib *mib, const struct ov_in *e)
 	if (e->w.op == OMCID_OV_ATTR) {
 		const struct omcid_ov *one = &e->w;
 		const u8 *v = e->shadow;
+		if (undo_together(ctx, mib, e))
+			return 0;
 		return e->has_shadow && e->applied ? write_attrs(ctx, mib, e->w.cls, e->w.inst, &one, 1, &v) : 0;
 	}
 	if (!omcid_ev_row_find(e->w.inst, e->w.val, &ri) || !ri.ours)
@@ -307,6 +352,18 @@ static bool in_settle(struct mib *mib, struct ov_in *e, bool was)
 	memcpy(e->w.val, me->data + at->offset, at->size);
 	e->applied = true;
 	return true;
+}
+
+void omcid_overlay_give_back(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 inst)
+{
+	u8 prev = omcid_mib_origin(mib, OMCID_ORIGIN_POLICY);
+	ov_sync();
+	for (u32 i = 0; i < g_n; i++)
+		g_in[i].going = g_in[i].w.op == OMCID_OV_ATTR && g_in[i].w.cls == cls && g_in[i].w.inst == inst;
+	for (u32 i = g_n; i-- > 0;)
+		if (g_in[i].going && (undo(ctx, mib, &g_in[i]) == 0 || !in_settle(mib, &g_in[i], g_in[i].applied)))
+			in_drop(i);
+	omcid_mib_origin(mib, prev);
 }
 
 /* the first write the last apply could not make (the Service Map's conflicts name it) */
@@ -349,14 +406,14 @@ int omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omci
 	prev = omcid_mib_origin(mib, OMCID_ORIGIN_POLICY);
 	memset(&g_ref, 0, sizeof g_ref);
 	/* 1. what the compile no longer names: rows, then attributes, then the LOCAL instances (newest first) */
+	for (u32 i = 0; i < g_n; i++) {
+		g_in[i].going = true;
+		for (u32 k = 0; k < want->n && g_in[i].going; k++)
+			g_in[i].going = !same_key(&g_in[i].w, &want->e[k]);
+	}
 	for (u8 op = OMCID_OV_ROW; ; op = op == OMCID_OV_ROW ? OMCID_OV_ATTR : OMCID_OV_LOCAL) {
 		for (u32 i = g_n; i-- > 0;) {
-			bool named = false;
-			if (g_in[i].w.op != op)
-				continue;
-			for (u32 k = 0; k < want->n && !named; k++)
-				named = same_key(&g_in[i].w, &want->e[k]);
-			if (named)
+			if (g_in[i].w.op != op || !g_in[i].going)
 				continue;
 			rc = undo(ctx, mib, &g_in[i]);
 			writes++;
@@ -375,8 +432,10 @@ int omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omci
 		const struct omcid_ov *w = &want->e[k];
 		struct ov_in *m = in_find(w);
 		if (w->op == OMCID_OV_LOCAL) {
-			if (m && mib_me_find(mib, w->cls, w->inst))
+			if (m && mib_me_find(mib, w->cls, w->inst)) {
+				in_said(m, w);
 				continue;
+			}
 			if (mib_me_find(mib, w->cls, w->inst)) {
 				bad = refuse(w, 1);   /* the id is the OLT's now: not ours to take (the next compile picks another) */
 				continue;
@@ -415,9 +474,11 @@ int omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omci
 			for (; j < want->n && want->e[j].op == OMCID_OV_ATTR && want->e[j].cls == w->cls &&
 			     want->e[j].inst == w->inst && n < 16u; j++) {
 				struct ov_in *mm = in_find(&want->e[j]);
-				if (mm && mm->applied && mm->w.len == want->e[j].len &&
-				    !memcmp(mm->w.val, want->e[j].val, want->e[j].len))
+				if (mm && mm->applied && !mm->redo && mm->w.len == want->e[j].len &&
+				    !memcmp(mm->w.val, want->e[j].val, want->e[j].len)) {
+					in_said(mm, &want->e[j]);
 					continue;
+				}
 				grp[n] = &want->e[j];
 				gval[n] = want->e[j].val;
 				n++;
@@ -434,6 +495,8 @@ int omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omci
 					const struct me_attr *at = attr_of(me->cls, grp[g]->attr);
 					bool was = mm && mm->applied;
 					if (mm) {
+						if (!mm->applied && mm->has_shadow && at)   /* the OLT wrote here since: that is its value now */
+							memcpy(mm->shadow, me->data + at->offset, at->size);
 						mm->w = *grp[g];
 					} else if (g_n >= OMCID_OV_MAX || !at || at->size != grp[g]->len) {
 						bad = refuse(grp[g], -14);
@@ -469,14 +532,18 @@ int omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omci
 			}
 			for (u32 g = 0; g < n; g++) {
 				struct ov_in *mm = in_find(grp[g]);
-				if (mm)
+				if (mm) {
 					mm->applied = true;
+					mm->redo = false;
+				}
 			}
 			continue;
 		}
 		/* a row */
-		if (m && m->applied && !memcmp(m->w.val, w->val, 16))
+		if (m && m->applied && !memcmp(m->w.val, w->val, 16)) {
+			in_said(m, w);
 			continue;
+		}
 		if (!mib_me_find(mib, 171, w->inst)) {
 			bad = refuse(w, -11);
 			continue;

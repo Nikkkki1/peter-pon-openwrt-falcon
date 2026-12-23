@@ -150,7 +150,7 @@ function modelLabel(pe) {
 return view.extend({
 	load: function() {
 		return Promise.all([
-			uci.load('gpon'),
+			gpon.loadSettings(),
 			gpon.loadKeyForms(),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			gpon.profileGet(null),
@@ -1444,6 +1444,8 @@ return view.extend({
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const self = this;
 		injectStyle();
 		gpon.injectStyle();

@@ -15,7 +15,7 @@ void omcid_glue_uci_batch_begin(void);
 void omcid_glue_uci_batch_end(void);
 /* /etc/config/<pkg> loads (0) or not (-1) — a reload refuses an unreadable gpon file */
 int  omcid_glue_uci_pkg_ok(const char *pkg);
-/* the same for a START: 0 loads, 1 the file is absent (every option absent, as before), -1 it exists and does not
+/* the same for a START: 0 loads, 1 the file is absent, 2 gpon alone: it has no section 'onu' (or is empty, zeros), -1 it exists and does not
  * load — why = libuci's reason with the line and byte ("Parse error (too many arguments) at line 44, byte 37"), never the
  * line's text */
 int  omcid_glue_uci_pkg_err(const char *pkg, char *why, uint32_t cap);

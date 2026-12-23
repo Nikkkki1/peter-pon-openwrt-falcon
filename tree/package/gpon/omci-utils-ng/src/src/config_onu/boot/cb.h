@@ -13,6 +13,7 @@
 int co_cmd_init(void);                 /* `config_onu init` (its exit code) */
 void co_cmd_lct_env(void);             /* the U-Boot env's LCT address made equal to network.lct (apply_lct_net) */
 int co_boot_verb(int argc, char **argv);
+void cb_doc_write(void);               /* boot.json again (the hold, co_hold.h, changed after the start) */
 
 /* ---- cb_sys.c ---- */
 #define CB_SFP_I2C OMNG_BIN_SFP_I2C
@@ -74,9 +75,11 @@ int cb_step_recover_goi(void);        /* R  recover_goi.sh */
 int cb_step_init(void);               /* I  config_onu (start) */
 int cb_step_optic(void);              /* O  optic.sh */
 int cb_step_onu(void);                /* N  onu.sh */
-int cb_step_pins(void);               /* P  pin_cfg.sh */
+int cb_step_tx_pins(void);            /* T  pin_cfg.sh: the TX pins, the module-present pin */
+int cb_step_pins(void);               /* P  pin_cfg.sh: the LOS pin */
 int cb_step_lan(void);                /* L  lan.sh */
-int cb_step_lct(void);                /* C  lct.sh */
+int cb_step_lct(void);                /* C  lct.sh: the LCT port's driver settings, the host netdev's MAC */
+int cb_step_lct_addr(void);           /* D  lct.sh: the LCT address, netifd */
 int cb_step_host_pin(void);           /* H  lan_link_mode */
 int cb_step_ocal_env(void);           /* B  load_ocal.sh service_started */
 

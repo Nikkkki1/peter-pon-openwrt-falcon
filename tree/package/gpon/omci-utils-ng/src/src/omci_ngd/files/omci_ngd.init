@@ -1,7 +1,11 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
+# START=23: after omcid (14), the firewall (19) and the network service (20), whose start the PON line and the router's first
+# answer wait for, and after config_onu (21), whose trigger applies the identity a router writes into the EEPROM (this daemon's
+# monitor announces it; an event with no trigger registered is lost). The router reads the EEPROM long before: the driver
+# serves it from the bring-up's early stage on.
 
-START=21
+START=23
 STOP=05
 USE_PROCD=1
 
@@ -10,7 +14,6 @@ LOCK=/var/run/omci-ng/omci_ngd.lock    # src/omci_ngd/ngd.h NGD_LOCK_PATH: flock
 STOP_WAIT_S=13
 
 start_service() {
-	"$PROG" --prepare
 	procd_open_instance
 	procd_set_param command "$PROG"
 	procd_set_param respawn

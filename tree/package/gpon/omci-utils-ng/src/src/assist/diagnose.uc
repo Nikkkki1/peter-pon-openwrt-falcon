@@ -142,6 +142,7 @@ function paths(root) {
 		omcid_doc: r + '/var/run/omci-ng/omcid.json',      // our omcid's configuration as applied
 		persona_doc: r + '/var/run/omci-ng/persona.json',  // our omcid's identity in force, `persona`
 		oltreq: r + '/var/run/omci-ng/olt_requests.json',   // omcid's record of the OLT's ME 158 / ME 7 requests
+		uboot_env: r + '/var/run/omci-ng/uboot_env.json',   // the boot loader settings' two copies and this start's writes of them
 		omci_stats: r + '/var/run/omci-ng/omci_stats.json',
 		events: r + '/var/run/omci-ng/events.json',
 		monitor: r + '/var/run/omci-ng/monitor.json',
@@ -755,6 +756,9 @@ function collect(opts) {
 			d.alive = alive(P, d.pid);
 		inp.oltreq = d;
 	}
+	// uboot_env.json: `state` ok | write_failed | copy_bad | unreadable; its writers are one-shot programs, so
+	// it has no `alive`, and its absence is no missing input
+	inp.uboot_env = doc(P.uboot_env, 'uboot_env', rd);
 	{
 		const d = doc(P.omci_stats, 'omci_stats', rd);
 		if (d != null) {
@@ -899,7 +903,7 @@ function fingerprint(opts) {
 		const m = match(substr(head ?? '', 0, 256), FP_PID_RE), pid = m ? int(m[1]) : null;
 		k += what + ((pid != null && alive(P, pid)) ? sprintf(' %d;', pid) : ' -;');
 	}
-	for (let f in [ opts.service_map ?? P.service_map, P.live_inv, P.library, P.trace_ring, P.trace_cli, P.guard_log,
+	for (let f in [ opts.service_map ?? P.service_map, P.uboot_env, P.live_inv, P.library, P.trace_ring, P.trace_cli, P.guard_log,
 			P.uci_dir + '/gpon', '/tmp/.uci/gpon', P.tmp + '/.omci_assist_uci/gpon', P.state, P.agent_open, P.config_onu,
 			P.root + '/etc/mibs', opts.trace ])
 		if (f != null)
@@ -3382,6 +3386,29 @@ function find_refused(inp, out) {
 		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
 }
 
+// THE BOOT LOADER SETTINGS' COPIES (uboot_env.json `state`; `ok` says nothing): of no connection stage, so
+// `stage` is null, and no fix — nothing the assistant could set repairs a flash block. A board that keeps ONE copy (a single entry
+// in `copies`) must not be restarted once a write failed: what is there may not start it again
+const BOOT_SETTINGS = {
+	copy_bad: { severity: 'warn', text: 'Only one good copy of the boot settings is left',
+		detail: 'The second copy is damaged and could not be written again. Nothing is lost: the module uses the good one. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, and do not switch or resize the boot slots.' },
+	write_failed: { severity: 'warn', text: 'A change could not be stored in the boot settings',
+		detail: 'The flash did not take the last write; the module keeps running on the copy it has. Make a backup now (System > Backup / Flash Firmware) and keep it on a PC. Then restart the module once. If this message comes back, do not switch or resize the boot slots, and send us a PON Logger report.' },
+	write_failed_one: { severity: 'err', text: 'A change could not be stored in the boot settings',
+		detail: 'This module keeps its boot settings only once, and the flash did not take the last write. Do not restart or unplug it. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, then send us a PON Logger report.' },
+	unreadable: { severity: 'err', text: 'The boot settings cannot be read',
+		detail: 'Do not restart or unplug the module: it may not start again. Make a backup now (System > Backup / Flash Firmware), then send us a PON Logger report.' }
+};
+function find_boot_settings(inp, out) {
+	const u = inp.uboot_env ? inp.uboot_env.s : null, state = dig(u, 'state');
+	const copies = (type(dig(u, 'copies')) == 'array') ? length(u.copies) : null;
+	if (type(state) != 'string')
+		return;
+	const w = BOOT_SETTINGS[(state == 'write_failed' && copies == 1) ? 'write_failed_one' : state];
+	if (w)
+		push(out, finding('fw.boot_settings', w.severity, null, 'fw.boot_settings', { state: state, copies: copies }, w.text, w.detail));
+}
+
 function find_guard(inp, out) {
 	const g = inp.gpon;
 	const log = inp.guard_log;
@@ -3825,6 +3852,7 @@ function diagnose(inp) {
 	find_refused(inp, findings);                       // the writes the module drives and could not fit
 	find_persona_table(inp, findings);                 // the device in force could not be used (its OEM table)
 	find_router_advice(inp, findings, omci.state == 'ok' || omci.state == 'warn');   // the router plan: shown, never applied
+	find_boot_settings(inp, findings);
 	find_guard(inp, findings);
 	find_loid(inp, findings);                     // the OLT rejected the LOID (its own verdict)
 	find_remote_control(inp, findings);           // an OLT tried a remote-control ME

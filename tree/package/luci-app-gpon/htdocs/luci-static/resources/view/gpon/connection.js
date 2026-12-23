@@ -622,6 +622,12 @@ function findingWords(fd) {
 		w.title = _('The operator tried to install its own firmware');
 		w.meaning = _('The module blocked it. The firmware and the backup are intact.');
 		break;
+	case 'fw.boot_settings': {
+		const b = gpon.bootSettings(x) || { title: String(f.text || ''), text: String(f.detail || '') };
+		w.title = b.title;
+		w.meaning = b.text;
+		break;
+	}
 	case 'fw.guard_off':
 		w.title = _('Firmware protection is off');
 		w.meaning = _('This firmware still never installs the operator\'s firmware; only this extra safety net is off.');

@@ -300,14 +300,19 @@ R.steps = function (planSteps, records, h) {
 	return { steps: items };
 };
 
-// a running job's live state -> the run stage while it runs
-R.live = function (planSteps, live, h) {
-	const v = R.steps(planSteps, (live && live.steps) || [], h);
-	v["install-lead"] = "Writing to the module.";
-	v.power = true;
-	const w = live && live.wait;
-	v.wait = w ? "Waiting for the module at " + w.address + " … " + clock(w.elapsed_s) + " of " + clock(w.limit_s) : null;
-	return v;
+// a running job's live state -> the run stage's step list while it runs (its progress box: R.progress)
+R.live = (planSteps, live, h) => R.steps(planSteps, (live && live.steps) || [], h);
+
+// how far a job is (its "bar", the program's numbers and words) -> the progress box, null before there is one. width: the fill's,
+// in percent; say: what a screen reader is told, which changes with the step and when the module is waited for, not every second
+R.progress = function (b) {
+	if (!b)
+		return null;
+	const waits = b.still_s !== null;
+	const say = b.title + (waits ? ". Waiting for the module." : "") + (b.note ? " The time for this step is nearly over." : "");
+	return { title: b.title, time: clock(b.elapsed_s), detail: b.detail || "", note: b.note || "", fixed: b.fixed || "", say,
+		 width: b.permille / 10, value: Math.floor(b.permille / 10), valuetext: b.title + (b.detail ? ", " + b.detail : ""),
+		 stop: b.can_stop === true, cls: b.state !== "running" ? b.state : [b.moving ? "moving" : "", waits ? "waits" : ""].filter(Boolean).join(" ") };
 };
 
 // the install run's end (its job) -> the run stage's end: its lead by the end's state (complete · stopped · the connection lost,
@@ -316,13 +321,7 @@ R.runEnd = function (planSteps, job, h) {
 	const doc = Object.assign({}, job.result || {});
 	// the steps after the script, as they went (their records' ids then:<id>)
 	doc.steps = (doc.steps || []).concat((doc.later || []).map((l) => ({ id: "then:" + l.id, state: l.state })));
-	// a script that ended well (the run did, or a step after it stopped it): a step of the script whose record only starts (a
-	// restart, a hand-over: what it starts ends the script) is done
-	const scriptOk = job.rc === 0 || (!doc.lost && doc.end && (doc.end.rc === 0 || doc.end.rc === null) && (doc.later || []).length > 0);
-	const recs = scriptOk ? (doc.steps || []).concat((doc.steps || []).filter((r) => r.state === "start" && !r.id.startsWith("then:"))
-		.map((r) => ({ id: r.id, state: "done" }))) : doc.steps || [];
-	const v = R.steps(planSteps, recs, h);
-	v.wait = null;
+	const v = R.steps(planSteps, doc.steps, h);
 	v.lost = null;
 	v["run-end"] = null;
 	v["run-actions"] = false;
@@ -340,7 +339,7 @@ R.runEnd = function (planSteps, job, h) {
 		const id = String(doc.last_step || "").split(" ")[0];
 		const st = (planSteps || []).find((s) => s.id === id);
 		const undo = cmds(h, doc.undo);
-		v["install-lead"] = "Writing to the module.";
+		v["install-lead"] = "The connection to the module was lost.";
 		v.power = true;
 		v.lost = ["The connection to the module was lost during the installation. Last step reported: " +
 			(st ? st.text.replace(/[.]$/, "") : "none") + ". The module may still finish or stop by itself; this program writes nothing more. " +
@@ -531,7 +530,7 @@ function boot(doc, offline) {
 		"f:identity": '[data-f="identity"]', "f:hostkey": '[data-f="hostkey"]', "release-state": "[data-release-state]",
 		"install-refused": "[data-install-refused]", experimental: "[data-experimental]", revisions: "[data-revisions]",
 		"plan:flash": '[data-plan="flash"]', "plan:env": '[data-plan="env"]', "plan:next": '[data-plan="next"]',
-		"plan:undo": '[data-plan="undo"]', "plan:backup": '[data-plan="backup"]', steps: "[data-steps]", wait: "[data-wait]",
+		"plan:undo": '[data-plan="undo"]', "plan:backup": '[data-plan="backup"]', steps: "[data-steps]",
 		lost: "[data-lost]", "run-end": "[data-run-end]", "setup-refused": "[data-setup-refused]",
 		"setup-moved": "[data-setup-moved]", "setup-result": "[data-setup-result]", "done-lead": "[data-done-lead]",
 		"done:written": '[data-done="written"]', "done:backup": '[data-done="backup"]', "done:undo": '[data-done="undo"]',
@@ -617,15 +616,16 @@ function boot(doc, offline) {
 		where.textContent = S.address ? host(S.address) || S.address : "";
 	}
 	function stage(name) {
-		// the switch alone has its own title and button; the run's lead and the power line follow the run (R.live, R.runEnd)
+		// the switch alone has its own title and button; the run's lead and the power line follow its end (R.runEnd)
 		const sw = name !== "choose" && !!(S.plan && S.plan.situation === "switch");
 		for (const s of $$("[data-stage]"))
 			s.hidden = s.dataset.stage !== name;
 		$("[data-install-title]").textContent = sw ? "Switch image" : "Install";
 		$('[data-do="write"]').textContent = sw ? "Switch image" : "Write to the module";
 		$("[data-install-lead]").textContent = name === "choose" ? "Choose the release you downloaded. The program checks every file in it before use."
-			: name === "plan" ? "Review the plan below. Nothing on the module has been changed yet." : "Writing to the module.";
-		$("[data-power]").hidden = name !== "run";
+			: name === "plan" ? "Review the plan below. Nothing on the module has been changed yet."
+			: sw ? "The image switch is running." : "The installation is running.";
+		$("[data-power]").hidden = true;
 	}
 	function busy(btn, on) {
 		btn.classList.toggle("busy", on);
@@ -656,14 +656,54 @@ function boot(doc, offline) {
 		return { address: S.address || $("#c-address").value.trim(), login: $("#c-login").value.trim() || "root",
 			 password: $("#c-password").value };
 	}
-	async function poll(id, onLive) {
+	// the progress box, put where the job was started and filled from each answer. A text is written only when it changed, and
+	// the box is never built again: its stripe keeps moving, and a screen reader hears what changed
+	const P = $("[data-progress]");
+	function progress(b) {
+		const v = R.progress(b);
+		P.hidden = !v;
+		if (!v)
+			return;
+		P.className = "progress " + v.cls;
+		for (const el of P.querySelectorAll("[data-p]"))
+			if (el.textContent !== v[el.dataset.p])
+				el.textContent = v[el.dataset.p];
+		P.querySelector(".stop").hidden = !v.stop;
+		P.querySelector(".fill").style.width = v.width + "%";
+		const bar = P.querySelector('[role="progressbar"]');
+		bar.setAttribute("aria-valuenow", v.value);
+		bar.setAttribute("aria-valuetext", v.valuetext);
+	}
+	async function poll(id, at, onLive) {
+		$('[data-progress-at="' + at + '"]').append(P);
+		S.job = id;
+		const at0 = window.scrollY;
+		const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+		let steps = [], first = true, unanswered = 0;
 		for (;;) {
-			const { j } = await call("GET", "/api/job?id=" + id);
+			const j = await call("GET", "/api/job?id=" + id).then((a) => a.j, () => ({}));
+			if (!j.state) {
+				// one answer that did not come is asked for again; five in a row: the program has ended, nothing here moves any more,
+				// and a run is one this page no longer follows
+				if (++unanswered < 5) {
+					await pause(1000);
+					continue;
+				}
+				progress(null);
+				return { state: "done", rc: 1, error: "ponfigurator is no longer running. Start it again and open the address it prints.",
+					 result: at === "run" ? { lost: true, steps, last_step: (steps.slice(-1)[0] || {}).id, undo: (S.plan.plan || {}).undo } : null };
+			}
+			unanswered = 0;
+			steps = (j.live || {}).steps || steps;
+			progress(j.state !== "done" || at === "run" ? j.bar : null);
+			if (first && !P.hidden && window.scrollY === at0)     // (once, and not under a reader who has moved the page since)
+				P.scrollIntoView({ block: "nearest" });
+			first = false;
 			if (j.state === "done")
 				return j;
 			if (onLive)
 				onLive(j);
-			await new Promise((r) => setTimeout(r, 700));
+			await pause(700);
 		}
 	}
 
@@ -762,7 +802,7 @@ function boot(doc, offline) {
 				put($("[data-install-refused]"), sentence(j.error));
 				return;
 			}
-			const job = await poll(j.job);
+			const job = await poll(j.job, "choose");
 			if (job.rc !== 0 || !job.confirmable) {
 				apply(R.refusal(job, h));
 				return;
@@ -782,16 +822,19 @@ function boot(doc, offline) {
 		busy(btn, true);
 		stage("run");
 		const steps = R.allSteps(S.plan);
-		apply({ lost: null, "run-end": null, "run-actions": false, wait: null, steps: R.steps(steps, [], h).steps });
+		progress(null);
+		apply({ lost: null, "run-end": null, "run-actions": false, steps: R.steps(steps, [], h).steps });
 		const { status, j } = await call("POST", "/api/install/confirm", { job: S.planJob });
 		if (status !== 200) {
 			apply({ "run-end": [sentence(j.error)] });
 			busy(btn, false);
 			return;
 		}
-		const job = await poll(j.job, (live) => apply(R.live(steps, live.live, h)));
+		const job = await poll(j.job, "run", (live) => apply(R.live(steps, live.live, h)));
 		apply(R.runEnd(steps, job, h));
 		const doc = job.result || {};
+		if (doc.lost)
+			progress(null);                             /* (where it stopped is where this program lost sight of it, not the module) */
 		if (job.rc === 0) {
 			S.installed = true;
 			S.later = doc.later || [];
@@ -817,7 +860,7 @@ function boot(doc, offline) {
 		busy(btn, true);
 		try {
 			const { status, j } = await call("POST", "/api/start", Object.assign(creds(), { image: n ? n.name : "" }));
-			const job = status === 200 ? await poll(j.job) : { rc: 2, error: j.error };
+			const job = status === 200 ? await poll(j.job, "module") : { rc: 2, error: j.error };
 			stage("choose");
 			show("install");
 			if (job.rc !== 0 || !job.confirmable) {
@@ -848,7 +891,7 @@ function boot(doc, offline) {
 			apply({ "setup-refused": [sentence(j.error)] });
 			return;
 		}
-		const job = await poll(j.job);
+		const job = await poll(j.job, "setup-open");
 		if (job.rc !== 0 || !job.result) {
 			apply({ "setup-refused": [sentence(job.error || "the module's settings could not be read")] });
 			return;
@@ -880,7 +923,7 @@ function boot(doc, offline) {
 				apply({ "setup-refused": [sentence(j.error)] });
 				return;
 			}
-			const job = await poll(j.job);
+			const job = await poll(j.job, "setup");
 			const view = R.setupResult(job, h);
 			apply(view);
 			const a = (job.result || {}).apply || {};
@@ -929,6 +972,7 @@ function boot(doc, offline) {
 		write: (b) => write(b),
 		"after-run": () => (S.revision ? setupOpen() : toDone()),
 		apply: (b) => applySetup(b),
+		"stop-job": (b) => { b.hidden = true; call("POST", "/api/job/stop", { job: S.job }).catch(() => {}); },
 		"skip-setup": () => toDone()
 	};
 	doc.addEventListener("click", (ev) => {
@@ -994,5 +1038,5 @@ function boot(doc, offline) {
 				$("#i-backup").value = j.backup_folder;
 		}).catch(() => {});
 	show("connect");
-	return { apply, show, stage, S, choicesShow, aboutOpen };
+	return { apply, show, stage, S, choicesShow, aboutOpen, poll, progress };
 }

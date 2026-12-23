@@ -19,8 +19,12 @@
  * files and how each is kept (a partition the firmware writes while it runs "as read": its copy the module's single read, never
  * compared again), each file is the script's `read`, and each copy is uploaded back and proven by the script's `verify-backup`,
  * which is also the proof its `convert` asks for in the same start: one backup for the user and for the conversion.
+ * THE COPIES SENT BACK lie in the module's /tmp, its memory: each is removed as it is verified, and the ones a stopped run left
+ * are removed by their names, before the first is sent and on every way out (the folder also holds the script's own records).
  */
 #include "engine.h"
+#include "bar.h"
+#include "install.h"
 #include "probe.h"
 #include "tr.h"
 #include "mtd/mtd.h"
@@ -33,7 +37,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define T_READ 600000u             /* one partition: 8 MiB over a slow link, with the module's md5 */
+/* what the module does alone, with nothing moving (a transfer has no such limit: TR_STILL_MS). Measured on an MA5671A: 16 MB
+ * hashed and then read over the network, 15 s with Peter-Pon and 34 s with the vendor's firmware */
+#define T_PART 120000u             /* one partition hashed, or compared with its copy */
+#define T_FLASH 300000u            /* every partition hashed */
+#define T_SMALL 30000u
 #define MAXP 32
 
 struct bpart {
@@ -130,6 +138,18 @@ __attribute__((format(printf, 2, 3))) static void say_both(struct run *r, const 
 	progress_say(r->p, "%s", line);
 }
 
+/* a line of the folder's log only: a step the bar names already */
+__attribute__((format(printf, 2, 3))) static void log_line(struct run *r, const char *fmt, ...)
+{
+	va_list ap;
+	if (!r->log)
+		return;
+	va_start(ap, fmt);
+	vfprintf(r->log, fmt, ap);
+	va_end(ap);
+	fputc('\n', r->log);
+}
+
 static char *in_folder(const char *folder, const char *name)
 {
 	struct buf b = { 0 };
@@ -147,7 +167,8 @@ static int read_part(struct transport *t, struct run *run, const char *folder, s
 		struct tr_res r;
 		char cmd[96];
 		snprintf(cmd, sizeof cmd, TR_PATH_SET "md5sum %s", dev);
-		if (tr_run(t, cmd, NULL, 0, T_READ, &r)) {
+		bar_measure(BAR_NONE, 0);
+		if (tr_run(t, cmd, NULL, 0, T_PART, &r)) {
 			tr_res_free(&r);
 			snprintf(err, errlen, "the connection was lost while %s was hashed: %s", b->name, t->err);
 			return -1;
@@ -177,7 +198,8 @@ static int read_part(struct transport *t, struct run *run, const char *folder, s
 		sha256_init(&c.sha);
 		uint64_t got = 0;
 		char sent[33];
-		int k = tr_stream(t, dev, copy_sink, &c, T_READ, &got, sent);
+		bar_measure(BAR_GOT, b->size);
+		int k = tr_stream(t, dev, copy_sink, &c, &got, sent);
 		bool wrote = fclose(c.f) == 0 && !c.bad;
 		uint8_t h[32];
 		mbedtls_md5_finish(&c.md5, h);
@@ -277,13 +299,21 @@ int backup_on(struct transport *t, const struct facts *f, const struct probe_vie
 	struct run run = { p, fopen(lp, "w") };
 	free(lp);
 	uint64_t total = 0;
-	for (unsigned i = 0; i < pl.n; i++)
+	for (unsigned i = 0; i < pl.n; i++) {
+		char id[48], w[40];
 		total += pl.p[i].size;
+		snprintf(id, sizeof id, "read:%s", pl.p[i].name);
+		img_words(pl.p[i].name, false, w, sizeof w);
+		bar_add(id, pl.p[i].size, "Copying %s", w);
+	}
 	say_both(&run, "backup of the module at %s (board %s) into %s: %u partitions, %llu KiB", address,
 		 v.board[0] ? v.board : "unknown", folder, pl.n, (unsigned long long)(total >> 10));
 	for (unsigned i = 0; i < pl.n && !rc; i++) {
 		struct bpart *b = &pl.p[i];
-		say_both(&run, "reading %s (%llu KiB)", b->name, (unsigned long long)(b->size >> 10));
+		char id[48];
+		snprintf(id, sizeof id, "read:%s", b->name);
+		log_line(&run, "reading %s (%llu KiB)", b->name, (unsigned long long)(b->size >> 10));
+		bar_step(id);
 		int k = read_part(t, &run, folder, b, err, errlen);
 		if (k) {
 			rc = RC_FAIL;
@@ -296,7 +326,9 @@ int backup_on(struct transport *t, const struct facts *f, const struct probe_vie
 			 b->md5);
 	}
 	if (rc) {
-		say_both(&run, "STOPPED: %s", err);
+		if (bar_stopping())
+			stopped_words(folder, false, err, errlen);
+		say_both(&run, "%s%s", bar_stopping() ? "" : "STOPPED: ", err);
 		if (run.log)
 			fclose(run.log);
 		return rc;
@@ -414,6 +446,17 @@ static void step_reason(const struct tr_res *r, char *out, size_t cap)
 		snprintf(out, cap, "it ended with code %d%s%s", r->rc, e[0] ? ": " : "", e);
 }
 
+/* this program's own copies on the module, by their names: whatever is there of them is removed, nothing else of the folder */
+static void uploads_clear(struct transport *t, const char *upload, const struct bpart *p, unsigned n)
+{
+	struct buf cmd = { 0 };
+	buf_adds(&cmd, TR_PATH_SET "rm -f");
+	for (unsigned i = 0; i < n; i++)
+		buf_printf(&cmd, " '%s/%s.bin'", upload, p[i].name);
+	tr_clean(t, buf_str(&cmd));
+	buf_free(&cmd);
+}
+
 static int send_file(struct transport *t, const char *local, const char *remote, char *err, size_t errlen)
 {
 	struct buf b = { 0 };
@@ -421,7 +464,9 @@ static int send_file(struct transport *t, const char *local, const char *remote,
 		snprintf(err, errlen, "%s could not be read on this computer", local);
 		return -2;
 	}
-	int k = tr_send(t, b.p, b.n, remote, T_READ);
+	bar_measure(BAR_SENT, b.n);
+	int k = tr_send(t, b.p, b.n, remote);
+	bar_measure(BAR_NONE, 0);
 	buf_wipe(&b);
 	if (k)
 		snprintf(err, errlen, "%s", t->err);
@@ -459,8 +504,10 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 	memset(parts, 0, sizeof parts);
 	memset(crc32_of, 0, sizeof crc32_of);
 	unsigned n = 0, ncrc = 0;
+	bool sent_back = false;
 	struct buf man = { 0 }, md5s = { 0 }, shas = { 0 }, rec = { 0 };
-	if (tr_send(t, text->p, text->n, remote, T_READ)) {
+	bar_prepare("Reading what the flash holds");
+	if (tr_send(t, text->p, text->n, remote)) {
 		snprintf(err, errlen, "the release's backup steps could not be sent to the module: %s", t->err);
 		rc = RC_FAIL;
 		goto out;
@@ -468,7 +515,7 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 	/* 1. the script's backup: its lines are manifest.txt (as the helper keeps it); its backup record is what is read, in its
 	 *    order — each partition's name (the file's), device, md5 a moment before, how it is kept; where the copies go back */
 	snprintf(cmd, sizeof cmd, TR_PATH_SET "sh %s backup --machine", remote);
-	if (tr_run(t, cmd, NULL, 0, T_READ, &r)) {
+	if (tr_run(t, cmd, NULL, 0, T_FLASH, &r)) {
 		snprintf(err, errlen, "the connection was lost: %s", t->err);
 		tr_res_free(&r);
 		rc = RC_FAIL;
@@ -528,12 +575,21 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 		while (ncrc < MAXP && jit_next(&it, NULL, &x))
 			if (jv_str(x, crc32_of[ncrc], sizeof crc32_of[0]))
 				ncrc++;
+	for (unsigned pass = 0; pass < 2; pass++)
+		for (unsigned i = 0; i < n; i++) {
+			char id[48], w[40];
+			snprintf(id, sizeof id, "%s:%s", pass ? "check" : "read", parts[i].name);
+			img_words(parts[i].name, false, w, sizeof w);
+			bar_add(id, parts[i].size, pass ? "Checking the copy of %s" : "Copying %s", w);
+		}
 	/* 2. each partition: the script's ONE read, its read record the md5 of exactly the bytes it sent (on stderr, beside its
 	 *    own line: the data stream stays the partition's bytes) */
 	for (unsigned i = 0; i < n && !rc; i++) {
 		struct bpart *b = &parts[i];
-		say_both(&run, "reading %s", b->name);
-		char fn[64];
+		char fn[64], id[48];
+		snprintf(id, sizeof id, "read:%s", b->name);
+		log_line(&run, "reading %s", b->name);
+		bar_step(id);
 		snprintf(fn, sizeof fn, "%s.bin", b->name);
 		char *path = in_folder(folder, fn);
 		struct copy c;
@@ -549,7 +605,8 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 		mbedtls_md5_starts(&c.md5);
 		sha256_init(&c.sha);
 		snprintf(cmd, sizeof cmd, TR_PATH_SET "sh %s read %s --machine", remote, b->name);
-		int k = tr_run_sink(t, cmd, NULL, 0, T_READ, copy_sink, &c, &r);
+		bar_measure(BAR_GOT, b->size);
+		int k = tr_run_sink(t, cmd, NULL, 0, 0, TR_STILL_MS, copy_sink, &c, &r);
 		bool wrote = fclose(c.f) == 0 && !c.bad;
 		uint8_t h[32];
 		mbedtls_md5_finish(&c.md5, h);
@@ -585,24 +642,31 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 	 *    (verify-backup: its end record says verified, with the partition's name) */
 	if (!rc) {
 		snprintf(cmd, sizeof cmd, TR_PATH_SET "mkdir -p '%s'", upload);
-		tr_run(t, cmd, NULL, 0, T_READ, &r);
+		tr_run(t, cmd, NULL, 0, T_SMALL, &r);
 		tr_res_free(&r);
+		uploads_clear(t, upload, parts, n);
+		sent_back = true;
 	}
 	for (unsigned i = 0; i < n && !rc; i++) {
 		struct bpart *b = &parts[i];
-		char fn[64], up[200];
+		char fn[64], up[200], id[48];
 		snprintf(fn, sizeof fn, "%s.bin", b->name);
 		snprintf(up, sizeof up, "%s/%s.bin", upload, b->name);
-		say_both(&run, "checking %s on the module (sent back and compared)", b->name);
+		snprintf(id, sizeof id, "check:%s", b->name);
+		log_line(&run, "checking %s on the module (sent back and compared)", b->name);
+		bar_step(id);
 		char *path = in_folder(folder, fn);
 		int k = send_file(t, path, up, err, errlen);
 		free(path);
 		if (k) {
+			char w[700];
+			snprintf(w, sizeof w, "%s", err);
+			snprintf(err, errlen, "the copy of %s could not be checked: %s", b->name, w);
 			rc = RC_FAIL;
 			break;
 		}
 		snprintf(cmd, sizeof cmd, TR_PATH_SET "sh %s verify-backup %s --machine", remote, b->name);
-		if (tr_run(t, cmd, NULL, 0, T_READ, &r)) {
+		if (tr_run(t, cmd, NULL, 0, T_PART, &r)) {
 			snprintf(err, errlen, "the connection was lost while %s was checked: %s", b->name, t->err);
 			rc = RC_FAIL;
 		} else {
@@ -626,7 +690,9 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 		size_t l = strlen(err);
 		snprintf(err + l, errlen - l, " — the module was only read; this backup folder is not a complete backup: run the backup again "
 			 "into a new backup folder");
-		say_both(&run, "STOPPED: %s", err);
+		if (bar_stopping())
+			stopped_words(folder, false, err, errlen);
+		say_both(&run, "%s%s", bar_stopping() ? "" : "STOPPED: ", err);
 		goto out;
 	}
 	for (unsigned i = 0; i < n; i++) {
@@ -662,6 +728,10 @@ int backup_helper(struct transport *t, const char *script, const struct buf *tex
 			   parts[i].md5, parts[i].sha256, parts[i].asread ? "as_read" : "exact");
 	buf_adds(result, "]}\n");
 out:
+	if (rc && bar_stopping())
+		stopped_words(folder, false, err, errlen);
+	if (sent_back)
+		uploads_clear(t, upload, parts, n);
 	if (run.log)
 		fclose(run.log);
 	buf_free(&man);

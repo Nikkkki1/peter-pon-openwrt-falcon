@@ -112,6 +112,8 @@ void seq_resolve(struct inst *in);
 /* the boot setting the program's own image switch writes (committed_image: now -> to, at plan step *step): false when none */
 bool seq_switch_setting(const struct inst *in, char *now, char *to, unsigned *step);
 int seq_settings_save(struct inst *in, const struct progress *p, char *err, size_t errlen);
+/* the steps after the script into the run's bar, and each of them as it runs */
+void seq_bar(const struct inst *in);
 int seq_after(struct inst *in, const char *addr, const struct progress *p, struct buf *later, struct buf *after, char *err,
 	      size_t errlen);
 int seq_switch_plan(struct inst *in, const char *image, const struct progress *p, struct buf *doc, char *err, size_t errlen);
@@ -120,8 +122,14 @@ int seq_switch_run(struct inst *in, const struct progress *p, struct buf *doc, c
 void inst_boot_id(struct inst *in);
 /* install.c — wait for the module at addr after a restart (bounded): 0 and its probe document in after (empty_pw: it answered
  * only to root with no password), -1 it did not answer. A module that still shows in->boot_id has not restarted yet: it is asked
- * again; one that does not name its start is taken as it answers */
-int inst_wait(struct inst *in, const char *addr, const struct progress *p, struct buf *after, bool *empty_pw);
+ * again; one that does not name its start is taken as it answers. usual_s: how long it usually takes, 0 not known */
+int inst_wait(struct inst *in, const char *addr, unsigned usual_s, const struct progress *p, struct buf *after, bool *empty_pw);
+/* install.c — the run's bar begins (bar.h): its steps are the confirmed plan's, the restart and the steps after the script */
+void install_bar(const struct inst *in);
+/* install.c — the plan is not going to be run: the firmware image sent for it leaves the module's memory */
+void inst_unsend(struct inst *in);
+/* install.c — "image1" -> "image 1" ("Image 1" at a sentence's start); any other name as it is */
+void img_words(const char *slot, bool capital, char *out, size_t cap);
 
 /* everything up to the confirmation: RC_OK (in->plan holds the plan to confirm; with dry_run that is the end), RC_REFUSED
  * (err: the reason; nothing was written), RC_FAIL. doc = the plan's document */

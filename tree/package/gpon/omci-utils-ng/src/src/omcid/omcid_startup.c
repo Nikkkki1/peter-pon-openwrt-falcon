@@ -318,6 +318,8 @@ int omci_api_start(struct omci_ctx *ctx)
 	rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_LL_MODULES_ENABLE, ll, 52);
 	if (rc)
 		return rc;
+	if (ctx->run.before_line)
+		ctx->run.before_line(ctx);
 	le = 1;
 	rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_ONU_LINE_ENABLE_SET, &le, 4);
 	if (rc)

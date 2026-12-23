@@ -7,6 +7,10 @@
 
 #define OMNG_SCHEMA     "omci-ng/1"
 #define OMNG_STATUS_DIR "/var/run/omci-ng"
+/* there while the PON line is held down because the settings could not be used (config_onu/co_hold.h, its one writer) */
+#define OMNG_LINE_HOLD_SETTINGS OMNG_STATUS_DIR "/line_hold.settings"
+/* there while it is held down for gpon.onu.failsafe_delay: the uptime in ms at which that ends */
+#define OMNG_LINE_HOLD_FAILSAFE OMNG_STATUS_DIR "/line_hold.failsafe"
 
 #define OMNG_OMCID_DOC       OMNG_STATUS_DIR "/omcid.json"
 #define OMNG_OMCID_DOC_MAX   16384u

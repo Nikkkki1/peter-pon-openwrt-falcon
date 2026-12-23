@@ -389,6 +389,23 @@ function status_live() {
 }
 // STATUS-LIVE-END
 
+// the PON line held down because /etc/config/gpon could not be used at the start (config_onu's record, RAM: one line of three
+// tab-separated fields) -> { state: 'unread' (still not usable) | 'restart' (corrected and applied, `why` = the options only a
+// start reads), line: the file's line the parser stopped at, or null, why } or null (not held)
+function settings_held() {
+	const t = readfile('/var/run/omci-ng/line_hold.settings');
+	if (type(t) != 'string')
+		return null;
+	const f = split(rtrim(t, '\n'), '\t', 3);
+	return { state: f[0], line: +(f[1] ?? 0) || null, why: f[2] ?? '' };
+}
+
+// the PON line held down for gpon.onu.failsafe_delay (config_onu's record: the uptime in ms at which it ends) -> { left_s } or null
+function failsafe_held() {
+	const t = readfile('/var/run/omci-ng/line_hold.failsafe');
+	return type(t) == 'string' ? { left_s: max(0, int(+t / 1000 - mono())) } : null;
+}
+
 let status_cache = null, status_ts = 0;
 
 // the PLOAM state: the fresh sample's (status_live's p group), else `onu ploamsg` — status() and omcid_state
@@ -406,6 +423,7 @@ function status() {
 	const ot = lv.o ? '' : exec_argv(OTOP, [ '-b', '-g', 's' ], { secs: 5 }).out;
 	const si = static_info();
 	const sl = slot_names();
+	const ud = jparse(readfile(LIVE_DIR + '/uboot_env.json')), ue = (type(ud) == 'object') ? ud.uboot_env : null;
 
 	status_cache = {
 		ploam_state: ps,
@@ -415,7 +433,11 @@ function status() {
 		reboot_nono5: tmpnum('/tmp/reboottrynum'),
 		active_bank: sl.flash ? sl.current : 'ram',
 		iop_version: si.iop_version,
-		line_down: trim(readfile('/sys/module/mod_onu/parameters/pon_line') ?? '') == 'off'
+		// the boot loader settings' two copies (uboot_env.json): its state and how many copies the board keeps; null = not known
+		boot_settings: (type(ue) == 'object') ? { state: ue.state, copies: (type(ue.copies) == 'array') ? length(ue.copies) : null } : null,
+		line_down: trim(readfile('/sys/module/mod_onu/parameters/pon_line') ?? '') == 'off',
+		settings_held: settings_held(),
+		failsafe_held: failsafe_held()
 	};
 	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
 	status_ts = now;

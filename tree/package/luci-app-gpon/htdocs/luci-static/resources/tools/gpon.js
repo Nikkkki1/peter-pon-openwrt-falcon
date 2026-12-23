@@ -1151,6 +1151,26 @@ function kvTable(rows) {
 	}));
 }
 
+/* what the module says about its boot loader settings' copies, from their state and how many the board keeps (`luci.gpon status`
+ * boot_settings; the assistant's finding fw.boot_settings has the same two as facts): { level, title, text }, or null = nothing to
+ * say. A board that keeps ONE copy must not be restarted once a write failed */
+function bootSettings(b) {
+	switch (b && b.state) {
+	case 'copy_bad':
+		return { level: 'warn', title: _('Only one good copy of the boot settings is left'),
+			text: _('The second copy is damaged and could not be written again. Nothing is lost: the module uses the good one. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, and do not switch or resize the boot slots.') };
+	case 'write_failed':
+		return (b.copies === 1) ? { level: 'err', title: _('A change could not be stored in the boot settings'),
+			text: _('This module keeps its boot settings only once, and the flash did not take the last write. Do not restart or unplug it. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, then send us a PON Logger report.') }
+			: { level: 'warn', title: _('A change could not be stored in the boot settings'),
+				text: _('The flash did not take the last write; the module keeps running on the copy it has. Make a backup now (System > Backup / Flash Firmware) and keep it on a PC. Then restart the module once. If this message comes back, do not switch or resize the boot slots, and send us a PON Logger report.') };
+	case 'unreadable':
+		return { level: 'err', title: _('The boot settings cannot be read'),
+			text: _('Do not restart or unplug the module: it may not start again. Make a backup now (System > Backup / Flash Firmware), then send us a PON Logger report.') };
+	}
+	return null;
+}
+
 function rebootText(st) {
 	return _('%d by "Reboot When Not Registered"').format(+st.reboot_nono5 || 0);
 }
@@ -1756,6 +1776,34 @@ function notice(kind, content, o) {
 			o.title ? E('div', { 'class': 'gpa-notice-title' }, [ o.title ]) : ''
 		].concat(Array.isArray(content) ? content : [ content ]))
 	]);
+}
+
+/* /etc/config/gpon that cannot be used (a mistake in a hand edit, missing, empty). At a start the module then holds the PON line down and
+ * runs on default settings: luci.gpon status `settings_held` { state: 'unread' | 'restart', line, why }, null = not held. */
+function loadSettings() {      /* -> true: the file loaded and holds the module's section */
+	return L.resolveDefault(uci.load('gpon').then(function() { return !!uci.get('gpon', 'onu'); }), false);
+}
+
+function heldText(h) {         /* what is wrong, in one line */
+	if (h.state === 'restart')
+		return /^gpon\./.test(h.why) ? _('Restart the module: %s takes effect at a start only.').format(h.why) : _('Restart the module to apply the corrected settings.');
+	return (h.line ? _('/etc/config/gpon, line %d: %s').format(h.line, h.why) : '/etc/config/gpon: ' + h.why);
+}
+
+/* a settings page without settings: this box in place of the form, no save buttons */
+function settingsNotice(page) {
+	page.handleSave = page.handleSaveApply = page.handleReset = null;
+	return L.resolveDefault(callStatus(), {}).then(function(st) {
+		const h = (st && st.settings_held) || null, gone = !!(h && !h.line && h.state !== 'restart');
+		return E('div', {}, [ notice('err', [
+			E('p', {}, [ h ? heldText(h) : _('/etc/config/gpon cannot be read.') ]),
+			E('p', {}, [ h ? _('The module runs on default settings and keeps the PON line down: nothing goes out to the operator.')
+				: _('The module keeps running on the settings it read before.') ]),
+			gone ? E('p', {}, [ _('Over SSH, put the shipped file back and restart the module:'), ' ', E('code', {}, [ 'cp /rom/etc/config/gpon /etc/config/gpon && reboot' ]) ])
+				: h ? E('p', {}, [ _('Correct the file over SSH and save it: its settings then apply without a restart.') ])
+				: E('p', {}, [ _('Over SSH, this names the line:'), ' ', E('code', {}, [ 'uci show gpon' ]), '. ', _('Correct it, then run:'), ' ', E('code', {}, [ 'reload_config' ]) ])
+		], { title: _('The settings file cannot be used') }) ]);
+	});
 }
 
 function details(summary, content, o) {
@@ -3425,6 +3473,7 @@ return baseclass.extend({
 	slotKindText: slotKindText,
 	secret: secret,
 	rebootText: rebootText,
+	bootSettings: bootSettings,
 	oltText: oltText,
 	kvTable: kvTable,
 	notify: notify,
@@ -3443,6 +3492,9 @@ return baseclass.extend({
 	lightTable: lightTable,
 	riskBadge: riskBadge,
 	notice: notice,
+	loadSettings: loadSettings,
+	heldText: heldText,
+	settingsNotice: settingsNotice,
 	details: details,
 	switchCtl: switchCtl,
 	isExpert: isExpert,

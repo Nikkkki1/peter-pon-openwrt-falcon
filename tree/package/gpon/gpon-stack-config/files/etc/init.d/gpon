@@ -1,6 +1,10 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-START=21
+
+# START=13: before everything the PON line does not need. omcid (omcid.sh, 14) starts right after this script; the firewall (19),
+# the network service (20), the LCT address (gpon_lct, 21) and the daemons follow. So nothing here may ask the network service
+# for anything: it does not run yet.
+START=13
 USE_PROCD=1
 
 CO=config_onu

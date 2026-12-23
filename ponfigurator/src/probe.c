@@ -19,7 +19,6 @@
 #define IDENT_OPTIONS "gpon.onu.nSerial gpon.onu.ploam_password gpon.onu.omci_loid gpon.onu.omci_lpwd network.host_dev.macaddr"
 
 #define T_CMD 20000u               /* one small read */
-#define T_PART 120000u             /* one partition (at most 1 MiB, over a slow link) */
 
 void facts_error(struct facts *f, const char *code)
 {
@@ -78,7 +77,7 @@ static void dev_of(const char *mtd, size_t len, const char *name, char *out, siz
 static int part(struct transport *t, struct facts *f, int i, const char *dev)
 {
 	f->r[i].ran = true;
-	int rc = tr_fetch(t, dev, &f->r[i].out, T_PART);
+	int rc = tr_fetch(t, dev, &f->r[i].out);
 	if (rc == -1) {
 		facts_error(f, "connection_lost");
 		return -1;

@@ -10,6 +10,8 @@
                      → the script's own plan → one confirmation → progress (the step records) → the closing
        4 setup     → network · password · identity, each value's state shown as set / not set, never its value unless revealed
        5 done      → what was written, the way back, the link to the module's own interface
+     The run's progress is ONE box (data-progress): the wiring puts it where the job that runs was started (data-progress-at),
+     and fills it from the job's "bar" — its words are the program's, the same as the console's.
      Rules the wiring keeps:
        · nothing that writes is enabled before its panel shows what will be written;
        · a private value (password, serial, PLOAM password, LOID, LOID password, MAC) is a password input with a reveal
@@ -87,6 +89,7 @@
 		<button data-do="to-switch" hidden>Switch image…</button>
 		<button class="quiet" data-do="to-connect">Another module</button>
 	</div>
+	<div data-progress-at="module"></div>
 </section>
 
 <!-- 3 ─────────────────────────────────────────────────────────── install -->
@@ -94,8 +97,9 @@
 	<h2 data-install-title>Install</h2>
 	<p class="lead" data-install-lead>Choose the release you downloaded. The program checks every file in it before use.</p>
 	<!-- the lead follows the stage: choose (above) · plan: "Review the plan below. Nothing on the module has been changed yet." ·
-	     run: "Writing to the module." · its end: "The installation is complete." / "The installation stopped." (a switch: "The image
-	     switch is complete." / "The image switch stopped.") · the connection lost: "Writing to the module." and the power line stays -->
+	     run: "The installation is running." · its end: "The installation is complete." / "The installation stopped." (a switch: "The image
+	     switch is running." / "… is complete." / "… stopped.") · the connection lost: "The connection to the module was lost." and
+	     the power line -->
 
 	<div data-stage="choose">
 		<div data-where-block hidden><h3>Install into</h3><div class="choices" data-where-choices></div></div>   <!-- radios: only what this module allows -->
@@ -107,6 +111,7 @@
 			<span class="hint" data-backup-hint>A new, empty folder on this computer. The backup is the only copy of this module's calibration and identity: keep it, and do not share it.</span></div>
 		<div class="notice" data-install-refused hidden></div>   <!-- a refusal: the script's sentence + <code class="cmd"> its one command -->
 		<div class="actions"><button class="primary" data-do="plan" disabled>Show the plan</button><button class="quiet" data-do="to-module">Back</button></div>
+		<div data-progress-at="choose"></div>                    <!-- while the plan is made: the backup, the image sent, the plan -->
 	</div>
 
 	<div data-stage="plan" hidden>
@@ -131,9 +136,9 @@
 	</div>
 
 	<div data-stage="run" hidden>
-		<p class="power" data-power>Do not power off the module.</p>
+		<div data-progress-at="run"></div>
+		<p class="power" data-power hidden>Do not power off the module.</p>   <!-- the connection lost: the module may still be writing -->
 		<ul class="steps" data-steps></ul>                        <!-- one <li> per step record: class run → ok | fail; text = the plan's words for that step -->
-		<p class="state" data-wait hidden></p>                    <!-- "Waiting for the module at 192.168.1.1 … 0:42 of 10:00" -->
 		<div class="notice bad" data-lost hidden></div>           <!-- connection lost before the end: last step seen, what the plan's way back says, "Look at the module" -->
 		<div class="notice" data-run-end hidden></div>            <!-- the script stopped (its end record: rc 1) or refused: its heading, Now, Next, the way back -->
 		<div class="actions" data-run-actions hidden><button class="primary" data-do="after-run">Continue</button></div>
@@ -144,6 +149,7 @@
 <section class="panel" data-panel="setup" hidden>
 	<h2>Set up</h2>
 	<p class="lead" data-setup-lead>Only what you fill in is changed. An empty field leaves that setting as it is.</p>   <!-- "These settings belong to image N, the one running now. …" -->
+	<div data-progress-at="setup-open"></div>
 
 	<h3>Network</h3>
 	<div class="field"><label for="s-ipaddr">Address</label><input type="text" id="s-ipaddr" data-key="ipaddr" autocomplete="off" spellcheck="false">
@@ -172,6 +178,7 @@
 	<div class="notice" data-setup-moved hidden></div>            <!-- "The module now answers on <address>." or, if it could not be reached there: what was stored and how to reach it -->
 	<ul class="steps" data-setup-result hidden></ul>              <!-- per changed setting: "stored and read back" -->
 	<div class="actions"><button class="primary" data-do="apply">Apply</button><button class="quiet" data-do="skip-setup">Skip</button></div>
+	<div data-progress-at="setup"></div>
 </section>
 
 <!-- 5 ─────────────────────────────────────────────────────────── done -->
@@ -205,6 +212,17 @@
 	<div data-about="licences"></div>                             <!-- each licence text in a <details> -->
 	<div class="actions"><button type="button" data-do="about-back">Back</button></div>
 </section>
+
+<!-- the run's progress: moved to the data-progress-at of the job that runs -->
+<div class="progress" data-progress hidden>
+	<div class="head"><p class="title" data-p="title"></p><span class="time" data-p="time"></span>
+		<button type="button" class="quiet stop" data-do="stop-job" hidden>Stop</button></div>   <!-- only while nothing is written -->
+	<div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><span class="fill"></span><span class="rest"></span></div>
+	<p class="detail" data-p="detail"></p>                       <!-- "4.2 of 6.0 MB" · "0:42 in this step" · "waiting for the module, 0:23" -->
+	<p class="near" data-p="note"></p>                           <!-- a limit that is near: what happens then -->
+	<p class="fixed" data-p="fixed"></p>                         <!-- "Only reading. You can stop at any time." · "Writing to the module's flash. …" -->
+	<span class="sr" role="status" data-p="say"></span>          <!-- for a screen reader: each step once, and that the module is waited for -->
+</div>
 
 </main>
 </div>

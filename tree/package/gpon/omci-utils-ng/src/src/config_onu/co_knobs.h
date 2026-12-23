@@ -30,11 +30,12 @@ void co_knob_host_link(void);
 /* the LCT VLAN (network.lct.vlan / vlan_id) against the driver's own `lanplvcg 0`: written only when it differs */
 void co_knob_lct_vlan(void);
 /* the LCT interface's device as netifd uses it (netifd's answer; without one, netifd's rule over the configuration:
- * device, else ifname's first word); "" = none. at_boot: wait up to 10 s for netifd's object first */
+ * device, else ifname's first word); "" = none. at_boot: netifd is not started yet and not asked, its rule is read over the configuration */
 void co_lct_device(char *dev, size_t cap, bool at_boot);
 struct co_lct_mac_target { char dev[64], port[64], raw[18]; u8 mac[6]; };
 bool co_lct_mac_target(struct co_lct_mac_target *t, bool at_boot);
 bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce);
+bool co_host_mac_boot(void);           /* the boot: the host netdev's configured MAC, before omcid and netifd (false: not set) */
 void co_knob_lct_mac(void);
 
 void co_knobs_apply(void);

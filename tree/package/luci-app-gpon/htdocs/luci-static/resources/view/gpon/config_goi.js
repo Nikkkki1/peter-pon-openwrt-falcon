@@ -94,7 +94,7 @@ function vGoi(section_id, value) {
 return view.extend({
 	load: function() {
 		return Promise.all([
-			uci.load('gpon'),
+			gpon.loadSettings(),
 			L.resolveDefault(gpon.callGoi(), {})
 		]);
 	},
@@ -219,6 +219,8 @@ return view.extend({
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const goi = data[1] || {};
 		const present = !!goi.present;
 		let m, s, o;

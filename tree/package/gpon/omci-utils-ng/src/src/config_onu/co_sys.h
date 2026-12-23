@@ -48,10 +48,11 @@ int co_uci_commit(const char *arg);   /* < 0 = NOT saved (logged; -ENOSPC: an op
  * pending delta applied first), written atomically or not at all; the op queue is not involved. < 0 = NOT saved (logged);
  * *changed (may be NULL) = the file was rewritten. `edit` may run more than once (a retry with a larger arena). */
 int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *changed);
-/* 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX) */
+/* 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX;
+ * gpon alone: -ENODATA for a file without the section 'onu') */
 int co_uci_pkg_err(const char *pkg);
-/* the same, and where an unparsable file stops: *line its 1-based line (0 = not a parse error), *why the parser's reason (a
- * static string, NULL = none) — never the line's text */
+/* the same, and where an unparsable file stops: *line its 1-based line (0 = not a parse error), *why the parser's reason, or
+ * what a file that loads lacks (a static string, NULL = none) — never the line's text */
 int co_uci_pkg_err_at(const char *pkg, int *line, const char **why);
 /* the bring-up said in its one line that gpon cannot be read; _quiet: true while that holds for `pkg` (a line that would only
  * repeat the cause is not written) */

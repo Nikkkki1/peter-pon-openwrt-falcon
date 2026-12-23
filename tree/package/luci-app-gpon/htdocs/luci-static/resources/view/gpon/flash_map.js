@@ -121,7 +121,7 @@ function injectStyle() {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode() ]);
+		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode(), L.resolveDefault(gpon.callStatus(), null) ]);
 	},
 
 	/* ---------------------------------------------------------------- the map */
@@ -177,8 +177,10 @@ return view.extend({
 			kids.push(E('h3', {}, [ _('U-Boot — the boot loader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'uboot_env') {
-			kids.push(E('h3', {}, [ _('env — the boot settings') ]),
-				this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
+			kids.push(E('h3', {}, [ _('env — the boot settings') ]));
+			if (this.boot)
+				kids.push(E('p', { 'data-boot-settings': this.boot.level }, [ E('strong', {}, [ this.boot.title ]), E('br'), this.boot.text ]));
+			kids.push(this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
 			const row = [ dl ];
 			if (this.expert)
 				row.push(E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/gpon/uboot') },
@@ -447,7 +449,9 @@ return view.extend({
 		this.ft = ppf.tools({ running: running, slotText: function(s) { return 'image' + s; },
 			onAttention: function(a) { self.select(a === 'env' ? 'uboot_env' : a); } });
 		const other = (part(m, 'image1') && !part(m, 'image1').alias_of) ? ((running === 0) ? 'image1' : 'image0') : 'image0';
-		this.sel = (running == null) ? null : other;
+		/* what the boot settings' copies need: said in env's panel, which is then the one open */
+		this.boot = gpon.bootSettings((data[2] || {}).boot_settings);
+		this.sel = (this.boot && part(m, 'uboot_env')) ? 'uboot_env' : (running == null) ? null : other;
 		if (this.expert && this.map)
 			this.ft.envArea();
 

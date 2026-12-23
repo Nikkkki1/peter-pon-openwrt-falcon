@@ -76,6 +76,10 @@ struct uenv {
 	 * not fit): a refusal, nothing written. true after an error = a failed write (the media was touched; the return code and
 	 * uenv's contract say which copy both readers use). */
 	bool touched;
+	bool resync;           /* the last uenv_setvars changed no value: it only made the copy not in use equal to the other again
+	                        * (UENV_SYNC_COPIES). Tried once: the next start does it again */
+	u32 tries;             /* how often the last write erased and wrote its copy (0: it wrote nothing) */
+	u32 erase_ms;          /* its longest erase */
 	int lockfd;
 	const char *lockpath;
 };

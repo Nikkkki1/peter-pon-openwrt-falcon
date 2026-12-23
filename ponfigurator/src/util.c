@@ -5,6 +5,7 @@
  * lib/sha256 (the identification core's own).
  */
 #include "ponf.h"
+#include "thr.h"
 #include "sha256/sha256.h"
 #include <mbedtls/md5.h>
 #include <mbedtls/entropy.h>
@@ -49,6 +50,41 @@ void *xrealloc(void *p, size_t n)
 	if (!p)
 		die(RC_FAIL, "out of memory");
 	return p;
+}
+
+struct start {
+	void (*fn)(void *arg);
+	void *arg;
+};
+
+#ifdef _WIN32
+static DWORD WINAPI thread_main(LPVOID a)
+#else
+static void *thread_main(void *a)
+#endif
+{
+	struct start s = *(struct start *)a;
+	free(a);
+	s.fn(s.arg);
+	return 0;
+}
+
+bool thread_start(void (*fn)(void *arg), void *arg)
+{
+	struct start *s = xmalloc(sizeof *s);
+	*s = (struct start){ fn, arg };
+#ifdef _WIN32
+	HANDLE h = CreateThread(NULL, 0, thread_main, s, 0, NULL);
+	bool ok = h != NULL;
+	if (h)
+		CloseHandle(h);
+#else
+	pthread_t t;
+	bool ok = !pthread_create(&t, NULL, thread_main, s) && !pthread_detach(t);
+#endif
+	if (!ok)
+		free(s);
+	return ok;
 }
 
 char *xstrdup(const char *s)

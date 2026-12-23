@@ -12,9 +12,11 @@
  * never compared with a stored one and never stored.
  * A COMMAND: one session channel, `exec`, stdin written while stdout / stderr are read (a large upload and a chatty command never
  * block each other), end of file after the last stdin byte, then the exit status. On the time limit the channel is closed
- * (dropbear then ends the command with SIGHUP) and the result says timed_out.
+ * (dropbear then ends the command with SIGHUP) and the result says timed_out. Bytes count as sent once the module's side of the
+ * channel has room for them, so what is said to have gone is at most that window ahead of what the module has taken.
  */
 #include "tr.h"
+#include "bar.h"
 #include <libssh2.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,9 +50,9 @@ static bool ssh_wait(struct ssh *h, uint64_t deadline)
 	uint64_t now = now_ms();
 	if (now >= deadline)
 		return false;
-	unsigned left = (unsigned)(deadline - now);
+	unsigned left = deadline - now < 200 ? (unsigned)(deadline - now) : 200;
 	int dir = libssh2_session_block_directions(h->ses);
-	net_wait(h->s, dir & LIBSSH2_SESSION_BLOCK_INBOUND || !dir, dir & LIBSSH2_SESSION_BLOCK_OUTBOUND, left < 200 ? left : 200);
+	net_wait(h->s, dir & LIBSSH2_SESSION_BLOCK_INBOUND || !dir, dir & LIBSSH2_SESSION_BLOCK_OUTBOUND, left);
 	return true;
 }
 
@@ -91,11 +93,11 @@ static void ssh_close(struct transport *t)
 	t->impl = NULL;
 }
 
-static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t inlen, unsigned timeout_ms, tr_sink sink,
-		   void *sctx, struct tr_res *r)
+static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t inlen, unsigned timeout_ms, unsigned still_ms,
+		   tr_sink sink, void *sctx, struct tr_res *r)
 {
 	struct ssh *h = t->impl;
-	uint64_t dl = now_ms() + timeout_ms;
+	uint64_t dl = timeout_ms ? now_ms() + timeout_ms : UINT64_MAX;
 	LIBSSH2_CHANNEL *ch;
 	int rc;
 
@@ -118,8 +120,9 @@ static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t 
 		return -1;
 	}
 	size_t sent = 0;
-	bool eof_sent = false, stop = false;
+	bool eof_sent = false, stop = false, ended = false;
 	char b[32768];
+	uint64_t moved = now_ms();
 	for (;;) {
 		bool progress = false;
 		if (!eof_sent && sent < inlen) {
@@ -127,6 +130,7 @@ static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t 
 			if (w > 0) {
 				sent += (size_t)w;
 				progress = true;
+				bar_bytes(BAR_SENT, (size_t)w);
 			} else if (w != LIBSSH2_ERROR_EAGAIN) {
 				ssh_errmsg(t, h, "sending to the module failed");
 				t->lost = true;
@@ -149,6 +153,7 @@ static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t 
 			ssize_t n;
 			while ((n = libssh2_channel_read_ex(ch, stream ? SSH_EXTENDED_DATA_STDERR : 0, b, sizeof b)) > 0) {
 				progress = true;
+				bar_bytes(stream ? BAR_NONE : BAR_GOT, (size_t)n);
 				if (stream)
 					buf_add(&r->err, b, (size_t)n);
 				else if (sink) {
@@ -170,21 +175,31 @@ static int ssh_run(struct transport *t, const char *cmd, const void *in, size_t 
 			break;
 		if (libssh2_channel_eof(ch) && eof_sent)
 			break;
+		if (tr_stopped(t)) {
+			ended = true;
+			break;
+		}
 		if (now_ms() >= dl) {
 			r->timed_out = true;
 			break;
 		}
-		if (!progress)
+		if (progress)
+			moved = now_ms();
+		else if (still_ms && now_ms() - moved >= still_ms) {
+			tr_still(t, still_ms);
+			libssh2_channel_free(ch);
+			return -1;
+		} else
 			ssh_wait(h, dl);
 	}
-	if (r->timed_out || stop) {
+	if (r->timed_out || stop || ended) {
 		/* abandon the command: close our side and free the channel without waiting for the module's answer */
 		uint64_t cdl = now_ms() + 1000;
 		while (libssh2_channel_close(ch) == LIBSSH2_ERROR_EAGAIN && ssh_wait(h, cdl))
 			;
 		libssh2_channel_free(ch);
 		r->rc = -1;
-		return 0;
+		return ended ? -1 : 0;
 	}
 	uint64_t cdl = now_ms() + h->timeout_ms;
 	while ((rc = libssh2_channel_close(ch)) == LIBSSH2_ERROR_EAGAIN && ssh_wait(h, cdl))

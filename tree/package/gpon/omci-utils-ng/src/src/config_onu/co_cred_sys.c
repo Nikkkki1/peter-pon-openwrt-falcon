@@ -170,6 +170,9 @@ int co_cred_boot_check(void)
 	struct co_cred_cmp cmp;
 	int rc = 0;
 
+	/* settings that cannot be used say nothing about the credentials: compared once they load again (config_onu.c hold_release) */
+	if (co_uci_pkg_err("gpon")) return 0;
+
 	/* once per boot: the marker lives in RAM (/var/run), created exclusively — two omcid starts cannot both compare */
 	int fd = open(CRED_MARK, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
 	if (fd < 0) fd = -errno;

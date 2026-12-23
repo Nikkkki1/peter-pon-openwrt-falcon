@@ -377,10 +377,19 @@ int co_uci_load_own(const char *pkg, ucf_pkg *p, struct arena *a, struct ucf_big
 	return ucf_load_grow(p, a, pkg, g_uc_dirs, b);
 }
 
+/* a gpon package without the section 'onu', which holds the module's identity, is no configuration: an empty file, the zeros a write
+ * leaves that a full flash or a power cut ended (both parsers stop at a zero byte), or one of these that got another section since.
+ * Every image ships the section; an original firmware's file, which has none, gets it from gpon_config_migrate before the first start. */
+static int pkg_usable(const char *pkg, const ucf_pkg *p)
+{
+	return str_eq(pkg, "gpon") && !ucf_find_sec(p, "onu") ? -ENODATA : 0;
+}
+
 int co_uci_pkg_err(const char *pkg)
 {
 	int err = 0;
-	return uc_get(pkg, &err) ? 0 : (err ? err : -EIO);
+	const ucf_pkg *p = uc_get(pkg, &err);
+	return p ? pkg_usable(pkg, p) : (err ? err : -EIO);
 }
 
 int co_uci_pkg_err_at(const char *pkg, int *line, const char **why)
@@ -389,7 +398,12 @@ int co_uci_pkg_err_at(const char *pkg, int *line, const char **why)
 	*line = 0;
 	*why = NULL;
 	g_uc_bad.pkg[0] = 0;
-	if (uc_get(pkg, &err)) return 0;
+	const ucf_pkg *p = uc_get(pkg, &err);
+	if (p) {
+		err = pkg_usable(pkg, p);
+		if (err && p->secs) *why = "it has no section 'onu'";
+		return err;
+	}
 	if (str_eq(g_uc_bad.pkg, pkg)) {
 		*line = g_uc_bad.line;
 		*why = g_uc_bad.why;

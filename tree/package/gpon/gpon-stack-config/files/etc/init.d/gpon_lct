@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# The LCT interface's address, after the network service's start (20): `config_onu boot lct` takes the address the boot loader
+# handed over (`ip=`) into network.lct, has netifd apply it, and keeps the U-Boot environment equal to network.lct. It is apart
+# from the bring-up (/etc/init.d/gpon, 13) so that omcid does not wait for the network service. boot() only: by hand it would
+# take the boot loader's address back over a changed one.
+START=21
+
+# `1000>&-` as in /etc/init.d/gpon: a child never holds the lock procd's scripts take
+boot() {
+	config_onu boot lct --at-boot 1000>&-
+}
+
+start() {
+	return 0
+}

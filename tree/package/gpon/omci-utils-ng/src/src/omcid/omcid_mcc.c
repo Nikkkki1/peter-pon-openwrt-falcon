@@ -2314,16 +2314,29 @@ static int port_of(struct omci_ctx *ctx, u16 me_id, u8 *port)
 	return *port < OMCID_MCC_PORTS ? 0 : OMCI_API_NOT_FOUND;   /* "Bounds error (port_idx > MCC_PORT_MAX - 1)" -> -2 */
 }
 
+static void port_forget(struct omci_ctx *ctx, u8 port)
+{
+	flw_cleanup(ctx, &mcc.port[port]);
+	rl_delete(&mcc.port[port]);
+	mcc.port[port].join = mcc.port[port].exce = 0;
+}
+
 int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id)
 {
 	u8 port;
 	int rc = port_of(ctx, me_id, &port);
 	if (rc != 0)
 		return rc;
-	flw_cleanup(ctx, &mcc.port[port]);
-	rl_delete(&mcc.port[port]);
-	mcc.port[port].join = mcc.port[port].exce = 0;
+	port_forget(ctx, port);
 	return 0;
+}
+
+/* every port's groups, at a MIB teardown. A port's own reset (the shutdown's mcc_port_reset) goes through its ME 310 alone, so on a line whose OLT makes no subscriber a group the router joined before a MIB reset was
+ * still counted, and still held in the multicast table, under the MIB built after it. A port with no group: nothing is written */
+void omci_mcc_ports_forget(struct omci_ctx *ctx)
+{
+	for (u8 p = 0; p < OMCID_MCC_PORTS; p++)
+		port_forget(ctx, p);
 }
 
 static int flow_control(struct omci_ctx *ctx, u8 port, bool add, bool is_static, const struct omci_mcc_flow *fl)

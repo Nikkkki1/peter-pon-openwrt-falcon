@@ -3033,6 +3033,8 @@ static const char *const OMNG_TOOL[][2] = { { "monitor.json", "monitor" }, { "sf
                                             { "cred_change.json", "cred_change" },   /* did a GPON credential
                                                                                   change since the previous boot — booleans only, all
                                                                                   diagnostic: kept in both consent modes */
+                                            { "uboot_env.json", "uboot_env" },   /* the U-Boot environment's copies and this start's
+                                                                                  writes of it: all diagnostic */
                                             { "omcid.json", "omcid" },         /* OUR omcid's configuration as applied and
                                                                                   the MIB it built: template,
                                                                                   transforms, sources */
@@ -7757,6 +7759,8 @@ static void st_omng(void)
 	   "omci-ng: agent.json (the agent API's experiments) maps to its schema tool; every tool fits the cache");
 	st(omng_tool("cred_change.json") && !strcmp(omng_tool("cred_change.json"), "cred_change") && !omng_skip("cred_change.json"),
 	   "omci-ng: cred_change.json (did a credential change since the previous boot) maps to its schema tool and is collected");
+	st(omng_tool("uboot_env.json") && !strcmp(omng_tool("uboot_env.json"), "uboot_env") && !omng_skip("uboot_env.json"),
+	   "omci-ng: uboot_env.json (the boot loader settings' copies and writes) maps to its schema tool and is collected");
 	st(strips1 == 4 && strips2 == 0 && m2.s && strstr(m2.s, "tick\":4242") && strip_compiles == 2,
 	   "omci-ng: the stripper runs only for a file that changed (4, then 0); the schema is compiled once per consent mode (2 for the three passes)");
 	{   /* a file replaced by rename (a new inode) is stripped again */

@@ -27,6 +27,7 @@ struct omci_mcc_flow_range {   /* stock mcc_mc_flow_range {cvid, svid, {da_s, da
  * monitor type, an ioctl's error, -4 no free entry). */
 int omci_mcc_vlan_mode_set(struct omci_ctx *ctx, u8 mode);
 u8 omci_mcc_vlan_mode_get(void);   /* the mode last set (omcid_me_mcast.c's mode rule sets it again only on a change) */
+void omci_mcc_ports_forget(struct omci_ctx *ctx);                           /* every port's groups: a MIB teardown */
 int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id);
 int omci_mcc_port_static_flow_create(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);
 int omci_mcc_port_static_flow_delete(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);

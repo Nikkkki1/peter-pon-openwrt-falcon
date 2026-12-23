@@ -333,6 +333,8 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		/* an ME 171 of the OLT's naming a LAN whose ext-VLAN slot a LOCAL one of ours holds takes it back first */
 		if (m.class_id == 171 && (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_SET))
 			omcid_place_olt_ev(ctx, mib, em.action, em.instance, em.content, em.content_len);
+		if (m.class_id == 78 && m.action == OMCI_ACT_CREATE)
+			omcid_place_olt_78(ctx, mib, em.instance, em.content, em.content_len);
 		/* TV281: an ME 47 of the OLT's making a TP-6 port of an ME 281 takes it back from the LOCAL one a service profile
 		 * pointer gave that TP — before its update programs the GEM port */
 		if (m.class_id == 47 && (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_SET))
@@ -409,7 +411,7 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		if (view)
 			omcid_overlay_view_end(me);
 		if (oset)
-			omcid_overlay_set_end(mib_me_find(mib, em.class_id, em.instance));
+			omcid_overlay_set_end(mib_me_find(mib, em.class_id, em.instance), hr == OMCI_MR_OK);
 		/* what the default policy HELD for this ME (a value its class refused): read by an OLT Get, ended
 		 * by a Set the class accepts or by its Delete */
 		if (olt && me != &transient)

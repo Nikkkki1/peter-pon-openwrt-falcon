@@ -64,6 +64,19 @@ That backup folder is the only other copy of the module's laser calibration and 
 password and MAC address. **Keep it, keep a second copy, and do not share it.** Without the calibration the module's
 laser does not work, and no other module's calibration can replace it.
 
+## While it works
+
+A bar shows how far the backup or the installation is: the step, how much of it is done, and the time so far. It moves only
+by what is really done. A step that cannot be measured, such as the module writing its flash or restarting, shows a moving
+stripe and the time it has taken. When the module has been silent for 15 seconds, the program says so and goes on counting. A
+copy in which nothing has moved for a minute is given up, and the program says why.
+
+Under the bar one line says what is happening to the module: only reading, or writing to its flash. **While it writes, do not
+restart or unplug the module, however long a step takes.**
+
+While it only reads you can stop it: *Stop* beside the bar, or Ctrl-C on the console. What it had sent into the module's memory
+is removed, and a backup folder it had begun is not complete: give a new one next time.
+
 ## If the connection drops during a run
 
 Once confirmed, the installation runs on the module itself. A dropped connection does not stop it, and the program
@@ -102,7 +115,7 @@ been run on the real thing, it says so where it matters.
 | board | run on |
 |---|---|
 | Huawei MA5671A | a real module: upgrade in place, the other image, both images, the image switch, set-up, and a cross-flash from the vendor's firmware line |
-| Nokia G-010S-A | not yet |
+| Nokia G-010S-A | an installation on a real module, by a user, in ten minutes |
 | Zyxel PMG3000-D20B | not yet |
 
 | program for | run on |

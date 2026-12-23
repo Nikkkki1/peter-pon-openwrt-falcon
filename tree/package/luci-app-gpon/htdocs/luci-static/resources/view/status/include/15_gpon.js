@@ -17,7 +17,7 @@ const IDS = [ 'pon.state', 'pon.prev_state', 'pon.los', 'optic.rx_nw', 'optic.tx
 	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state', 'pon.ds_cap_kbps' ];
 const callClockSync = rpc.declare({ object: 'luci.gpon', method: 'clock_sync', params: [ 'epoch' ] });
 const RX_LO = -36, RX_HI = -5;
-const DETAILS_MS = 60000;
+const DETAILS_MS = 60000, HELD_MS = 10000;    /* `status` is asked again: sooner while the PON line is held down */
 
 /* stock's router-oriented boxes, by the msgids luci-mod-status gives them (30_network.js, 40_dhcp.js). They are looked up through
  * an alias of _() on purpose: the strings belong to luci-mod-status's catalogue, and a copy in ours would be a second
@@ -253,10 +253,15 @@ const card = {
 			return l.indexOf('err') >= 0 ? 'err' : l.indexOf('warn') >= 0 ? 'warn' : l.indexOf('ok') >= 0 ? 'ok' : (l.some(function(x) { return x; }) ? 'unknown' : null);
 		};
 		const R = this.rows, st = v['pon.state'];
-		const lineDown = !!(this.status && this.status.line_down);   /* the owner's switch (gpon.onu.line) */
+		const held = (this.status && this.status.settings_held) || null;            /* the settings file could not be used at the start */
+		const fs = (!held && this.status && this.status.failsafe_held) || null;    /* the delay before registering runs (or did, when status was read) */
+		const wait = fs ? Math.ceil(fs.left_s - (Date.now() - this.statusAt) / 1000) : 0;
+		const lineDown = !held && !fs && !!(this.status && this.status.line_down);   /* the owner's switch (gpon.onu.line) */
 		R.state.node.setAttribute('data-state', this.down ? 'down' : (typeof st === 'number' ? 'O' + st : 'unknown'));   /* the probes' key */
-		put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st, lineDown),
-			this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
+		put(R.state, held ? 'err' : wait > 0 ? 'warn' : H('pon.state'), held ? (held.state === 'restart' ? _('Restart the module') : _('Settings file not usable'))
+			: wait > 0 ? _('Waiting, %d s left').format(wait)
+			: (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st, lineDown),
+			held ? (held.state === 'restart' ? _('to apply the corrected settings') : gpon.heldText(held)) : wait > 0 ? _('Delay before registering') : this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
 		/* light: the Connection page's words (lightQuality) */
 		const rx = v['optic.rx_nw'], rl = H('optic.rx_nw'), sd = ppm.side('optic.rx_nw', rx);
 		const word = rx === 0 || v['pon.los'] === 1 ? _('no light') : rl === 'ok' ? _('good') : rl === 'warn' ? _('weak but usable') :
@@ -288,6 +293,10 @@ const card = {
 		const S = this.status;
 		while (this.det.firstChild) this.det.removeChild(this.det.firstChild);
 		if (S) {
+			if (held && held.state !== 'restart') this.det.appendChild(E('span', {}, [ E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('The PON line is held down: what to do') ]) ]));
+			const bs = gpon.bootSettings(S.boot_settings);
+			if (bs) this.det.appendChild(E('span', { 'data-boot-settings': S.boot_settings.state }, [
+				E('a', { 'href': L.url('admin/gpon/connection') }, [ bs.title ]) ]));
 			this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
 			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + S.active_bank ]));
 			if (S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
@@ -312,7 +321,7 @@ return baseclass.extend({
 			L.resolveDefault(callClockSync(Math.round(Date.now() / 1000)), null);
 		}
 		return Promise.all([ P.latest('pon.state') ? null : P.tick(), card.release() ]).then(function() {
-			if (card.status && Date.now() - card.statusAt < DETAILS_MS)
+			if (card.status && Date.now() - card.statusAt < ((card.status.settings_held || card.status.failsafe_held) ? HELD_MS : DETAILS_MS))
 				return null;
 			return L.resolveDefault(gpon.callStatus(), null).then(function(st) {
 				if (st) {

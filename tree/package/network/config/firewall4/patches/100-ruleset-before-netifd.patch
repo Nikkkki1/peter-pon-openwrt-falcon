@@ -1,0 +1,140 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] firewall4: a ruleset loaded before netifd covers the configured interfaces' devices
+
+OpenWrt starts the firewall (19) before netifd (20): no interface comes up without a ruleset. That first ruleset, however,
+knows no interface: fw4 asks netifd over ubus which device each network has, and with no answer every zone is left without a
+device, so each interface is refused by the default policy until its own ifup has reloaded the firewall, a full compile (over a
+second on this module). fw4 now reads what netifd will report, the device of each interface, from /etc/config/network
+when netifd does not answer. With netifd running nothing changes, and an ifup still reloads when addresses or devices differ
+from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
+
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -640,6 +640,30 @@ return {
+ 		return state;
+ 	},
+ 
++	// MA5671A: the first load of a boot runs before netifd (START 19, 20), so that no interface is up without a ruleset. The
++	// view netifd will give of each interface is then read from its configuration: the device, which is what puts an interface
++	// into its zone. The ifup of an interface compares and reloads as before.
++	read_uci_networks: function() {
++		let cursor = uci.cursor(),
++		    devices = {}, networks = {};
++
++		cursor.load("network");
++		cursor.foreach("network", "interface", s => {
++			devices[s[".name"]] = to_array(s.device)[0] ?? to_array(s.ifname)[0] ?? "";
++		});
++
++		for (let name, device in devices) {
++			// an alias (@name) has the device of the interface it names
++			for (let i = 0; i < 8 && substr(device, 0, 1) == "@"; i++)
++				device = devices[substr(device, 1)] ?? "";
++
++			if (length(device) && substr(device, 0, 1) != "@")
++				networks[name] = { up: false, device, physdev: device };
++		}
++
++		return networks;
++	},
++
+ 	read_ubus: function() {
+ 		let self = this,
+ 		    ifaces, services,
+@@ -743,6 +767,9 @@ return {
+ 				networks[ifc.interface] = net;
+ 			}
+ 		}
++		else {
++			networks = this.read_uci_networks();
++		}
+ 
+ 
+ 		//
+--- /dev/null
++++ b/tests/02_zones/13_networks_before_netifd
+@@ -0,0 +1,84 @@
++Testing that a ruleset loaded before netifd runs (no interface on ubus) covers the devices of the configured
++interfaces: the device option, an alias (@name) by the interface it names, the first legacy ifname; an interface
++without a device and an alias of nothing cover none.
++
++-- Testcase --
++{%
++	let fw4 = require("fw4");
++
++	printf("%.J\n", fw4.read_ubus().networks);
++
++	fw4.load(false);
++
++	for (let zone in fw4.zones())
++		printf("%s: %s\n", zone.name, join(" ", map(zone.match_rules, r => join(" ", r.devices_pos ?? []))));
++%}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{}
++-- End --
++
++-- File ubus/service~get_data~type-firewall.json --
++{}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File uci/network.json --
++{
++	"interface": [
++		{ ".name": "loopback", "device": "lo", "proto": "static" },
++		{ ".name": "lct", "device": "lct0", "proto": "static", "ipaddr": "192.168.1.1" },
++		{ ".name": "host", "device": "host", "proto": "none" },
++		{ ".name": "host6", "device": "@host", "proto": "none" },
++		{ ".name": "old", "ifname": "eth0 eth1", "proto": "none" },
++		{ ".name": "nodev", "proto": "none" },
++		{ ".name": "lost", "device": "@gone", "proto": "none" },
++		{ ".name": "loop", "device": "@loop", "proto": "none" }
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"zone": [
++		{ "name": "lan", "network": [ "lct" ], "input": "ACCEPT" },
++		{ "name": "wan", "network": [ "host", "host6", "nodev", "lost" ], "input": "REJECT" }
++	]
++}
++-- End --
++
++-- Expect stdout --
++{
++	"loopback": {
++		"up": false,
++		"device": "lo",
++		"physdev": "lo"
++	},
++	"lct": {
++		"up": false,
++		"device": "lct0",
++		"physdev": "lct0"
++	},
++	"host": {
++		"up": false,
++		"device": "host",
++		"physdev": "host"
++	},
++	"host6": {
++		"up": false,
++		"device": "host",
++		"physdev": "host"
++	},
++	"old": {
++		"up": false,
++		"device": "eth0",
++		"physdev": "eth0"
++	}
++}
++lan: lct0
++wan: host host
++-- End --

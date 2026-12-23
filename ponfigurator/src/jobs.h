@@ -20,7 +20,11 @@ int jobs_install_plan(const char *address, const char *login, const char *passwo
 /* the confirmation of plan job `plan`: the run's id; -1 busy, -2 no such plan to confirm (refused, a dry run, or another job
  * came in between) */
 int jobs_install_confirm(int plan);
-/* {"id","kind","state":"running|done","rc","error","live":{"steps":[…],"wait":…},"progress":[…],"confirmable","result":…}:
+/* job id asked to end while it only reads (bar.h): false when it does not run, or writes */
+bool jobs_stop(int id);
+/* before the program ends: a job that only reads is stopped and waited for (a few seconds), so that it cleans up behind itself */
+void jobs_quit(void);
+/* {"id","kind","state":"running|done","rc","error","live":{"steps":[…]},"bar":{…},"progress":[…],"confirmable","result":…}:
  * 0, or -1 no such job */
 int jobs_status(int id, struct buf *out);
 

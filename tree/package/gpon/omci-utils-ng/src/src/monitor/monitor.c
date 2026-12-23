@@ -261,7 +261,9 @@ static int cfg_load(void)
 	return r;
 }
 
-static void cfg_maybe_reload(bool force)
+static int spawn_wait(const char *const argv[], u32 timeout_s);
+/* force: whatever the file's signature says · applied: config_onu's reload is behind it (SIGHUP) */
+static void cfg_maybe_reload(bool force, bool applied)
 {
 	struct fsig a, b;
 	fsig_get(P_GPON_CONF, &a);
@@ -272,6 +274,13 @@ static void cfg_maybe_reload(bool force)
 	bool tx_was = M.cfg.txstatus;
 	int r = cfg_load();
 	M.cfg_retry = r == -ETIMEDOUT || r == -EINTR;
+	/* the PON line is held down because the settings could not be used at the start, and the file changed: config_onu applies it as a
+	 * saved change once it can be used (an editor announces nothing). Not when such an
+	 * apply is behind this reload: each would then ask for the next one, without end */
+	if (!applied && access(OMNG_LINE_HOLD_SETTINGS, F_OK) == 0) {
+		static const char *const argv[] = { OMNG_BIN_CONFIG_ONU, "settings_again", NULL };
+		(void)spawn_wait(argv, 20);
+	}
 	if (r != 0 && M.cfg_read) return;                 /* nothing changed: the options in force stay as they are */
 	if (M.cfg.txstatus && !tx_was) {                  /* TX not watched until now: its history is unknown */
 		u32 att = M.tx.attempts;
@@ -1962,7 +1971,7 @@ static void finish_tick(void)
 
 static void on_second(void)
 {
-	cfg_maybe_reload(false);
+	cfg_maybe_reload(false, false);
 	M.los_now = rx_read() ? (M.rx.loss_of_signal ? 1 : 0) : -1;
 	if (M.cfg.sigstatus) los_handle();
 	else los_off();                                       /* switched off = cancelled, never paused */
@@ -1988,7 +1997,7 @@ static void timer_cb(void *ctx, int id) { (void)ctx; (void)id; on_second(); }
 static void sig_cb(void *ctx, int sig)
 {
 	(void)ctx;
-	if (sig == SIGHUP) { LOG(LOG_NOTICE, "[unified_monitor] SIGHUP: reloading gpon config"); cfg_maybe_reload(true); return; }
+	if (sig == SIGHUP) { LOG(LOG_NOTICE, "[unified_monitor] SIGHUP: reloading gpon config"); cfg_maybe_reload(true, true); return; }
 	LOG(LOG_NOTICE, "[unified_monitor] stopping (signal %d)", sig);
 	lct_port_enable("stopping");
 	jobs_kill_all();
@@ -2047,7 +2056,7 @@ int main(int argc, char **argv, char **envp)
 	evloop_init(&M.loop);
 	evloop_on_signal(&M.loop, sig_cb, NULL);
 
-	cfg_maybe_reload(true);
+	cfg_maybe_reload(true, false);
 	status_resume();
 	lct_port_enable("left disabled by the previous monitor");   /* a SIGKILLed or crashed instance's window */
 	char b[128];

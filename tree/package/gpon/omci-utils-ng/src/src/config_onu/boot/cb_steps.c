@@ -459,11 +459,18 @@ int cb_step_onu(void)
 }
 
 
-/* ================================================================================================= P  pin_cfg.sh */
-/* start() { config_onu pins tx los } */
+/* ================================================================================================= T, P  pin_cfg.sh */
+/* start() { config_onu pins tx los }, in two halves: the TX pins (with the pads and the module-present pin) right behind the
+ * optic step, mod_optic's; the LOS pin after the onu step, mod_onu's */
+int cb_step_tx_pins(void)
+{
+	co_pins(CO_PINS_TX, "[pin_cfg]");
+	return 0;
+}
+
 int cb_step_pins(void)
 {
-	co_pins(CO_PINS_TX | CO_PINS_LOS, "[pin_cfg]");
+	co_pins(CO_PINS_LOS, "[pin_cfg]");
 	return 0;
 }
 
@@ -564,7 +571,10 @@ int cb_step_lan(void)
 	return cb_step_rc();
 }
 
-/* ================================================================================================= C  lct.sh */
+/* ================================================================================================= C, D  lct.sh */
+/* lct.sh in two halves, so that omcid starts as soon as the hardware is set up: step C, in the lan stage, is what reaches a
+ * driver or what omcid reads from the kernel (the LCT port's MAC filter, the two netdevs' MACs, the LCT VLAN); step D, the lct
+ * stage, runs after omcid's start and after netifd's (network.lct from `ip=`, netifd told, the env made equal to network.lct). */
 static int uci_child(const char *a1, const char *a2, const char *a3)
 {
 	struct cb_argv a;
@@ -590,25 +600,27 @@ static void lct_mac_cfg_set(void)
 }
 
 
+/* a board whose LCT is a dm9000 on the external bus: its interface is taken up as configured and nothing here is set */
+static bool lct_dm9000(void)
+{
+	static char ebu[256];
+	if (!cb_exists("/proc/cpld/ebu")) return false;
+	cb_cat("/proc/cpld/ebu", ebu, sizeof ebu);
+	return str_startswith(ebu, "Ethernet Controller module");
+}
+
 static void gpon_lct_setup(void)
 {
-	static char ebu[256], cmdline[4096], ip[512], ae[512], ge[512], ne[512], ipaddr[128], gateway[128], netmask[128];
+	static char cmdline[4096], ip[512], ae[512], ge[512], ne[512], ipaddr[128], gateway[128], netmask[128];
 	static char proto[V_CAP], cur[V_CAP], gw_want[V_CAP], gw_mask[V_CAP], gw_ok[32], set[V_CAP + 48];
 	struct cb_argv a;
-	if (cb_exists("/proc/cpld/ebu")) {
-		cb_cat("/proc/cpld/ebu", ebu, sizeof ebu);
-		if (str_startswith(ebu, "Ethernet Controller module")) {
-			cb_out("Found dm9000, don't change config of lct\n");
-			cb_argv_init(&a);
-			cb_arg(&a, "/sbin/ifup");
-			cb_arg(&a, "lct");
-			(void)spawn(&a, CB_T_NET, PROC_INHERIT, PROC_INHERIT);
-			return;
-		}
-		cb_out("No dm9000\n");
+	if (lct_dm9000()) {
+		cb_argv_init(&a);
+		cb_arg(&a, "/sbin/ifup");
+		cb_arg(&a, "lct");
+		(void)spawn(&a, CB_T_NET, PROC_INHERIT, PROC_INHERIT);
+		return;
 	}
-	cb_out("Setup lct\n");
-	lct_mac_cfg_set();
 	if (cb_read("/proc/cmdline", cmdline, sizeof cmdline) < 0) cmdline[0] = 0;
 	(void)omng_cmdline_get(cmdline, "ip", ip, sizeof ip);
 	bool from_reset = false;
@@ -689,6 +701,16 @@ static void gpon_lct_setup(void)
 		 * /etc/config/network */
 		if (!committed) (void)uci_child("commit", "network", NULL);
 	}
+	uget("network.lct", cur, sizeof cur);
+	if (cur[0]) {                                   /* netifd was started just before: it may not be on the bus yet */
+		cb_argv_init(&a);
+		cb_arg(&a, "/bin/ubus");
+		cb_arg(&a, "-t");
+		cb_arg(&a, "10");
+		cb_arg(&a, "wait_for");
+		cb_arg(&a, "network.interface.lct");
+		(void)spawn(&a, CB_T_NET, PROC_NULL, PROC_INHERIT);
+	}
 	cb_argv_init(&a);
 	cb_arg(&a, "/bin/ubus");
 	cb_arg(&a, "call");
@@ -711,17 +733,24 @@ static void gpon_lct_setup(void)
 	} else {
 		cb_out("Interface lct not found\n");
 	}
-	co_knob_lct_vlan();                             /* `config_onu lct_vlan` */
 	co_cmd_lct_env();
 }
 
-/* start(): gpon_lct_setup; [ -f /etc/config/.fttdp ] && the loop-detect MAC on LAN port 0 — lct0's MAC (co_lct_mac_pick; its
+/* start(): gpon_lct_setup's driver half; [ -f /etc/config/.fttdp ] && the loop-detect MAC on LAN port 0 — lct0's MAC (co_lct_mac_pick; its
  * "unresolved" branch could not happen: the resolution always ends on a usable MAC) with lct.sh's verb */
 int cb_step_lct(void)
 {
 	char dev[64], w[8];
 	u8 mac[6];
-	gpon_lct_setup();
+	if (lct_dm9000()) {
+		cb_out("Found dm9000, don't change config of lct\n");
+	} else {
+		if (cb_exists("/proc/cpld/ebu")) cb_out("No dm9000\n");
+		cb_out("Setup lct\n");
+		lct_mac_cfg_set();
+		co_knob_lct_vlan();                     /* `config_onu lct_vlan` */
+	}
+	if (!co_host_mac_boot()) cb_fail();
 	if (!cb_is_reg("/etc/config/.fttdp")) return cb_step_rc();
 	co_lct_mac_pick("lct0", dev, sizeof dev, mac, true);
 	cb_cmd_init(&g_c, GPON_ONU_CLI_DROP);
@@ -732,6 +761,12 @@ int cb_step_lct(void)
 		cb_word(&g_c, w);
 	}
 	(void)cb_onu(&g_c, CB_ONU_LOG);
+	return cb_step_rc();
+}
+
+int cb_step_lct_addr(void)
+{
+	gpon_lct_setup();
 	return cb_step_rc();
 }
 

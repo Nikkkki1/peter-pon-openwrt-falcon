@@ -472,6 +472,8 @@ struct omcid_run {
 	void (*hook)(struct omci_ctx *ctx, const char *what, u16 class_id, u16 instance);
 	/* monotonic milliseconds (the MIB-upload snapshot timeout); NULL = no timeout armed */
 	u64 (*now_ms)(void);
+	/* called right before a start enables the PON line, never for a line that is up already (omcid_laser.h); NULL = nothing */
+	void (*before_line)(struct omci_ctx *ctx);
 };
 
 /* ============================================================== the omci_api context (4 fds)

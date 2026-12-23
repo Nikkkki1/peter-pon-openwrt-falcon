@@ -1878,7 +1878,17 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
         gown = list(r.get("get_own") or [])
         for a in gown:
             presented(a, "get_own")
-        if (gcommon or gbyid or gown) and not (over or (c in alone and isinstance(r["ids"], list))):
+        # the ANI-G of a model without a text: its line is the module's own, but an attribute the module reads live (the received
+        # level, the response time) and the stock ONT answers from its stored row is a shown value over it — of the attributes the
+        # OLT cannot write alone, so that the line stays the one statement of the others
+        line_get = c == 263 and not over and isinstance(r["ids"], list)
+        if line_get:
+            for a in sorted({a for v in [gcommon] + list(gbyid.values()) for a in v}):
+                said = olt_writes(c, a, ctx)
+                if said:
+                    raise Refused("%s get_values: attribute %d is one the OLT can write (%s) — the ANI-G's line states it" % (
+                        where, a, said))
+        if (gcommon or gbyid or gown) and not (over or line_get or (c in alone and isinstance(r["ids"], list))):
             raise Refused("%s: get_values on a row of a class whose instance the module does not hold — a Get value is a shown "
                           "value over the module's own instance (a class decoded in its ids alone, the UNI 11, the VEIP 329)" %
                           where)
@@ -1974,6 +1984,10 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
                 else:
                     e.pop("named", None)
                 e.update(mr.id_values_compiled(ids, common, byid))
+                e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
+                if gown:
+                    e["get_own"] = gown
+            elif line_get:
                 e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
                 if gown:
                     e["get_own"] = gown

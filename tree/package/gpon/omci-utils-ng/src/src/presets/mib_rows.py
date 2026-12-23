@@ -63,7 +63,8 @@ A decode writes TWO documents, never one mixing both:
                     as it too (one stated, the other follows). `get_own` [attr…] (ascending): a Get answers the module's
                     own value there whatever the row uploads (an OEM that uploads a stored value and answers a Get from a
                     live read — the Realtek trio's 263.1). Only on a list row of a class whose instance the MODULE
-                    holds (a class decoded in its ids alone, the UNI 11 / VEIP 329): lib_dist.py refuses it elsewhere.
+                    holds (a class decoded in its ids alone, the UNI 11 / VEIP 329, the ANI-G 263 — of a model without a text only
+                    at an attribute the OLT cannot write): lib_dist.py refuses it elsewhere.
                     A ROW NAMES NO CELL COORDINATE: `values`, `values_by_id` and `per_unit`
                     hold no attribute at a coordinate of ident_cells.COORDS (256.1 / .2 / .4, 257.1 / .2 / .3, 7.I.1-6 — read
                     from that module, never a list of this one's): the cell is the one carrier. split_cells() moves such

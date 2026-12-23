@@ -13,6 +13,7 @@
  * is refused here (a PLOAM password with such bytes is given in its hex form).
  */
 #include "setup.h"
+#include "bar.h"
 #include "probe.h"
 #include "tr.h"
 #include "json/json.h"
@@ -353,6 +354,16 @@ static void list_of(const char *v, char *out, size_t cap)
 	free(d);
 }
 
+/* from here on the module is written: false when the user stopped the run before (bar.h: no stop comes in once it is said) */
+static bool may_write(char *err, size_t errlen)
+{
+	bar_phase(BAR_WRITING);
+	if (!bar_stopping())
+		return true;
+	stopped_words(NULL, false, err, errlen);
+	return false;
+}
+
 int su_apply(struct transport *t, const char *address, const char *login, const char *password, const struct su_values *v,
 	     const struct progress *p, struct buf *result, char *err, size_t errlen)
 {
@@ -377,9 +388,22 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	for (int i = 0; i < SU_N; i++)
 		if (v->given[i] && v->v[i][0] && su_items[i].uci && i != SU_DNS)
 			buf_printf(&in, "%s=%s\n", su_items[i].uci, v->v[i]);
+	bool moved = v->given[SU_ADDRESS] && (!before.value[SU_ADDRESS] || strcmp(before.value[SU_ADDRESS], v->v[SU_ADDRESS]));
+	if (in.n)
+		bar_add("check", 1, "Checking the values");
+	if (gpon || net)
+		bar_add("store", 1, "Storing the settings");
+	if (v->given[SU_ROOTPW])
+		bar_add("password", 1, "Setting the module password");
+	if (gpon || net)
+		bar_add("apply", 1, "Applying the settings");
+	bar_add("readback", 1, "Reading the settings back");
+	if (moved)
+		bar_add("move", 1, "Waiting for the module at %s", v->v[SU_ADDRESS]);
+	bar_add("now", 1, "Reading what the module holds now");
 	struct tr_res r;
 	if (in.n) {
-		progress_say(p, "checking the values with the module's own check");
+		bar_step("check");
 		int k = tr_run(t, TR_PATH_SET "config_onu key_check", in.p, in.n, T_SU, &r);
 		buf_wipe(&in);
 		if (k || r.timed_out || (r.rc != 0 && r.rc != 1)) {
@@ -388,6 +412,7 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 			tr_res_free(&r);
 			return RC_FAIL;
 		}
+		int ended = r.rc;
 		/* each refusal by its setting (the pages name the field) and the check's reason, the values masked out of it */
 		struct buf why = { 0 }, list = { 0 };
 		for (char *l = (char *)r.out.p; l && *l;) {
@@ -440,6 +465,13 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 			return RC_REFUSED;
 		}
 		buf_free(&list);
+		if (ended) {
+			/* a refusal always names its value: a check that ends with a code and names none did not run to its end */
+			snprintf(err, errlen, "the module's own check of the values did not run (it ended with code %d and named no value): nothing was "
+				 "stored", ended);
+			buf_free(&why);
+			return RC_FAIL;
+		}
 		progress_say(p, "  every value passes");
 	}
 
@@ -467,7 +499,11 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	if (net)
 		buf_adds(&bt, "commit network\n");
 	if (gpon || net) {
-		progress_say(p, "storing the settings");
+		if (!may_write(err, errlen)) {
+			buf_wipe(&bt);
+			return RC_FAIL;
+		}
+		bar_step("store");
 		int k = tr_run(t, TR_PATH_SET "uci batch", bt.p, bt.n, T_SU, &r);
 		buf_wipe(&bt);
 		if (k || r.timed_out || r.rc != 0) {
@@ -484,7 +520,11 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	if (v->given[SU_ROOTPW]) {
 		struct buf pw = { 0 };
 		buf_printf(&pw, "%s\n%s\n", v->v[SU_ROOTPW], v->v[SU_ROOTPW]);
-		progress_say(p, "setting the module password");
+		if (!may_write(err, errlen)) {
+			buf_wipe(&pw);
+			return RC_FAIL;
+		}
+		bar_step("password");
 		int k = tr_run(t, TR_PATH_SET "passwd root", pw.p, pw.n, T_SU, &r);
 		buf_wipe(&pw);
 		bool ok = !k && !r.timed_out && r.rc == 0;
@@ -503,7 +543,7 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 
 	/* 4. apply: what Save & Apply runs */
 	if (gpon || net) {
-		progress_say(p, "applying the settings");
+		bar_step("apply");
 		int k = tr_run(t, TR_PATH_SET "config_onu reload", NULL, 0, T_RELOAD, &r);
 		bool ok = !k && !r.timed_out && r.rc == 0;
 		tr_res_free(&r);
@@ -513,7 +553,10 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	}
 
 	/* 5. read back: each value compared on the module with the one sent */
+	bar_phase(BAR_NO_PHASE);
+	bar_step("readback");
 	struct buf rb = { 0 };
+	unsigned asked = 0;
 	for (int i = 0; i < SU_N; i++) {
 		if (!v->given[i] || !su_items[i].uci)
 			continue;
@@ -523,6 +566,7 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 		else
 			snprintf(want, sizeof want, "%s", v->v[i]);
 		buf_printf(&rb, "%s\n%s\n", su_items[i].uci, want);
+		asked++;
 	}
 	struct buf readback = { 0 };
 	bool all_same = true;
@@ -530,12 +574,13 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 		int k = tr_run(t, TR_PATH_SET "while IFS= read -r k && IFS= read -r v; do g=$(uci -q get \"$k\" 2>/dev/null); "
 			       "if [ \"$g\" = \"$v\" ]; then echo \"$k same\"; else echo \"$k differs\"; fi; done", rb.p, rb.n, T_SU, &r);
 		buf_wipe(&rb);
-		if (k || r.timed_out) {
+		if (k || r.timed_out || r.rc != 0) {
 			all_same = false;
 			buf_adds(&readback, "{}");
 		} else {
 			buf_adds(&readback, "{");
 			bool first = true;
+			unsigned answered = 0;
 			for (char *l = (char *)r.out.p; l && *l;) {
 				char *e = strchr(l, '\n');
 				if (e)
@@ -544,12 +589,15 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 				if (sscanf(l, "%63s %15s", key, what) == 2) {
 					buf_printf(&readback, "%s\"%s\":\"%s\"", first ? "" : ",", key, what);
 					first = false;
+					answered++;
 					if (strcmp(what, "same"))
 						all_same = false;
 				}
 				l = e ? e + 1 : NULL;
 			}
 			buf_adds(&readback, "}");
+			if (answered != asked)              /* (a value nothing was said about was not read back) */
+				all_same = false;
 		}
 		tr_res_free(&r);
 	} else
@@ -557,7 +605,6 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	progress_say(p, all_same ? "read back: the module holds every value sent" : "read back: a value differs from the one sent");
 
 	/* 6. the network: reloaded on the module by itself (a new address ends this connection) */
-	bool moved = v->given[SU_ADDRESS] && (!before.value[SU_ADDRESS] || strcmp(before.value[SU_ADDRESS], v->v[SU_ADDRESS]));
 	char newaddr[300] = "";
 	bool reconnected = false;
 	if (net) {
@@ -569,6 +616,8 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 		moved_address(address, v->v[SU_ADDRESS], newaddr, sizeof newaddr);
 		progress_say(p, "the module moves to %s: reconnecting there", v->v[SU_ADDRESS]);
 		tr_close(t);
+		bar_step("move");
+		bar_wait(RECONNECT_S, 0);
 		sleep_ms(4000);
 		uint64_t dl = now_ms() + RECONNECT_S * 1000u;
 		while (now_ms() < dl) {
@@ -593,6 +642,7 @@ int su_apply(struct transport *t, const char *address, const char *login, const 
 	}
 
 	/* 7. what the module presents now */
+	bar_step("now");
 	if (su_state_read(t, false, &now, err, errlen)) {
 		buf_free(&readback);
 		return RC_FAIL;
@@ -671,6 +721,8 @@ int engine_setup(const char *address, const char *login, const char *password, c
 	static struct su_state st;
 	rc = su_state_read(&t, show, &st, err, errlen);
 	if (rc) {
+		if (bar_stopping())
+			stopped_words(NULL, false, err, errlen);
 		tr_close(&t);
 		return rc;
 	}
@@ -679,6 +731,8 @@ int engine_setup(const char *address, const char *login, const char *password, c
 	su_state_free(&st);
 	if (v)
 		rc = su_apply(&t, address, login, password, v, p, &aj, err, errlen);
+	if (rc && bar_stopping())
+		stopped_words(NULL, false, err, errlen);
 	tr_close(&t);
 	buf_reset(result);
 	buf_printf(result, "{\"schema\":\"" PONF_SCHEMA "\",\"document\":\"setup\",\"revision\":\"%s\",\"state\":", rev);

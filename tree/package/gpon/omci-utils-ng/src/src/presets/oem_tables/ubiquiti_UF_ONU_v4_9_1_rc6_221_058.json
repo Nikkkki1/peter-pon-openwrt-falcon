@@ -6,7 +6,7 @@
  "sha256": "5441f680535c5f261b58108b279171b0f931f70aa4b7f1c1e45fa9588a3555d2",
  "src": "DATA: the model's own firmware",
  "attrs_whole": true,
- "classes_whole": false,
+ "classes_whole": true,
  "std_types": {
   "0": "every table a plugin registers: Realtek's omci_app keeps one table per class and no OLT mode"
  },
@@ -426,7 +426,7 @@
    "std":0,"created_by":"onu","actions":384,"attrs":[{"n":1,
    "type":"string","size":16,"read":true,"write":false,"sbc":false,"option":1,"avc":false},{"n":2,
    "type":"string","size":12,"read":false,"write":true,"sbc":false,"option":4,"avc":false},{"n":3,
-   "type":"string","size":24,"read":false,"write":true,"sbc":false,"option":4,"avc":false}],"plugin":"mib_LoginCfg.so","defaults":{"1":"75626e74000000000000000000000000","2":"75626e740000000000000000","3":"000000004c6f67696e436667202d2d3e20534554205b2573"}},
+   "type":"string","size":24,"read":false,"write":true,"sbc":false,"option":4,"avc":false}],"plugin":"mib_LoginCfg.so","defaults":{}},
   {"index":35,"class":65530,
    "std":0,"created_by":"onu","actions":384,"attrs":[{"n":1,
    "type":"string","size":4,"read":true,"write":false,"sbc":false,"option":1,"avc":false,"upload":false},{"n":2,

@@ -66,6 +66,21 @@ index ec52b495b4a0564f72bf6651ee42a096747dde37..121b01e5b92263161fc4e74112671f4a
  
  	uci_apply_defaults
  	sync
+diff --git a/package/base-files/files/etc/init.d/sysctl b/package/base-files/files/etc/init.d/sysctl
+index 4db56444c7c6e1ee9b6e92f8afab41b082799107..637b863e0477a672f445c313c349aaeaf4bc8a48 100755
+--- a/package/base-files/files/etc/init.d/sysctl
++++ b/package/base-files/files/etc/init.d/sysctl
+@@ -1,7 +1,9 @@
+ #!/bin/sh /etc/rc.common
+ # Copyright (C) 2006 OpenWrt.org
+ 
+-START=11
++# MA5671A: START 11 -> 15, after omcid (14): ~0.2 s of the boot's one-at-a-time queue leaves the PON line's path. Still before the
++# firewall (19) and the network service (20): no interface comes up with the kernel's own forwarding and router-advertisement settings.
++START=15
+ 
+ apply_defaults() {
+ 	local mem="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 diff --git a/package/base-files/files/etc/profile b/package/base-files/files/etc/profile
 index c4b13fc4287fb5c9cb2c8bb1e69496fbe3d052d2..f87046fb0d84ea0b2f5bf3fc77b10b1236409a0d 100644
 --- a/package/base-files/files/etc/profile
@@ -548,7 +563,7 @@ index 16bda3951300e0d3c7bc76dbb486a2eb8860d427..c6f76a8ca9bef4d00539843130ca45c9
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git
 diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
-index 0987281714b3f53743215436550decfffc5c2a2f..7d323016857d4f76a0e51181b486b0cb06a18df7 100644
+index 0987281714b3f53743215436550decfffc5c2a2f..8ea7f76f8ac9b9b2a5faac62dfe1ae4370dc484d 100644
 --- a/package/network/config/firewall4/Makefile
 +++ b/package/network/config/firewall4/Makefile
 @@ -5,7 +5,7 @@
@@ -556,7 +571,7 @@ index 0987281714b3f53743215436550decfffc5c2a2f..7d323016857d4f76a0e51181b486b0cb
  
  PKG_NAME:=firewall4
 -PKG_RELEASE:=1
-+PKG_RELEASE:=4
++PKG_RELEASE:=5
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
@@ -574,14 +589,14 @@ index 6848b5f64a1d9fa608b6cc21593d2b7854e0f128..b5c3ab775fbca9bbc9e45719d6f973cf
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/files/etc/init.d/packet_steering b/package/network/config/netifd/files/etc/init.d/packet_steering
-index 5266a931aee6e3a42b31a5e94465e498bcbadd5d..eda4463d6e2085b8314d28d7c0762ff17ab9ee29 100755
+index 5266a931aee6e3a42b31a5e94465e498bcbadd5d..757c2f5b66a9c3b3397aec083531615fb748d1cb 100755
 --- a/package/network/config/netifd/files/etc/init.d/packet_steering
 +++ b/package/network/config/netifd/files/etc/init.d/packet_steering
 @@ -1,6 +1,9 @@
  #!/bin/sh /etc/rc.common
  
 -START=25
-+# MA5671A: START 25 -> 45, after omcid (33, which enables the LAN port): ~0.5 s of the boot's queue leaves
++# MA5671A: START 25 -> 45, after omcid (14, which enables the LAN port): ~0.5 s of the boot's queue leaves
 +# the LAN's path. On this board it finds nothing to steer (the GPON netdevs have no parent device link, which packet-steering.uc
 +# requires); its interface and reload triggers act from S45 on, as they did from S25.
 +START=45
@@ -625,7 +640,7 @@ index 03f0fa78189cb1445fcc8c1070204fdb620baf63..ef5ae057e3248b99f9e497253ab4c81c
  USE_PROCD=1
  PROG=/usr/sbin/dnsmasq
 diff --git a/package/network/services/dropbear/files/dropbear.init b/package/network/services/dropbear/files/dropbear.init
-index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..dbdd1553d09543c12d5ca2b643f70a330b5b30e6 100755
+index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..9091e882b00764aaf0639cb29fb50a6362880cb9 100755
 --- a/package/network/services/dropbear/files/dropbear.init
 +++ b/package/network/services/dropbear/files/dropbear.init
 @@ -2,7 +2,10 @@
@@ -633,7 +648,7 @@ index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..dbdd1553d09543c12d5ca2b643f70a33
  # Copyright (C) 2006 Carlos Sobrinho
  
 -START=19
-+# MA5671A: START 19 -> 39, after omcid (33, which enables the LAN port) and after the firewall (38), so ssh
++# MA5671A: START 19 -> 39, after omcid (14, which enables the LAN port) and after the firewall (19), so ssh
 +# listens only under a loaded ruleset; its ~1 s start (longer on a first boot's host-key generation) leaves the LAN's path. ssh now
 +# answers a second or two after the first ping instead of with it. STOP unchanged.
 +START=39
@@ -847,16 +862,16 @@ index 165ba09e3c3c7b03950cc513849e1743c2b44c6e..3fcf32844612957fce76e14c01cb4af1
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/rpcd.git
 diff --git a/package/system/rpcd/files/rpcd.init b/package/system/rpcd/files/rpcd.init
-index f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f..60c03b26eb81cdf7d15baa02373a47f7cd0a9684 100755
+index f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f..7850fe349b0546e41733c91650e6149761db9518 100755
 --- a/package/system/rpcd/files/rpcd.init
 +++ b/package/system/rpcd/files/rpcd.init
 @@ -1,6 +1,9 @@
  #!/bin/sh /etc/rc.common
  
 -START=12
-+# MA5671A: START 12 -> 35, after omcid (33, which enables the LAN port) and load_ocal (34): ~0.3 s of the
++# MA5671A: START 12 -> 35, after omcid (14, which enables the LAN port) and load_ocal (34): ~0.3 s of the
 +# boot's one-at-a-time queue leaves the LAN's path. Nothing before 35 calls an rpcd object (session, uci, file, luci, luci.gpon,
-+# omci.agent); the first caller is uhttpd (50). omci_agent (12) writes /etc/config/rpcd before rpcd reads it, as before.
++# omci.agent); the first caller is uhttpd (50). omci_agent (24) writes /etc/config/rpcd before rpcd reads it, as before.
 +START=35
  
  USE_PROCD=1

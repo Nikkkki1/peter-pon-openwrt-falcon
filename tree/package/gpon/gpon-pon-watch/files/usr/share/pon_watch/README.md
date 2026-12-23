@@ -329,7 +329,9 @@ own frames, `failed` by `failed_why` (the step a report stopped at: `subscriber`
 to the OLT, never opened to the router), `refused` / `rate_dropped` = joins the OLT's list or rate limit dropped; `choice` =
 the user's TV delivery (`in_force`, `why`; `x` = switched off: `choosable.off` = it could be), `choosable` = could a choice be in force (`ok`, `reason`); `traffic` MEASURED: `rx_kbps` all channels on fibre, `to_router_pps` reaching the router (few, with channels held = TV passes, little: information, not "none passes"); the OLT's rates
 (`imputed_bw`, `max_bw`, `cur_bw`) are BYTES/s (x 8 / 10^6 = Mbit/s); `present: false` = no TV; no address without consent),
-`boot.json` (each start-up step's time and result),
+`boot.json` (each start-up step's time and result; `settings_held`, `failsafe_held`: the PON line is held down, and why), `uboot_env.json` (the boot loader settings: `state` ok · write_failed · copy_bad =
+one of two copies unusable · unreadable; this start's `writes` / `failed`; `last`: `error`, `tries`, `erase_ms`: data sheets give 130-150 typical,
+at most 650 on S25FL128S, 2000 on W25Q128; `identical` false is normal after a write),
 `cred_change.json` (written once per boot: whether serial, PLOAM password, LOID and LOID password CHANGED
 since the previous boot, and whether the PLOAM password is the vendor default — yes/no only, never a value; `state`
 `no_previous` = first boot, factory reset or upgrade without settings), `olt_requests.json` (omcid: what the OLT asked the module to do that it never does —
@@ -653,7 +655,7 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
   `mib.log` `mib.json` `omci_first.log` `omci_latest.log` `omci_refused.log` (§4) `change.log` `steptrace_NNNN.txt` `omcid_stall.txt` (§5) `README.md` `INDEX.txt` `assist.json` (§10) `service_map.json` `profile.json` `library.json` (§5) `agent.json` (§13) `drops.json` `flash_health.json` `model.json` (§5) `/tmp/pon_watch` `/tmp/pon_report.tgz` `/var/run/pon_watch.json` (the LuCI page's status, not packed)
   `/usr/share/pon_watch/README.md` (this guide on the module).
 - omci-ng documents: `monitor.json` `sfp_i2c.json` `ngd.json` `events.json` `live_now.json`
-  `live_inv.json` `mib.json` `service_map.json` `olt_asked.json` `tv.json` `boot.json` `agent.json` `drops.json` `cred_change.json` `omcid.json` `persona.json` `owner.json` `olt_requests.json` `omci_stats.json` · skipped:
+  `live_inv.json` `mib.json` `service_map.json` `olt_asked.json` `tv.json` `boot.json` `uboot_env.json` `agent.json` `drops.json` `cred_change.json` `omcid.json` `persona.json` `owner.json` `olt_requests.json` `omci_stats.json` · skipped:
   `mib.json` (§4), `agent.json` (§13), `drops.json` `library.json` (§5).
 - Section markers: `===== <path or command> =====` (a /proc file, a kernel file, a BUILD.txt command) · `== <path> not present`
   (a file this kernel lacks) ·

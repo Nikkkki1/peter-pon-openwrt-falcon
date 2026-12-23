@@ -3,6 +3,7 @@
  * ponfigurator: the engine's calls (engine.h).
  */
 #include "engine.h"
+#include "bar.h"
 #include "probe.h"
 #include "tr.h"
 #include "json/json.h"
@@ -24,6 +25,14 @@ void progress_event(const struct progress *p, const char *kind, const char *json
 {
 	if (p && p->event)
 		p->event(p->ctx, kind, json);
+}
+
+void stopped_words(const char *folder, bool complete, char *err, size_t errlen)
+{
+	bool made = folder && path_is_dir(folder) && !dir_empty(folder);
+	snprintf(err, errlen, "Stopped. Nothing was written to the module's flash.%s%s%s", made ? complete ? " The backup in " :
+		 " The backup folder " : "", made ? folder : "", !made ? "" : complete ? " is complete." : " is not a complete backup: give a "
+		 "new folder next time.");
 }
 
 static void view_of(const struct buf *json, struct probe_view *v)
@@ -56,6 +65,8 @@ int engine_open(struct transport *t, struct facts *f, const char *address, const
 	if (probe_gather(t, f)) {
 		snprintf(err, errlen, "the connection to the module was lost while it was being read: %s (nothing was written: the "
 			 "probe only reads)", t->err);
+		if (bar_stopping())
+			stopped_words(NULL, false, err, errlen);
 		tr_close(t);
 		facts_free(f);
 		return RC_FAIL;

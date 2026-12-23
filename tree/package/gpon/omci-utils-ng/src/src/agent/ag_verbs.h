@@ -230,6 +230,7 @@ static const struct ag_read AG_READS[] = {
  * comes from — a file's src is its path, derived from file (NULL here) */
 struct ag_doc { const char *name, *file, *src; };
 static const struct ag_doc AG_DOCS[] = {
+	{ "uboot_env", "uboot_env", NULL },
 	{ "cred_change", "cred_change", NULL },
 	{ "monitor", "monitor", NULL },
 	{ "sfp_i2c", "sfp_i2c", NULL },

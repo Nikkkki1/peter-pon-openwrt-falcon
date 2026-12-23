@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 START=11
 
+# The laser's set-up (`boot optic`) comes right after it, before the log daemon and everything else: its calibration then takes
+# over three seconds in the driver, and the PON line waits for it. With this script disabled, /etc/init.d/gpon runs that stage.
 boot() {
 	config_onu boot early --at-boot 1000>&-
+	config_onu boot optic --at-boot 1000>&-
 }
 
 start() {

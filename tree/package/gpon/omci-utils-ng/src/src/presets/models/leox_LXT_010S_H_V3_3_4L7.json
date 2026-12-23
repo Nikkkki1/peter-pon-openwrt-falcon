@@ -996,6 +996,9 @@
     "per_unit": {
      "1": "SR indication from the driver (omci_wrapper_getUsDBRuStatus)"
     },
+    "get_values": {
+     "13": "88b8"
+    },
     "evidence": "provisional",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",

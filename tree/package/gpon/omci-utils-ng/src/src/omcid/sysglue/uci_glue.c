@@ -77,6 +77,12 @@ long omcid_glue_uci_get(const char *path, char *out, uint32_t cap)
 	return n;
 }
 
+/* a gpon package without the section 'onu', which holds the identity, is no configuration (config_onu's rule, co_sys.c pkg_usable) */
+static int pkg_no_onu(struct uci_context *c, const char *pkg, struct uci_package *p)
+{
+	return !strcmp(pkg, "gpon") && !uci_lookup_section(c, p, "onu");
+}
+
 int omcid_glue_uci_pkg_ok(const char *pkg)
 {
 	struct uci_context *c = uci_alloc_context();
@@ -84,7 +90,7 @@ int omcid_glue_uci_pkg_ok(const char *pkg)
 	int ok;
 	if (!c)
 		return -1;
-	ok = uci_load(c, pkg, &p) == UCI_OK && p;
+	ok = uci_load(c, pkg, &p) == UCI_OK && p && !pkg_no_onu(c, pkg, p);
 	uci_free_context(c);
 	return ok ? 0 : -1;
 }
@@ -95,13 +101,16 @@ int omcid_glue_uci_pkg_err(const char *pkg, char *why, uint32_t cap)
 	struct uci_context *c;
 	struct uci_package *p = NULL;
 	char *s = NULL;
-	int ok;
+	int ok, no_onu;
 	if (cap)
 		why[0] = 0;
 	if (snprintf(path, sizeof path, "/etc/config/%s", pkg) >= (int)sizeof path)
 		return -1;
-	if (access(path, F_OK) != 0)
+	if (access(path, F_OK) != 0) {
+		if (cap)
+			snprintf(why, cap, "the file is missing");
 		return 1;
+	}
 	c = uci_alloc_context();
 	if (!c) {
 		if (cap)
@@ -115,6 +124,9 @@ int omcid_glue_uci_pkg_err(const char *pkg, char *why, uint32_t cap)
 			snprintf(why, cap, "%s", s ? s : "it does not load");
 		free(s);
 	}
+	no_onu = ok && pkg_no_onu(c, pkg, p);
+	if (no_onu && cap)
+		snprintf(why, cap, "%s", uci_list_empty(&p->sections) ? "the file is empty" : "it has no section 'onu'");
 	uci_free_context(c);
-	return ok ? 0 : -1;
+	return no_onu ? 2 : ok ? 0 : -1;
 }

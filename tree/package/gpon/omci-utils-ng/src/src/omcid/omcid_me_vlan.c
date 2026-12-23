@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid_vlan.h"
 #include "omcid_qos.h"
+#include "omcid_uni.h"      /* the VEIP / xDSL maps (ev_port_leads) */
+#include "omcid_mcast.h"    /* ... and the multicast GEM IW TP's */
 #include "omcid_equip.h"
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
 #include "omcid_rows.h"     /* each table's rows grown under the memory floor */
@@ -74,6 +76,7 @@ struct ev_inst {
 	struct ev_row *r;             /* n rows in list order (= rmem.p; NULL while empty) */
 	struct omcid_rows rmem;
 	bool sink;                    /* associated with a persona's SINK (omcid_persona.h): stored, nothing driven */
+	bool away;                    /* on a bridge port that leads nowhere here (ev_port_leads): its rows kept, nothing driven */
 	u32 nown, ndrop;
 	u8 own[OMCID_EV_OWN_MAX][16];
 	u16 drop[OMCID_INTENT_TR_MAX];   /* the operator VLANs the owner turned off (tvlan x:V) ev_program last cut */
@@ -440,6 +443,8 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 
 static int ev_program(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor)
 {
+	if (in->away)
+		return 0;
 	return ev_program_to(ctx, in, ds_mode, vendor, NULL, true);
 }
 
@@ -587,12 +592,72 @@ static int ev_entry_set(struct omci_ctx *ctx, struct ev_inst *in, const u8 *row,
 	return ev_program(ctx, in, ds_mode, vendor);
 }
 
+/* does bridge port `port` lead to a point this module has: is its TP in the map its
+ * type uses (a VEIP the module lacks: placed at its only one, omcid_place_veip_fallback)? A port row whose TP was never set reads
+ * type 0, pointer 0 — LAN port 0, the router's. Taken at its word, a VLAN table the OLT attaches to the
+ * bridge port of a UNI the module lacks took the router port's place for its table (one per LAN port and direction, the last
+ * one written): the router's services lost the OLT's own VLAN handling whenever the other UNI's table came after it. Such a
+ * table is kept as the OLT's — answered done, read back, deleted by the OLT — and nothing is driven for it */
+static bool ev_port_leads(struct omci_ctx *ctx, struct mib *mib, u16 port)
+{
+	const struct me *bp = mib ? mib_me_find(mib, 47, port) : NULL;
+	u16 tp, v;
+	u32 x;
+	if (!bp)
+		return false;  /* (the OLT deleted the port under its table) */
+	tp = (u16)get_be16(bp->data + 4);
+	switch (bp->data[3]) {
+	case 1:
+		return omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, tp, &x) == OMCI_API_SUCCESS;
+	case 3:
+		return omci_map_index_get(ctx, OMCI_MAP_DOT1PMAPPER, tp, &x) == OMCI_API_SUCCESS;
+	case 4: case 0xff:
+		return true;
+	case 5:
+		return omci_map_index_get(ctx, OMCI_MAP_GEMITP_GPIX, tp, &x) == OMCI_API_SUCCESS;
+	case 6:
+		return omci_mcast_map22_get(tp, &x) == 0;
+	case 7:
+		return omcid_uni_map_index_get(OMCID_UNI_MAP_XDSL, tp, &x) == OMCI_API_SUCCESS;
+	case 11:
+		return omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, tp, &x) == OMCI_API_SUCCESS ||
+		       (!mib_me_find(mib, 329, tp) && omcid_place_veip_fallback(mib, 0xffffu, tp, &v));
+	default:
+		return false;  /* a TP type no part of the module drives */
+	}
+}
+
+/* ... and a ME 171's association: a bridge port's by the port, a VEIP the module lacks by the fallback (evcd_ptr) — which goes
+ * to the table that names the module's only VEIP itself once the OLT makes one, whichever came first */
+static bool evcd_leads(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 assoc, u16 ptr)
+{
+	u16 v;
+	if (assoc == 0)
+		return ev_port_leads(ctx, mib, ptr);
+	return assoc != 10 || !mib || mib_me_find(mib, 329, ptr) || omcid_place_veip_fallback(mib, self, ptr, &v);
+}
+
+/* ME 171 `me_id` leaves the point it is realised at (its rows kept): the place is another table's now */
+static void ev_leave(struct omci_ctx *ctx, struct ev_inst *in)
+{
+	if (!in->away)
+		(void)omci_api_ext_vlan_cfg_data_destroy(ctx, in->me_id);   /* (nothing is there at its Create) */
+	in->away = true;
+}
+void omcid_ev_leave(struct omci_ctx *ctx, u16 me_id)
+{
+	struct ev_inst *in = ev_inst(me_id);
+	if (in && !in->sink)
+		ev_leave(ctx, in);
+}
+
 static u16 evcd_ptr(struct mib *mib, const struct me *me, const u8 *nd);
 static const u16 ev_target[11] = { 47, 130, 11, 134, 98, 266, 281, 162, 91, 286, 329 };
 
 static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct ev_inst *in = ev_inst(me->instance);
+	bool back = false;
 	if (!in)
 		return -4;
 	if (nd[EV_D_ASSOC] <= 10 && omcid_persona_sink(ev_target[nd[EV_D_ASSOC]])) {
@@ -600,10 +665,19 @@ static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		in->ds_mode = nd[EV_D_DS];
 		return 0;
 	}
-	if (mask & (u16)~EV_TBL_BIT) {
+	if (!evcd_leads(ctx, mib, me->instance, nd[EV_D_ASSOC], (u16)get_be16(nd + EV_D_PTR))) {
+		ev_leave(ctx, in);
+	} else {
+		back = in->away;
+		in->away = false;
+	}
+	if (!in->away && (back || (mask & (u16)~EV_TBL_BIT))) {
 		if (omci_api_ext_vlan_cfg_data_update(ctx, nd[EV_D_ASSOC], me->instance, evcd_ptr(mib, me, nd), get_be16(nd + EV_D_IN),
-						      get_be16(nd + EV_D_OUT), nd + EV_D_DSCP, nd[EV_D_DS]) != 0)
+						      get_be16(nd + EV_D_OUT), nd + EV_D_DSCP, nd[EV_D_DS]) != 0) {
+			if (back)
+				ev_leave(ctx, in);   /* still where it was: nothing driven */
 			return -13;   /* "DRV ERR(%d) Can't update Managed Entity" */
+		}
 	}
 	in->ds_mode = nd[EV_D_DS];
 	if (in->n == 0)
@@ -614,7 +688,30 @@ static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		}
 	if (mask & EV_TBL_BIT)
 		return ev_entry_set(ctx, in, nd + EV_D_ROW, nd[EV_D_DS], 0);
-	return 0;
+	return back ? ev_program(ctx, in, in->ds_mode, ev_vendor_now(ctx)) : 0;
+}
+
+/* a table whose place came or went since it was written — the OLT moved, deleted or made the bridge port it is on, or the GEM port
+ * behind that one; the VEIP it reached by the fallback has a table of its own, or no longer: its association runs again */
+void omcid_ev_ports_sync(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct me *me;
+	for (me = mib_me_next(mib, 171, NULL); me; me = mib_me_next(mib, 171, me)) {
+		const struct ev_inst *in = ev_inst(me->instance);
+		u32 lan, key;
+		if (in && in->away && me->data[EV_D_ASSOC] == 10 && omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, evcd_ptr(mib, me, me->data), &lan) == 0 &&
+		    omcid_ev_lan_held(lan, &key))
+			continue;   /* (another table of the OLT's has that VEIP) */
+		if (in && !in->sink && in->away == evcd_leads(ctx, mib, me->instance, me->data[EV_D_ASSOC], (u16)get_be16(me->data + EV_D_PTR)))
+			(void)omcid_me_update(ctx, mib, me, NULL, 0x8200u);
+	}
+	for (me = mib_me_next(mib, 78, NULL); me; me = mib_me_next(mib, 78, me)) {
+		u32 key = omci_ext_vlan_key(78, me->instance), x;
+		bool on = omci_api_ext_vlan_idx_lookup(key, 0, &x) == 0 || omci_api_ext_vlan_idx_lookup(key, 1, &x) == 0;
+		if (me->data[4] == 3 && (me->data[0] || me->data[3]) &&
+		    on != ev_port_leads(ctx, mib, (u16)get_be16(me->data + 5)))
+			(void)omcid_me_update(ctx, mib, me, NULL, 0x1800u);
+	}
 }
 
 static enum omci_result evcd_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
@@ -667,7 +764,7 @@ static int evcd_teardown(struct omci_ctx *ctx, struct ev_inst *in)
 		memset(in, 0, sizeof *in);
 		return 0;
 	}
-	for (u32 k = 0; k < in->n; k++)
+	for (u32 k = 0; k < in->n && !in->away; k++)
 		(void)omci_api_ext_vlan_tag_oper_table_entry_remove(ctx, me_id, in->r[k].idx, in->ds_mode);
 	ev_rows_free(in);
 	memset(in, 0, sizeof *in);
@@ -933,6 +1030,10 @@ static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 	bool want = omcid_place_me78_rows(mib, me->instance, rows, M78_ROWS, &n, &lan, drop, &ndrop) && (n || ndrop);
 	(void)mask;
 	m78_unmerge(ctx, me->instance);
+	if (nd[4] == 3 && !ev_port_leads(ctx, mib, (u16)get_be16(nd + 5))) {
+		(void)omci_api_vlan_tagging_operation_conf_data_destroy(ctx, me->instance);
+		return 0;
+	}
 	rc = omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], nd[4],
 							      get_be16(nd + 5));
 	if (rc == 0 && want)

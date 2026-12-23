@@ -1206,7 +1206,7 @@ int sfp_eeprom_load(void)
 	return 0;
 }
 
-static char g_snap_stored[SFP_SNAP_B64 + 1];           /* the stored value ("" = absent) … */
+static char g_snap_stored[SFP_SNAP_B64 + 1];           /* the stored value ("" = absent), or the one whose write failed … */
 static bool g_snap_known;                               /* … when known */
 
 /* the stored value, from the env snapshot the caller's process holds (the monitor's start-up read) */
@@ -1251,11 +1251,12 @@ int sfp_snapshot_sync(const u8 addr[2])
 	const char *n[1] = { SFP_SNAP_VAR }, *v[1] = { val };
 	bool written = false;
 	int r = env_set(n, v, 1, "EEPROM snapshot", &written);
-	if (r) {
-		g_snap_known = false;                          /* env_update said why; the next sync reads what is stored */
+	if (r == ENV_EUNREADABLE || r == -ESTALE) {        /* locked, unreadable or replaced since: nothing was written */
+		g_snap_known = false;                          /* env_update said why; the next look reads what is stored */
 		return -1;
 	}
-	strlcpy(g_snap_stored, val, sizeof g_snap_stored); /* written, or already there under the write's own lock */
+	strlcpy(g_snap_stored, val, sizeof g_snap_stored); /* written, already there under the write's own lock, or tried */
+	if (r) return 0;                                   /* env_update said why */
 	if (written)
 		slog(LOG_NOTICE, "EEPROM: %s (what the module answers the router before the next boot's load: %s%s%s)",
 		     val[0] ? "snapshot stored" : "snapshot deleted", banks & 1 ? "A0h" : "", banks == 3 ? " and " : "",

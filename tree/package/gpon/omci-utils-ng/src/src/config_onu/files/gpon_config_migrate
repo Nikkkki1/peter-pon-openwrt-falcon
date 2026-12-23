@@ -211,7 +211,9 @@ mac_home() {
 }
 
 host_link() {
-	[ -e /etc/config/gpon ] || return 0
+	# (without the section onu, and without ploam and gpe, which every original firmware's file has, it is no configuration: empty, the
+	# zeros of a write that did not end, or one of these with another section — nothing is added to it, so the start still sees that)
+	has gpon.onu || has gpon.ploam || has gpon.gpe || return 0
 	has gpon.onu.host_link && return 0
 	sg=$(/usr/sbin/fw_printenv -n sgmii_mode 2>/dev/null)
 	sg=${sg%%=*}
