@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Kept settings of a firmware that had nothing to make the web server's certificate with: its two values for one, never used
+# until now, become this firmware's (uhttpd.config says why). With a certificate in place, or values of the owner's, nothing changes.
+[ ! -s /etc/uhttpd.crt ] || exit 0
+[ "$(uci -q get uhttpd.defaults.ec_curve)" = P-384 ] && [ "$(uci -q get uhttpd.defaults.days)" = 397 ] || exit 0
+uci -q batch <<-EOF
+	set uhttpd.defaults.ec_curve='P-256'
+	set uhttpd.defaults.days='3650'
+	commit uhttpd
+EOF
+exit 0

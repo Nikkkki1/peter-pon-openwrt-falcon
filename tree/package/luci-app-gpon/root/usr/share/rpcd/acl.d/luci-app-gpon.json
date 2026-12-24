@@ -28,7 +28,7 @@
 					"slot_inspect", "uboot_inspect", "proc_top", "mib_get", "mib_templates", "goi_decode", "light_limits", "mac_table",
 					"flash_part", "clock_info", "flash_health", "olt_requests", "unit_env_reset_plan",
 					"unit_env_envtest_plan", "flash_test_plan", "flash_test_status", "slot_verify_start", "slot_verify_result",
-					"flash_map", "flash_copy_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
+					"flash_map", "flash_copy_plan", "flash_upgrade_plan", "flash_start_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
 					"stick_id", "unit_env_restore_plan", "unit_env_restore_report",
 					"gh_status", "gh_prefill", "gh_reachable", "gh_preview", "gh_consent" ]
 			},
@@ -42,7 +42,7 @@
 					"assist_apply", "assist_undo", "guard_set", "rescue_try", "rescue_undo",
 					"uboot_apply", "uboot_undo", "ui_mode_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete", "profile_doc_put",
 					"unit_env_reset", "unit_env_reset_cancel", "unit_env_calgate_download", "unit_env_calgate_verify",
-					"unit_env_envtest", "flash_test_start", "flash_copy_start", "flash_layout_start",
+					"unit_env_envtest", "flash_test_start", "flash_copy_start", "flash_upgrade_start", "flash_start", "flash_layout_start",
 					"profile_import_try", "profile_remove", "profile_try", "trial_confirm", "trial_revert",
 					"gh_login_start", "gh_login_poll", "gh_logout", "gh_send", "foreign_put", "foreign_done", "foreign_seal" ]
 			},

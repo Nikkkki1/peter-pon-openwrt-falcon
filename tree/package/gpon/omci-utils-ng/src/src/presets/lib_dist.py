@@ -2259,8 +2259,8 @@ LOADER_TEXTS = {
     "index": (
         ("devices[].label", "device_of", "=OMCID_LIB_LABEL_MAX"),
         ("devices[].oem", "device_of", r'fstr\(c, e, "oem", (\d+),'),
-        ("devices[].match[].equipment_id_prefix", "device_of", r'vstr\(c, y, (\d+), "equipment_id_prefix"'),
-        ("devices[].match[].vendor_id", "device_of", r'vstr\(c, y, (\d+), "vendor_id"'),
+        ("devices[].match[].equipment_id_prefix", "match_of", r'vstr\(c, y, (\d+), "equipment_id_prefix"'),
+        ("devices[].match[].vendor_id", "match_of", r'vstr\(c, y, (\d+), "vendor_id"'),
         ("devices[].lines[].olt_vendor", "lines_of", r'vstr\(c, y, (\d+), "lines: olt_vendor"'),
         ("devices[].lines[].operator", "lines_of", r'vstr\(c, y, (\d+), "lines: operator"'),
         ("devices[].lines[].image", "lines_of", r'vstr\(c, y, (\d+), "lines: image"'),

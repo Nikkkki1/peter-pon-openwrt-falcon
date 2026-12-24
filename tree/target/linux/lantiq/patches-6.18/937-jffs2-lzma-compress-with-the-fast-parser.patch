@@ -1,0 +1,23 @@
+Subject: jffs2: lzma: compress with the fast parser
+
+Level 9 with 273 fast bytes searches the best way through each block: about
+9 million instructions for 4 KiB of text on a MIPS 34Kc, in one go and under
+the compressor's mutex. The fast parser needs 1 million; configuration files
+and scripts come out 3 to 5 % larger. The dictionary, lc, lp and pb, all that
+the decoder is told, stay as they are, so either kernel reads what the
+other one wrote.
+
+--- a/fs/jffs2/compr_lzma.c
++++ b/fs/jffs2/compr_lzma.c
+@@ -108,7 +108,10 @@
+ 	props.lc = LZMA_BEST_LC;
+ 	props.lp = LZMA_BEST_LP;
+ 	props.pb = LZMA_BEST_PB;
+-	props.fb = LZMA_BEST_FB;
++	/* the first good match, not the best way through the whole block: about a
++	 * tenth of the time for files 3 to 5 % larger, in the same format */
++	props.fb = 32;
++	props.algo = 0;
+ 
+ 	ret = lzma_alloc_workspace(&props);
+ 	if (ret < 0)

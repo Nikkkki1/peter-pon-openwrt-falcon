@@ -46,6 +46,8 @@ static uint8_t tx_num = 0;
 static uint8_t rx_num = 0;
 static uint8_t tx_full = 0;
 
+static bool ploam_tx_left;
+
 static uint32_t gtc_usstat_shadow, gtc_usestat_shadow, gtc_dscntrstat_shadow;
 
 static uint32_t gtc_usstat_rd(void)
@@ -376,6 +378,8 @@ int gtc_ploam_wr(union ploam_up_msg *msg, uint8_t repeat_factor)
 	uint8_t i;
 
 	if (msg == NULL) {
+		if (rx_num == tx_num)
+			ploam_tx_left = true;
 		tx_full = 0;
 		while (rx_num != tx_num) {
 			ONU_DEBUG_MSG("PLOAM TX - %08x %08x %08x",
@@ -444,6 +448,26 @@ err:
 		      msg->data[0], msg->data[1], msg->data[2]);
 
 	return ret;
+}
+
+/** Hand a message to the transmitter so that gtc_ploam_left() says when it has gone.
+
+    An "empty" that is already pending belongs to an earlier message: it is dropped here, unless it is still needed to queue
+    what waits in tx_fifo. Runs without sleeping on the drivers' CPU, so the interrupt's thread cannot come in between.
+*/
+int gtc_ploam_last_wr(union ploam_up_msg *msg)
+{
+	ploam_tx_left = false;
+	if (!tx_full && rx_num == tx_num)
+		gtc_w32(GTC_USISTAT_EMPTY_INT, upstr_gtc_usistat);
+
+	return ploam_msg_send(NULL, msg, 1);
+}
+
+/** Has everything handed to the transmitter left its message buffer? */
+bool gtc_ploam_left(void)
+{
+	return READ_ONCE(ploam_tx_left);
 }
 
 int gtc_no_message_set(union ploam_up_msg *msg)

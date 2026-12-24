@@ -5,6 +5,7 @@
 #include "base/base.h"
 
 #define OMNG_REBOOT_SYSRQ_AFTER_S 20u    /* step 6: before the hardware's 25-30 s, so a forced reset still reads "Software" */
+#define OMNG_REBOOT_GOODBYE_S 2u         /* step 7: the driver takes a second at most; 20 + 2 stays before the hardware's 25-30 */
 #define OMNG_REBOOT_UBUS_TIMEOUT_S 5u    /* step 4: `ubus -t 5`; a hung procd must not hold up the reset */
 #define OMNG_REBOOT_RETRY_AFTER_S 300u   /* monitor only: the unit is still up this long after the start -> run it again */
 

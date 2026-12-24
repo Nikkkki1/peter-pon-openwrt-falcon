@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "co_uboot.h"
 #include "../common/omng_board.h"
+#include "../common/omng_bootslot.h"
 #include "str/str.h"
 #include "parse/parse.h"
 #include "crc32/crc32.h"
@@ -487,7 +488,7 @@ void cu_slot_check(cu_read_fn rd, void *ctx, u32 size, struct cu_slotfact *o)
 {
 	u8 h[64], sb[64];
 	o->ok = false;
-	o->kernel = 0;
+	o->kernel = o->root = o->end = 0;
 	o->name[0] = 0;
 	o->size = size;
 	o->kind = 'b';
@@ -535,6 +536,8 @@ void cu_slot_check(cu_read_fn rd, void *ctx, u32 size, struct cu_slotfact *o)
 	if (!tail_ok(rd, ctx, (u32)sqoff, (u32)(sqoff + used))) { o->reason = "rootfs_truncated"; return; }
 	o->ok = true;
 	o->kernel = 64 + ks;
+	o->root = (u32)sqoff;
+	o->end = (u32)(sqoff + used);
 	o->reason = "";
 	static const char pfx[] = "MIPS OpenWrt Linux-", pp[] = "Peter-Pon ";
 	o->kind = (str_startswith(o->name, pfx) && o->name[sizeof pfx - 1] >= '5' && o->name[sizeof pfx - 1] <= '9' &&
@@ -603,26 +606,27 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 	cu_parse(N, &p);
 
 	/* ---- slots: validity, committed */
-	const char *vv[2], *vo[2];
+	const char *vv[2], *vo[2], *bc = cu_get(N, "bootcmd");
+	const s32 dir = omng_boot_direct(bc);
+#define STARTABLE(s) (str_eq(vv[s], "1") || dir == (s))
 	for (int s = 0; s < 2; s++) {
 		char nm[20];
 		snprintf(nm, sizeof nm, "image%d_is_valid", s);
 		vv[s] = cu_get(N, nm);
 		vo[s] = cu_get(O, nm);
-		if (!str_eq(vv[s], "0") && !str_eq(vv[s], "1")) fnd_slot(out, CU_ERROR, "valid_format", s);
+		if (!str_eq(vv[s], "0") && !str_eq(vv[s], "1") && (dir < 0 || vv[s])) fnd_slot(out, CU_ERROR, "valid_format", s);
 		if (!str_eq(vv[s], "1")) continue;
 		if (!F->slot[s].present) fnd_slot(out, CU_CAUTION, "slot_unknown", s);
 		else if (!F->slot[s].ok)
 			fnd_slot(out, str_eq(vo[s], "1") ? CU_CAUTION : CU_ERROR, str_eq(vo[s], "1") ? "valid_bad_now" : "valid_bad", s);
 	}
-	if (str_eq(vv[0], "0") && str_eq(vv[1], "0")) fnd(out, CU_ERROR, "valid_none", NULL);
-	const char *ci = cu_get(N, "committed_image");
-	if (!str_eq(ci, "0") && !str_eq(ci, "1")) fnd(out, CU_ERROR, "committed_format", NULL);
+	if (dir < 0 && str_eq(vv[0], "0") && str_eq(vv[1], "0")) fnd(out, CU_ERROR, "valid_none", NULL);
+	const s32 cs = omng_boot_slot(bc, cu_get(N, "committed_image"));
+	if (cs < 0) fnd(out, CU_ERROR, "committed_format", NULL);
 	else {
-		int c = ci[0] - '0';
-		if (!str_eq(vv[c], "1")) fnd(out, CU_ERROR, "committed_invalid", NULL);
-		else if (F->slot[c].present && !F->slot[c].ok) fnd_slot(out, CU_ERROR, "committed_bad", c);
-		else if (F->slot[c].present && F->slot[c].kind == 's') fnd(out, CU_CAUTION, "committed_stock", NULL);
+		if (!STARTABLE(cs)) fnd(out, CU_ERROR, "committed_invalid", NULL);
+		else if (F->slot[cs].present && !F->slot[cs].ok) fnd_slot(out, CU_ERROR, "committed_bad", cs);
+		else if (F->slot[cs].present && F->slot[cs].kind == 's') fnd(out, CU_CAUTION, "committed_stock", NULL);
 	}
 
 	/* ---- max_kernel_size */
@@ -632,7 +636,7 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 		u32 maxk = 0, ram;
 		for (int s = 0; s < 2; s++) {
 			const struct cu_slotfact *sf = &F->slot[s];
-			if (!str_eq(vv[s], "1") || !sf->present || !sf->ok) continue;
+			if (!STARTABLE(s) || !sf->present || !sf->ok) continue;
 			if (mks < sf->kernel) fnd_slot(out, CU_ERROR, "mks_small", s);
 			if (mks > sf->size) fnd_slot(out, CU_ERROR, "mks_big", s);
 			if (sf->kernel > maxk) maxk = sf->kernel;
@@ -744,7 +748,7 @@ void cu_validate(const struct cu_env *O, const struct cu_env *N, const struct cu
 
 	/* ---- line length per valid slot */
 	for (int s = 0; s < 2; s++) {
-		if (!str_eq(vv[s], "1")) continue;
+		if (!STARTABLE(s)) continue;
 		int l = cu_expand(N, s, line, sizeof line);
 		if (l < 0 || (u32)l > CU_KNOWN_GOOD_LEN) fnd_slot(out, CU_CAUTION, "line_long", s);
 	}

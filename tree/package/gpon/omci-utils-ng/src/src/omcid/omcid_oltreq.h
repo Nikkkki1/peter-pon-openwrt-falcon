@@ -114,6 +114,10 @@ struct omcid_swdl_pretend {
 	/* the picture presented without a pretence when it was made (see above) */
 	u8   basis_active, basis_committed, basis_valid[2];
 	u8   basis_ver[2][14];
+	/* the image the OLT activated although no version could be read from it: its digest, kept over restarts, so that the same
+	 * file sent again is not stored a second time (omcid_me_swimage.c end_pretend_ok) */
+	bool unread_set;
+	u8   unread[32];
 };
 /* the state file's text: `omci-ng olt_fw.state 1` then one `key=value` per line (hex for bytes) */
 void omcid_swdl_pretend_render(const struct omcid_swdl_pretend *p, strbuf *sb);

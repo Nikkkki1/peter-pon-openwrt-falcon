@@ -1,0 +1,70 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: go on when the replayed device events are done
+
+At the start procd has the kernel announce every device again and makes their
+nodes. It then waited until no event had come for half a second, whatever was
+left to do.
+
+The kernel queues such an event before the write that asked for it returns.
+So when the program that asks has ended, all of its events are handled or in
+procd's socket. Go on as soon as the socket and the queue of commands are both
+empty; the half second after the last event stays the limit. An event that
+comes later is handled as before: the socket is read for as long as procd runs.
+
+--- a/plug/hotplug.c
++++ b/plug/hotplug.c
+@@ -42,6 +42,7 @@
+ #include "hotplug.h"
+ 
+ #define HOTPLUG_WAIT	500
++#define HOTPLUG_POLL	10
+ 
+ #define HOTPLUG_RULES_EVENTS	(IN_CREATE | IN_CLOSE_WRITE | IN_MOVED_TO | \
+ 				 IN_DELETE | IN_MOVED_FROM | IN_DELETE_SELF | \
+@@ -81,6 +82,7 @@
+ static struct inotify_watch rules_watch;
+ static struct uloop_process queue_proc;
+ static struct uloop_timeout last_event;
++static struct uloop_timeout settled;
+ static struct blob_buf b, button_buf;
+ static char *rule_file;
+ static struct blob_buf script;
+@@ -743,13 +745,36 @@
+ 	.cb = hotplug_handler,
+ };
+ 
++/*
++ * The kernel queues the event of a replayed device before the write that asked
++ * for it returns. So once the replay has ended, every one of its events is
++ * either handled or waiting in the socket, and with that and the queue of
++ * commands empty there is nothing to wait for.
++ */
++static void hotplug_settled_cb(struct uloop_timeout *t)
++{
++	char c;
++
++	if (!queue_proc.pending && list_empty(&cmd_queue) &&
++	    recv(hotplug_fd.fd, &c, sizeof(c), MSG_PEEK | MSG_DONTWAIT) < 0 &&
++	    errno == EAGAIN)
++		last_event.cb(&last_event);
++	else
++		uloop_timeout_set(t, HOTPLUG_POLL);
++}
++
++/* call the handler when the events are done, HOTPLUG_WAIT after the last one at most */
+ void hotplug_last_event(uloop_timeout_handler handler)
+ {
+ 	last_event.cb = handler;
+-	if (handler)
++	settled.cb = hotplug_settled_cb;
++	if (handler) {
+ 		uloop_timeout_set(&last_event, HOTPLUG_WAIT);
+-	else
++		uloop_timeout_set(&settled, 0);
++	} else {
+ 		uloop_timeout_cancel(&last_event);
++		uloop_timeout_cancel(&settled);
++	}
+ }
+ 
+ void hotplug(char *rules)

@@ -168,7 +168,7 @@ Line 1 is the summary, then the raw data:
 - SLOW ticks (`# --- slow tier`): counters (`gtctcg` = GTC error/traffic totals since boot — compare two slow ticks;
   `gtctg`/`gtcctg` other views), LAN/GEM/T-CONT counters, optics (`mmltg`/`mmdtg` laser/chip temperature, `dcdcasg` APD
   voltage, `goisg`/`goircg`), `===== top` (below), IRQ threads, `/proc/driver/onu|optic/*` dumps (`gpe_gem_port` = the
-  hardware's GEM ports, `tcont_grant` = upstream grant per Alloc-ID, `gtc_alarm` (with the start offset), `host_lane` = the router lane,
+  hardware's GEM ports, `tcont_grant` = upstream grant per Alloc-ID, `gtc_alarm` (with the start offset, and the first and latest stay in O1, §9 "A slow start"), `host_lane` = the router lane,
   `pon_load` = the shared-fibre measurement, §9; a planned file the driver lacks: `== <path> not present: <why>`; the whole
   tier switched off: `== proc-tier NOT COLLECTED: <why>`, as PLAN.txt's `OFF` line), `===== per-GEM traffic` (one `gem
   idx=<hw idx> port_id=<GEM port id> rx_bytes=… tx_bytes=… rx_frames=… tx_frames=…` line per active GEM, cumulative, from
@@ -509,6 +509,9 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
   `olt_requests.json` `logical_id_check.status` is 2-4) — or an OLT refusing a quick return after this module left abruptly
   (the timeline shows a drop or restart just before); the `ploam[]` `Request_Password` / `Password` rows' `mono_ms` / `count`
   show if and when the module answered; O7 (the OLT disabled the module).
+- **A slow start**: `gtc_alarm`'s `o1_first` (ms of uptime): `enter` = the PON line enabled, `sync` = the OLT's frames found, `back` =
+  found again after the receiver's reset = O2 (normally within 0.2 s of `enter`; `lost` = the last look without them; `fast:0` = 1 s
+  looks, after a recent drop). A late `sync` = light or receiver; O2→O3 waits for the OLT's request (a round every 5-10 s).
 - **O5 ↔ O6/O1 cycling**: repeated O5 exits (count `o5_losses`, timeline), with or without error bursts; note the
   interval (a fixed period suggests the module, random ones the line).
 - **O5, Deactivate every few s, no upstream GEM** (tx GEM + idle frames 0): `0xBDC002F8` (rejected T-CONTs) or `gtc_alarm`

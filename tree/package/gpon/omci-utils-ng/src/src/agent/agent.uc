@@ -70,12 +70,12 @@ const DOORS = {
 			[ 'of=/dev/mtd(block)?[2-9]', 'dd onto a firmware partition' ],
 			[ 'flash_erase.*/dev/mtd[2-9]', 'flash_erase of a firmware partition' ],
 			[ 'flash_test run', 'omng flash_test run' ],
-			[ 'flash_map ((copy|layout) run|preinit)', 'omng flash_map copy run / layout run / preinit (the other slot or the slot layout written)' ],
-			[ 'config_onu (switch|uboot_set|uboot_undo|uboot_sf|uboot_defaults)', 'config_onu switch / uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts)' ],
+			[ 'flash_map ((copy|upgrade|start|layout) run|preinit|finish)', 'omng flash_map copy / upgrade / start / layout run, preinit, finish (the other slot, which slot boots or the layout)' ],
+			[ 'config_onu (uboot_set|uboot_undo|uboot_sf|uboot_defaults)', 'config_onu uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts)' ],
 			[ 'unit_env restore ', 'omng unit_env restore (rewrites the boot scripts flashargs / addmisc)' ],
 			[ 'unit_env reset .*--other-slot', 'omng unit_env reset --other-slot (erases the other firmware slot)' ],
 			[ '(^|[ /])fw_setenv -s', 'fw_setenv -s FILE (any variable)' ],
-			[ 'luci\\.gpon .*(slot_switch|uboot_apply|uboot_undo|flash_copy_start|flash_layout_start|flash_test_start)', 'luci.gpon slot_switch / uboot_apply / uboot_undo / flash_copy_start / flash_layout_start / flash_test_start' ],
+			[ 'luci\\.gpon .*(slot_switch|uboot_apply|uboot_undo|flash_copy_start|flash_upgrade_start|flash_start|flash_layout_start|flash_test_start)([^_]|$)', 'luci.gpon slot_switch / uboot_apply / uboot_undo / flash_copy_start / flash_upgrade_start / flash_start / flash_layout_start / flash_test_start' ],
 			[ 'rpc-sys .*upgrade_start', 'rpc-sys upgrade_start (a sysupgrade)' ]
 		]
 	},
@@ -3045,6 +3045,10 @@ function cmd_run(args) {
 }
 // ---------------------------------------------------------------------------------------------- boot (step A)
 function cmd_boot(args) {
+	if (args[0] == 'rest') {                // (what the start left for later: an open experiment is not its business)
+		render_doc();
+		exit(0);
+	}
 	opts_parse(args, {});
 	history_clean_once();                   // (the history's run lines recorded unmasked: once)
 	const e = readjson(A.open);

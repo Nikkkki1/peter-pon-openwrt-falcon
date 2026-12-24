@@ -1,0 +1,128 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] MIPS: lantiq: falcon: let the flash finish before a restart
+
+The reset of the SoC does not reach the SPI flash, and the boot ROM reads the
+boot loader from it at once. A flash that is still erasing or programming
+answers nothing but status reads (S25FL128S 7.5.1, W25Q128FV 7.1.1): up to
+0.65 s for one 64 KiB erase of the first, 2 s of the second. A module that was
+reset (sysrq b) while it erased did not come back until its power was cut.
+
+An ordinary restart can meet it too: spi-nor's shutdown does not look at the
+busy bit, the JFFS2 garbage collector and any task that writes go on until the
+last instruction, and on two CPUs nothing stops the other one.
+
+So machine_restart(), the one place every restart passes, asks the controller's
+driver first. It takes the bus for good, so that no further erase or program
+can start, ends a command or a read stream that was left open, and waits for
+the busy bit, 4 s at the most. When the flash is idle this is one status read.
+
+Nothing helps a reset by the watchdog itself.
+
+--- a/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
++++ b/arch/mips/include/asm/mach-lantiq/falcon/lantiq_soc.h
+@@ -67,6 +67,13 @@
+ #define ltq_sys1_w32_mask(clear, set, reg)   \
+ 	ltq_sys1_w32((ltq_sys1_r32(reg) & ~(clear)) | (set), reg)
+ 
++/* spi-falcon.c: the restart's last look at the flash; the bus stays taken */
++#ifdef CONFIG_SPI_FALCON
++void falcon_sflash_restart(void);
++#else
++static inline void falcon_sflash_restart(void) { }
++#endif
++
+ /* allow the gpio and pinctrl drivers to talk to each other */
+ extern int pinctrl_falcon_get_range_size(int id);
+ extern int pinctrl_falcon_gpio_pins(unsigned int bank, const char **devname);
+--- a/arch/mips/lantiq/falcon/reset.c
++++ b/arch/mips/lantiq/falcon/reset.c
+@@ -36,6 +36,9 @@
+ {
+ 	local_irq_disable();
+ 
++	/* the boot ROM reads the flash at once, and the reset does not reach it */
++	falcon_sflash_restart();
++
+ 	/* reboot magic */
+ 	ltq_w32(BOOT_PW1, (void *)BOOT_PW1_REG); /* 'LTQ\0' */
+ 	ltq_w32(BOOT_PW2, (void *)BOOT_PW2_REG); /* '\0QTL' */
+--- a/drivers/spi/spi-falcon.c
++++ b/drivers/spi/spi-falcon.c
+@@ -1788,6 +1788,77 @@
+ 	mutex_unlock(&host->io_mutex);
+ }
+ 
++/*
++ * The last thing before the SoC is reset (arch/mips/lantiq/falcon/reset.c),
++ * whichever way the restart was asked for. The reset does not reach the flash,
++ * and a flash that is still erasing or programming answers nothing but status
++ * reads, so the boot ROM would find no boot loader in it.
++ *
++ * Interrupts are off, and this may be a panic: no mutex, no sleep, every wait
++ * bounded. ebu_lock is taken and never given back: another CPU that is still
++ * running can then not start the next erase or program. It is held for one
++ * operation at a time (a few ms), always with interrupts off, so only a panic
++ * inside an operation of this CPU can leave it taken: go on without it then.
++ *
++ * The status read ends a command or a direct-read stream that was left open
++ * (the EBU deselects a kept chip select before a different command). The
++ * operation that runs is left to finish: a software reset of the flash would
++ * leave a block half erased.
++ */
++#define FALCON_SFLASH_RESTART_LOCK_US	500000
++/* a 64 KiB erase takes at most 0.65 s (S25FL128S), 2 s (W25Q128), 4 s (GD25Q64) */
++#define FALCON_SFLASH_RESTART_BUSY_US	4000000
++#define FALCON_SFLASH_RESTART_POLL_US	50
++#define FALCON_SFLASH_SR_BUSY		0x01
++
++static u8 falcon_sflash_restart_sr(void)
++{
++	unsigned int tries = 1000;
++
++	ltq_ebu_w32(FALCON_SFLASH_OP_RDSR | (1 << SFCMD_DLEN_OFFSET), SFCMD);
++	while ((ltq_ebu_r32(SFSTAT) & SFSTAT_CMD_PEND) && --tries)
++		udelay(1);
++
++	return ltq_ebu_r32(SFDATA) & 0xFF;
++}
++
++void falcon_sflash_restart(void)
++{
++	unsigned int us;
++	u8 sr;
++
++	if (!ltq_ebu_membase)
++		return;
++
++	for (us = 0; !spin_trylock(&ebu_lock); us += 10) {
++		if (us >= FALCON_SFLASH_RESTART_LOCK_US)
++			break;
++		udelay(10);
++	}
++
++	/* a command still on its way out, then no direct-read stream */
++	for (us = 0; us < 1000 && (ltq_ebu_r32(SFSTAT) & SFSTAT_CMD_PEND); us++)
++		udelay(1);
++	ltq_ebu_w32(ltq_ebu_r32(SFCON) & ~SFCON_DA_KEEP_CS, SFCON);
++	ltq_ebu_r32(SFCON);
++
++	sr = falcon_sflash_restart_sr();
++	if (!(sr & FALCON_SFLASH_SR_BUSY))
++		return;
++
++	for (us = 0; us < FALCON_SFLASH_RESTART_BUSY_US;
++	     us += FALCON_SFLASH_RESTART_POLL_US) {
++		udelay(FALCON_SFLASH_RESTART_POLL_US);
++		sr = falcon_sflash_restart_sr();
++		if (!(sr & FALCON_SFLASH_SR_BUSY)) {
++			pr_emerg("flash: busy %u us, the restart waited\n",
++				 us + FALCON_SFLASH_RESTART_POLL_US);
++			return;
++		}
++	}
++	pr_emerg("flash: still busy (status %02x), restarting all the same\n", sr);
++}
++
+ static const struct of_device_id falcon_sflash_match[] = {
+ 	{ .compatible = "lantiq,sflash-falcon" },
+ 	{},

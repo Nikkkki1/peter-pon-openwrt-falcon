@@ -1,0 +1,33 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] jffs2: release the inode of the whiteout a rename leaves behind
+
+__jffs2_mknod() holds a reference on the new inode, which d_instantiate_new()
+hands to the dentry. For the whiteout of a RENAME_WHITEOUT there is no dentry
+(the old one moves away with the file), and nothing released the reference: the
+inode stayed in memory for good.
+
+overlayfs does such a rename at every mount, to see whether the upper file
+system can, and removes the whiteout again. So every system with its overlay on
+JFFS2 held one unlinked inode for all of its uptime. While one is held, the file
+system cannot be made read-only: at a restart and before an upgrade "mount -o
+remount,ro /overlay" failed with "Resource busy", and the unmount before the
+flash is rewritten warned "VFS: Busy inodes after unmount of jffs2".
+
+Release the reference. The inode is evicted, or found again by a lookup, like
+any other.
+
+--- a/fs/jffs2/dir.c
++++ b/fs/jffs2/dir.c
+@@ -763,8 +763,11 @@
+ 
+ 	if (!whiteout)
+ 		d_instantiate_new(dentry, inode);
+-	else
++	else {
++		/* no dentry takes this function's reference on it */
+ 		unlock_new_inode(inode);
++		iput(inode);
++	}
+ 
+ 	return 0;
+ 

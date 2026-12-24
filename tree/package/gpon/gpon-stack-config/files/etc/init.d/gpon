@@ -10,8 +10,11 @@ USE_PROCD=1
 CO=config_onu
 
 boot() {
-	$CO boot chain --at-boot 1000>&-
-	GPON_BOOT=1
+	# (gpon_early has started both stages already)
+	[ -e /var/run/omci-ng/boot.lock ] || {
+		$CO boot chain --at-boot 1000>&-
+		GPON_BOOT=1
+	}
 	start "$@"
 }
 

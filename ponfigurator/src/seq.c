@@ -5,8 +5,8 @@
  * WHAT IS OFFERED comes from the detect document's install_choices (verdict.c: two slots and a known running one) — the page and
  * the console offer nothing else, and a choice asked for that the module does not offer is refused before anything is written.
  * THE STEPS AFTER THE SCRIPT are the firmware's own functions, each named here as its pages use it, each answering in a document:
- *   the settings archive   OpenWrt's `sysupgrade -b FILE` (made from the image that runs) and `sysupgrade -r FILE` (restored
- *                          in the new image after its first start), then a restart (`reboot`) that applies it; proven by a
+ *   the settings archive   (OLDER THAN R708, install.h) OpenWrt's `sysupgrade -b FILE` (made from the image that runs) and
+ *                          `sysupgrade -r FILE` (restored in the new image after its first start), then a restart (`reboot`) that applies it; proven by a
  *                          second archive of the new image: every member of the first is in it, and the identity values' states
  *                          (set / not set, never a value) are those of the image the settings came from
  *   the copy               `ubus call luci.gpon flash_copy_plan '{"settings":true}'` (its job: idle, or refused with each
@@ -14,7 +14,9 @@
  *                          finishes: the running image with its settings into the other one (omng flash_map copy), which it
  *                          marks bootable only after the read-back; which image starts is not changed by it
  *   the switch             `ubus call luci.gpon slot` (current, other, committed, other_ok) and `slot_switch
- *                          '{"confirm":"switch"}'` (`config_onu switch`: the other image starts next; {ok, committed})
+ *                          '{"confirm":"switch"}'` (the other image starts next; {ok, committed} or {ok, error})
+ *   the pages' language    the module's own package manager (lang.c), last: the only step that may fail without ending the run as
+ *                          a failed one
  * Nothing here writes a flash region or a boot setting itself. A step that cannot start ends the run there; the message says
  * what is installed and what is not.
  */
@@ -171,10 +173,10 @@ int seq_choose(struct inst *in, const struct install_opts *o, char *err, size_t 
 struct pw {
 	char writes[NWRITES][700];
 	unsigned nw;
-	char settings[400];
+	char settings[600];
 	char way_back[400];         /* what the way back can no longer bring back ("" nothing), said after it */
 	char way_back_first[400];   /* the same, said before the command (both images from another firmware) */
-	char then[3][2][700];       /* [i][0] id, [i][1] its line among the writes */
+	char then[4][2][700];       /* [i][0] id, [i][1] its line among the writes */
 	unsigned nthen;
 	unsigned switch_step;       /* the image switch's number among the writes (1-based), 0 none */
 };
@@ -263,8 +265,29 @@ void seq_resolve(struct inst *in)
 	if (in->copy && in->switch_to[0])
 		snprintf(in->back_switch, sizeof in->back_switch, "%s", in->run_slot);
 	in->back_none[0] = 0;
-	if ((in->copy && !in->switch_to[0]) || (in->switch_to[0] && !strcmp(in->switch_to, in->run_slot)))
+	if (((in->copy || in->stays) && !in->switch_to[0]) || (in->switch_to[0] && !strcmp(in->switch_to, in->run_slot)))
 		snprintf(in->back_none, sizeof in->back_none, "%s", in->run_slot);
+}
+
+/* the language the installation ends with: the one chosen, else the one the module's settings name and the release carries. It goes
+ * into the firmware that runs then, so it needs the new release to start in this run */
+int seq_language(struct inst *in, const struct install_opts *o, char *err, size_t errlen)
+{
+	char now[12], by[16];
+	const char *want = o->lang && *o->lang ? o->lang : NULL;
+	gs(&in->probe, "firmware.pages_language", now, sizeof now);
+	in->lang[0] = 0;
+	in->lang_set = want != NULL;
+	if (want && !strcmp(want, "none"))
+		snprintf(in->lang, sizeof in->lang, "%s", now[0] ? PAGES_ENGLISH : "");
+	else if (want && !lang_offered(&in->rel, want)) {
+		snprintf(err, errlen, "Peter-Pon %s has no language '%s'. Nothing was written", in->rel.label, want);
+		return RC_REFUSED;
+	} else
+		snprintf(in->lang, sizeof in->lang, "%s", want ? want : lang_offered(&in->rel, now) ? now : "");
+	gs(&in->plan, "restart", by, sizeof by);
+	in->lang_later = in->lang[0] && strcmp(by, "script") && strcmp(by, "user");
+	return RC_OK;
 }
 
 static void plan_words_of(const struct inst *in, struct pw *w)
@@ -281,7 +304,7 @@ static void plan_words_of(const struct inst *in, struct pw *w)
 #define W(...) (w->nw < NWRITES ? (void)snprintf(w->writes[w->nw++], sizeof w->writes[0], __VA_ARGS__) : (void)0)
 #define THEN(id) do { snprintf(w->then[w->nthen][0], sizeof w->then[0][0], "%s", id); \
 		      snprintf(w->then[w->nthen++][1], sizeof w->then[0][1], "%s", w->writes[w->nw - 1]); } while (0)
-	/* the settings archive: taken before any write (while the plan is made; a dry run names it only) */
+	/* OLDER THAN R708. The settings archive: taken before any write (while the plan is made; a dry run names it only) */
 	if (in->carry) {
 		unsigned n = 0;
 		for (const char *c = buf_str(&in->members); *c; c++)
@@ -314,7 +337,10 @@ static void plan_words_of(const struct inst *in, struct pw *w)
 			if (in->copy) {
 				snprintf(what, sizeof what, "the firmware's own copy of %s (%s) and its settings", run, in->run_holds);
 				snprintf(how, sizeof how, "read back before it is marked bootable");
-			} else if (!strcmp(by, "mtd"))
+			} else if (in->own_write)
+				snprintf(how, sizeof how, "%sread back before it is marked bootable; the module works on meanwhile",
+					 in->keeps ? "with this image's settings, " : "");
+			else if (!strcmp(by, "mtd"))
 				snprintf(how, sizeof how, "read back after writing");
 			else if (!strcmp(by, "sysupgrade"))
 				snprintf(how, sizeof how, "keeps the existing settings");
@@ -332,9 +358,9 @@ static void plan_words_of(const struct inst *in, struct pw *w)
 		snprintf(from_slot, sizeof from_slot, " from %s", nbw);
 	}
 	if (!strcmp(in->restart_by, "script") || !strcmp(in->restart_by, "user"))  /* (by the script, or by this program after it) */
-		W("The module restarts into Peter-Pon %s%s", label, from_slot);
+		W("The module restarts into Peter-Pon %s%s%s", label, from_slot, in->keeps ? ", with the settings of that moment" : "");
 	/* the steps after the script, in the order the run makes them */
-	if (in->carry) {
+	if (in->carry) {                            /* OLDER THAN R708 */
 		W("Restore the saved settings into %s, then restart", oth);
 		THEN("settings");
 	}
@@ -361,9 +387,17 @@ static void plan_words_of(const struct inst *in, struct pw *w)
 		THEN("switch");
 		w->switch_step = w->nw;
 	}
-	if (in->copy && strcmp(in->other_holds, "no firmware image"))
-		snprintf(w->way_back, sizeof w->way_back, "the copy replaces what %s holds now (%s): afterwards it exists only in the "
-			 "backup folder%s", oth, in->other_holds, in->folder[0] ? "" : " — and no backup folder was given");
+	if (in->lang[0] && !in->lang_later) {
+		if (!strcmp(in->lang, PAGES_ENGLISH))
+			W("Set the module's pages to English");
+		else
+			W("Add %s to the module's pages", lang_name(in->lang));
+		THEN("language");
+	}
+	if ((in->copy || in->own_write) && strcmp(in->other_holds, "no firmware image"))
+		snprintf(w->way_back, sizeof w->way_back, "%s replaces what %s holds now (%s): afterwards it exists only in the "
+			 "backup folder%s", in->copy ? "the copy" : "the new firmware", oth, in->other_holds,
+			 in->folder[0] ? "" : " — and no backup folder was given");
 	/* the settings, in one sentence */
 	if (fs || !up)
 		snprintf(w->settings, sizeof w->settings, "Peter-Pon starts with its own defaults and this module's factory identity%s",
@@ -371,12 +405,18 @@ static void plan_words_of(const struct inst *in, struct pw *w)
 	else if (in->copy)
 		snprintf(w->settings, sizeof w->settings, "this image's settings go with the copy: the firmware's own copy writes them "
 			 "into %s with the firmware", oth);
+	else if (in->keeps)
+		snprintf(w->settings, sizeof w->settings, "this image's settings go along into %s%s", oth, in->stays ? "; the module's "
+			 "Flash page can start it later with the settings of that moment" : "");
 	else if (!strcmp(in->where, "other"))
 		snprintf(w->settings, sizeof w->settings, in->carry ? "this image's settings are carried into the new one (OpenWrt's "
 			 "settings archive, kept in the backup folder)" : "the new image starts with Peter-Pon's own defaults and this module's "
 			 "factory identity; %s keeps its own", run);
 	else
 		snprintf(w->settings, sizeof w->settings, "The existing settings are kept%s", both ? ", and copied into the other image" : "");
+	if (in->lang_later && strcmp(in->lang, PAGES_ENGLISH))
+		snprintf(w->settings + strlen(w->settings), sizeof w->settings - strlen(w->settings), ". %s can be added to its pages "
+			 "once it runs: " PONF_NAME " language %s RELEASE %s", lang_name(in->lang), in->address, in->lang);
 #undef THEN
 #undef W
 }
@@ -395,7 +435,7 @@ void seq_plan_json(const struct inst *in, struct buf *doc)
 		js(doc, in->start);
 	else
 		buf_adds(doc, "null");
-	buf_printf(doc, ",\"carry\":%s},\"copy\":%s,\"next_boot\":", in->carry ? "true" : "false", in->copy ? "true" : "false");
+	buf_printf(doc, ",\"carry\":%s},\"copy\":%s,\"next_boot\":", in->carry || in->keeps ? "true" : "false", in->copy ? "true" : "false");
 	if (in->next_slot[0])
 		js(doc, in->next_slot);
 	else
@@ -509,6 +549,7 @@ void seq_plan_text(const struct inst *in, struct buf *t)
 }
 
 /* ---------------------------------------------------------------------------------------------------- the settings archive */
+/* OLDER THAN R708: all of this section */
 static u64 octal(const char *p, size_t n)
 {
 	u64 v = 0;
@@ -663,6 +704,7 @@ static void standing(const struct inst *in, const char *running_now, char *out, 
 	snprintf(out, cap, "Installed: Peter-Pon %s runs from %s. Not done: the steps after this one.", in->rel.label, running_now);
 }
 
+/* OLDER THAN R708 */
 static int step_settings(struct inst *in, const char *addr, const struct progress *p, struct buf *later, struct buf *after,
 			 char *err, size_t errlen)
 {
@@ -756,27 +798,6 @@ static int step_settings(struct inst *in, const char *addr, const struct progres
 	return RC_OK;
 }
 
-/* the firmware's own count of its copy (blocks of 64 KiB erased, then copied) as the bar's; at: the phase it was in before */
-static void copy_bar(const struct buf *d, char *at, size_t cap)
-{
-	char phase[16] = "";
-	gs(d, "doc.flash_map.job.phase", phase, sizeof phase);
-	uint64_t done = (uint64_t)jv_get_s64(jd(d), "doc.flash_map.job.progress.done", 0) << 16,
-		 total = (uint64_t)jv_get_s64(jd(d), "doc.flash_map.job.progress.total", 0) << 16;
-	bool counted = !strcmp(phase, "erase") || !strcmp(phase, "copy");
-	if (strcmp(phase, at)) {
-		snprintf(at, cap, "%s", phase);
-		if (!strcmp(phase, "copy"))
-			bar_step("copy:copy");
-		else if (phase[0] && !counted && strcmp(phase, "invalidate"))
-			bar_step("copy:check");
-		if (counted)
-			bar_measure(BAR_COUNTED, total);
-	}
-	if (counted)
-		bar_count(done);
-}
-
 static int step_copy(struct inst *in, const char *now_runs, const char *target, const struct progress *p, struct buf *later,
 		     char *err, size_t errlen)
 {
@@ -787,7 +808,7 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 		 !strcmp(target, in->run_slot) ? in->run_holds : in->other_holds);
 	ev(p, "copy", "start");
 	bar_phase(BAR_WRITING);
-	bar_step("copy:erase");
+	bar_step("copy");
 	struct buf d = { 0 };
 	struct jv job;
 	char state[16] = "";
@@ -814,7 +835,7 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 		goto fail;
 	}
 	uint64_t dl = now_ms() + T_COPY_S * 1000u;
-	char at[16] = "";
+	bool counted = false;
 	for (;;) {
 		char st[16] = "", js_state[16] = "", jerr[300] = "";
 		if (ubus(in, "flash_job_status", NULL, &d)) {
@@ -824,7 +845,14 @@ static int step_copy(struct inst *in, const char *now_runs, const char *target, 
 		gs(&d, "state", st, sizeof st);
 		gs(&d, "doc.flash_map.job.state", js_state, sizeof js_state);
 		gs(&d, "doc.flash_map.job.error", jerr, sizeof jerr);
-		copy_bar(&d, at, sizeof at);
+		/* (a firmware older than r708 says no percentage) */
+		s64 pc = jv_get_s64(jd(&d), "doc.flash_map.job.percent", -1);
+		if (pc >= 0) {
+			if (!counted)
+				bar_measure(BAR_COUNTED, 100);
+			counted = true;
+			bar_count((uint64_t)pc);
+		}
 		if (!strcmp(st, "finished") && !strcmp(js_state, "done"))
 			break;
 		if (!strcmp(st, "finished") || !strcmp(st, "died") || !strcmp(st, "none")) {
@@ -886,26 +914,39 @@ static int step_switch(struct inst *in, const char *target, const struct progres
 	return RC_OK;
 }
 
+/* never the run's failure: what was not done is said, with the way to do it by hand */
+static void step_language(struct inst *in, const struct progress *p, struct buf *later)
+{
+	char text[1200];
+	ev(p, "language", "start");
+	bar_phase(BAR_WRITING);
+	bar_step("language");
+	bool ok = !lang_add(&in->t, &in->rel, in->lang, in->lang_set, text, sizeof text);
+	ev(p, "language", ok ? "done" : "failed");
+	progress_say(p, "  %s", text);
+	later_add(later, "language", ok ? "done" : "failed", text);
+}
+
 void seq_bar(const struct inst *in)
 {
 	char run[24], oth[24], to[24];
 	slot_words(in->run_slot, run, sizeof run);
 	slot_words(in->other_slot, oth, sizeof oth);
-	if (in->carry) {
+	if (in->carry) {                            /* OLDER THAN R708 */
 		bar_add("settings", 1, "Restoring the saved settings into %s", oth);
 		bar_add("settings:wait", 1, "The module restarts so that the settings apply");
 		bar_add("settings:check", 1, "Checking the restored settings");
 	}
 	if (!strcmp(in->where, "both")) {
 		bool up = !strcmp(in->situation, "upgrade");
-		bar_add("copy:erase", 1, "Erasing %s", up ? oth : run);
-		bar_add("copy:copy", 1, "Copying %s into %s", up ? run : oth, up ? oth : run);
-		bar_add("copy:check", 1, "Checking the copy");
+		bar_add("copy", 1, "Copying %s into %s", up ? run : oth, up ? oth : run);
 	}
 	if (in->switch_to[0] || in->switch_only) {
 		slot_words(in->switch_only ? in->other_slot : in->switch_to, to, sizeof to);
 		bar_add("switch", 1, "Making %s start next", to);
 	}
+	if (in->lang[0] && !in->lang_later)
+		bar_add("language", 1, "Setting the language of the module's pages");
 }
 
 int seq_after(struct inst *in, const char *addr, const struct progress *p, struct buf *later, struct buf *after, char *err,
@@ -916,12 +957,14 @@ int seq_after(struct inst *in, const char *addr, const struct progress *p, struc
 	const char *runs_now = in->copy || (up && strcmp(in->where, "other")) ? in->run_slot : in->other_slot;
 	const char *first = runs_now == in->run_slot ? in->other_slot : in->run_slot;
 	int rc = RC_OK;
-	if (in->carry)
+	if (in->carry)                              /* OLDER THAN R708 */
 		rc = step_settings(in, addr, p, later, after, err, errlen);
 	if (!rc && !strcmp(in->where, "both"))
 		rc = step_copy(in, runs_now, first, p, later, err, errlen);
 	if (!rc && in->switch_to[0])
 		rc = step_switch(in, in->switch_to, p, later, err, errlen);
+	if (!rc && in->lang[0] && !in->lang_later)
+		step_language(in, p, later);
 	return rc;
 }
 

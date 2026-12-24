@@ -32,6 +32,7 @@
  *   unsupported  anything else, with the reasons
  */
 #include "probe.h"
+#include "lang.h"
 #include "sid.h"
 #include "ui.h"
 #include "omng_status.h"
@@ -795,6 +796,12 @@ int probe_eval(const struct facts *f, const struct probe_opts *o, struct buf *js
 	kv_str(&sb, "description", w.description[0] ? w.description : NULL, true);
 	kv_str(&sb, "kernel", w.kernel[0] ? w.kernel : NULL, true);
 	kv_tri(&sb, "root_erofs", f->r[PF_MOUNTS].ok ? w.rom_erofs : -1, true);
+	/* the language Peter-Pon's settings name for its pages (null: none of those a release carries) */
+	const char *ll = strstr(buf_str(&f->r[PF_IDENT_CONFIG].out), "luci.main.lang ");
+	char lang[12] = "";
+	if (ll)
+		lang_of_setting(ll + 15, strcspn(ll + 15, "\n"), lang, sizeof lang);
+	kv_str(&sb, "pages_language", lang[0] ? lang : NULL, true);
 	sb_puts(&sb, "}");
 
 	sb_puts(&sb, ",\"slots\":{");

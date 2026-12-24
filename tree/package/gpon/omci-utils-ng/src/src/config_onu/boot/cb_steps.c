@@ -23,6 +23,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/mount.h>
 
 #define V_CAP 1024
 static struct cb_cmd g_c;
@@ -32,11 +33,21 @@ static int spawn(struct cb_argv *a, int timeout_ms, int out, int err)
 	return co_run_io(a->v, timeout_ms, out, err);
 }
 
+/* Only that is needed before the set-up, so without an open experiment no program is started: the rest of the step (the agent's
+ * document, another module's kept records) is /etc/init.d/omci_agent's, behind the web server (`omng agent boot rest`). One
+ * exception, once: a history an older firmware wrote is masked here, before anything can read it (its marker: agent.uc
+ * history_clean_once) */
 #define CB_AGENT_DIR "/etc/omci-ng/agent"
+bool cb_agent_pending(void)
+{
+	return cb_exists(CB_AGENT_DIR "/open.json") ||
+	       (cb_exists(CB_AGENT_DIR "/history.jsonl") && !cb_exists(CB_AGENT_DIR "/history.masked"));
+}
+
 int cb_step_agent(void)
 {
 	struct cb_argv a;
-	if (!cb_exists(CB_AGENT_DIR "/open.json") && !cb_exists(CB_AGENT_DIR "/history.jsonl")) return 0;
+	if (!cb_agent_pending()) return 0;
 	cb_argv_init(&a);
 	cb_arg(&a, OMNG_PROGRAM_PATH);
 	cb_arg(&a, "agent");
@@ -47,6 +58,9 @@ int cb_step_agent(void)
 /* ================================================================================================= U  unaligned_action.sh */
 int cb_step_unaligned(void)
 {
+	/* gpon_early runs before /etc/init.d/boot, which mounts this (and leaves it alone when it is mounted) */
+	if (!cb_exists("/sys/kernel/debug/mips"))
+		(void)mount("debugfs", "/sys/kernel/debug", "debugfs", MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME, NULL);
 	(void)cb_echo_to("/dev/console", "MIPS: set unaligned_action to 'SHOW'");
 	if (cb_echo_to("/sys/kernel/debug/mips/unaligned_action", "2") != 0) cb_fail();
 	return cb_step_rc();
@@ -785,6 +799,7 @@ int cb_step_host_pin(void)
 int cb_step_ocal_env(void)
 {
 	char bert[V_CAP], pps[V_CAP], tod[V_CAP];
+	co_report_retired();
 	cb_env_f2("bertEnable", bert, sizeof bert);
 	if (str_eq(bert, "1")) {
 		(void)mono_sleep_ms(10000);

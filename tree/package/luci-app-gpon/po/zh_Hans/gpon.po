@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r707\n"
+"Project-Id-Version: Peter-Pon r708\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-10-01 01:16+0100\n"
-"PO-Revision-Date: 2026-12-23 01:23+0000\n"
+"PO-Revision-Date: 2026-12-24 03:32+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: zh_Hans\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: 8200d0950fb1ac43\n"
+"X-Peterpon-Template: d1cda1889cf6619c\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -89,6 +89,16 @@ msgstr "%.1f Mbit/s"
 msgid "%d"
 msgid_plural "%d"
 msgstr[0] "%d"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%d %%"
+msgstr "%d %%"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%d %%, about %d s left"
+msgstr "%d %%，还剩约 %d 秒"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -840,6 +850,16 @@ msgstr "%s 包含疑似 MAC 地址的内容。"
 msgid "%s in O5"
 msgstr "在 O5 状态 %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is being written into the other slot: %s."
+msgstr "%s 正在写入另一个分区：%s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is in the other slot, checked and ready."
+msgstr "%s 已在另一个分区中，已检查，可以启动。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
 msgid "%s is no longer used by this firmware"
@@ -854,6 +874,11 @@ msgstr "%s 不是此页面写入的格式"
 #, python-format
 msgid "%s is the board's own setting"
 msgstr "%s 是板卡自带的设置"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is written into the other slot and checked."
+msgstr "%s 已写入另一个分区并通过检查。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 #, python-format
@@ -913,6 +938,11 @@ msgstr "已用 %s，共 %s"
 #, python-format
 msgid "%s was changed by hand"
 msgstr "%s 已被手动修改"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s was not written into the other slot: %s"
+msgstr "%s 未写入另一个分区：%s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -1776,6 +1806,10 @@ msgstr "有业务通过此 T-CONT 发送上行流量。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "A service the OLT set up does not reach the router"
 msgstr "OLT 配置的某项业务未到达路由器"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "A settings trial is open. Keep or revert it first."
+msgstr "有一项设置正在试用。请先保留或撤销。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
@@ -2834,6 +2868,7 @@ msgstr "uboot_env 中的校准信息"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
@@ -3104,6 +3139,10 @@ msgstr "检查结果"
 msgid "Checking archive…"
 msgstr "正在检查归档…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Checking image…"
+msgstr "正在检查固件文件…"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
 "Checking the last VLAN change. Waiting for the router to request an address."
@@ -3298,6 +3337,7 @@ msgid "Clock"
 msgstr "时钟"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
@@ -3443,6 +3483,7 @@ msgstr "包含 omcid 保存的所有值，包括凭据。请勿分享此文件�
 msgid "Context switches"
 msgstr "上下文切换"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 msgid "Continue"
 msgstr "继续"
@@ -4955,6 +4996,10 @@ msgstr "闪存芯片无法识别。测试会比较读回的数据和写入的数
 msgid "Flash chip: %s. It reports bits it had to correct."
 msgstr "闪存芯片：%s。它会报告必须纠正的位。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Flash image..."
+msgstr "刷写固件…"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Flash job"
 msgstr "闪存操作"
@@ -6073,6 +6118,11 @@ msgstr "查看"
 msgid "Inspect both images to compare them."
 msgstr "查看两个镜像后即可比较。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Install the firmware %s"
+msgstr "安装固件 %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
 msgid "Installed on this module from a profile file."
 msgstr "通过配置文件安装到本模块。"
@@ -6194,6 +6244,10 @@ msgstr "中断：流量管理器（TMU）"
 #, python-format
 msgid "Into the engine: queue %d"
 msgstr "进入引擎：队列 %d"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Into the other slot"
+msgstr "写入另一个分区"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
@@ -6379,6 +6433,10 @@ msgid ""
 "reboot."
 msgstr "无论光纤状态如何都保持 LAN 链路连通。立即生效，无需重启。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Keep the settings"
+msgstr "保留设置"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid ""
 "Keep this file safe. It is the only copy of the laser calibration outside "
@@ -6541,6 +6599,12 @@ msgctxt "what an export holds"
 msgid "LOID password"
 msgstr "LOID 密码"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"Languages and packages you added are not in an image: install them again "
+"after the restart."
+msgstr "您添加的语言和软件包不包含在镜像中：请在重启后重新安装。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 #, python-format
 msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA."
@@ -6665,6 +6729,7 @@ msgid "Latched"
 msgstr "已锁存"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "Later"
 msgstr "稍后"
 
@@ -8108,6 +8173,7 @@ msgstr "未做任何更改：%s"
 msgid "Nothing was installed: the current firmware and settings are kept."
 msgstr "未安装任何内容：当前固件和设置保持不变。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
 #, python-format
 msgid "Now: %s"
@@ -8629,6 +8695,14 @@ msgstr "仅记录日志"
 msgid "Only one good copy of the boot settings is left"
 msgstr "引导设置只剩一份完好的副本"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"Only one of the two copies of the boot loader settings is good, and this "
+"would write them several times. To upgrade, install over the running version."
+msgstr ""
+"引导程序设置的两份副本中只有一份完好，而此操作会多次写入这些设置。要升级，请"
+"选择覆盖正在运行的版本。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Only printable ASCII characters; write any other byte as \"\\xHH\"."
 msgstr "只能使用可打印的 ASCII 字符；其他字节请写成“\\xHH”。"
@@ -8828,6 +8902,10 @@ msgstr "通过 SSH 恢复固件自带的文件，然后重启模块："
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Over SSH, this names the line:"
 msgstr "通过 SSH 运行以下命令可查出是哪一行："
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Over the running version"
+msgstr "覆盖正在运行的版本"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Overload above"
@@ -9663,6 +9741,10 @@ msgstr "正在读取配置文件…"
 msgid "Reading the services…"
 msgstr "正在读取业务…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Reading the uploaded image…"
+msgstr "正在读取上传的镜像…"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 msgid "Reading took too long; what was read so far is shown."
 msgstr "读取耗时过长；显示已读取的部分。"
@@ -10051,6 +10133,16 @@ msgstr "已修复：%s · 无丢失"
 msgid "Repairing the boot settings…"
 msgstr "正在修复引导设置…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Replace the firmware there, which is not ours: %s"
+msgstr "替换其中不属于我们的固件：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Replaces %s in %s."
+msgstr "替换 %s（位于 %s）。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Replacing the module's saved optical calibration"
 msgstr "替换模块保存的光校准数据"
@@ -10124,9 +10216,13 @@ msgstr "响应时间"
 msgid "Restart LAN port when unreachable"
 msgstr "不可达时重启 LAN 口"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "Restart now?"
-msgstr "现在重启？"
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restart into it"
+msgstr "重启到该固件"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restart into it…"
+msgstr "重启到该固件…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Restart the GPON service"
@@ -10152,6 +10248,10 @@ msgstr "重启以使用新的大小"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Restarting the module usually fixes this."
 msgstr "重启模块通常可以解决此问题。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restarting…"
+msgstr "正在重启…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Restore Defaults After 5 Signal Losses"
@@ -10395,6 +10495,10 @@ msgstr "保存配置文件后在线路上试用；如果线路中断，模块会
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Saves this profile, then tries it; you can undo it"
 msgstr "保存此配置文件后试用；可以撤销"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Saving the settings into the other slot…"
+msgstr "正在把设置保存到另一个分区…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "Scan the running image"
@@ -10661,20 +10765,11 @@ msgctxt "an OLT request"
 msgid "Set"
 msgstr "设置"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-#, python-format
-msgid "Set %s as the default boot image?"
-msgstr "将 %s 设为默认启动镜像？"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgctxt "an OLT request"
 msgid "Set a table"
 msgstr "设置表"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "Set as default boot image"
-msgstr "设为默认启动镜像"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Set aside"
@@ -10778,6 +10873,10 @@ msgid ""
 msgstr ""
 "设置软件镜像（ME 7）为 OLT 最近推送的镜像上报的版本，用于从镜像读出的版本缺失"
 "或错误的情况。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Setting the slot to start…"
+msgstr "正在设置要启动的分区…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Settings (U-Boot environment)"
@@ -11216,6 +11315,11 @@ msgstr "速率与优先级（QoS）"
 msgid "Standby"
 msgstr "待机"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Start %s?"
+msgstr "启动 %s？"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Start at boot"
 msgstr "开机时启动"
@@ -11227,6 +11331,10 @@ msgstr "立即启动"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "Start the test"
 msgstr "开始测试"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Start this firmware…"
+msgstr "启动此固件…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -11241,9 +11349,18 @@ msgstr "启动失败"
 msgid "Starting"
 msgstr "正在启动"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Starting %s"
+msgstr "正在启动 %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Starting up"
 msgstr "正在启动"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Starting…"
+msgstr "正在启动…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "Starts the kernel it read, with this line."
@@ -11705,6 +11822,23 @@ msgstr ""
 "文本：只能使用可打印的 ASCII 字符（字母、数字、空格和符号）。其他字节请选择十"
 "六进制。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid ""
+"That firmware does not have the ONT model set here (%s). The line may not "
+"come up with it."
+msgstr "那个固件没有这里设置的 ONT 型号（%s）。使用它时线路可能无法建立。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "That firmware is not ours: it cannot use these settings."
+msgstr "那不是我们的固件：它无法使用这些设置。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"That firmware is not ours: it cannot use these settings. Start it with its "
+"own."
+msgstr "那不是我们的固件：它无法使用这些设置。请用它自己的设置启动。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That is the layout in place."
 msgstr "这就是当前的布局。"
@@ -11712,6 +11846,21 @@ msgstr "这就是当前的布局。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That is the slot the module is running from."
 msgstr "模块正从这个分区运行。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "That slot does not hold a firmware the boot loader can start."
+msgstr "该分区中没有引导程序能够启动的固件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "That slot holds another firmware. Confirm that it may be replaced."
+msgstr "该分区中有其他固件。请确认可以将其替换。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"That slot is not marked valid: it is empty, or writing it did not finish. "
+"Write a firmware into it first."
+msgstr ""
+"该分区未标记为有效：它是空的，或者上次写入没有完成。请先向其中写入固件。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That slot was retired after a flash failure and is never written again."
@@ -11966,6 +12115,16 @@ msgstr "OLT 已接受此模块。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT accepts this module, then keeps restarting its set-up."
 msgstr "OLT 接受了此模块，但不断重启其配置。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The OLT activated the same firmware before, and its version is still "
+"unknown. The module reported the download as failed, so that the OLT does "
+"not restart it again. If you know the version, enter it under Last-resort "
+"settings (Firmware version to report)."
+msgstr ""
+"OLT 之前已激活过同一固件，其版本仍然未知。模块已报告下载失败，以免 OLT 再次重"
+"启模块。如果您知道版本，请在“应急设置”（上报的固件版本）中输入。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid ""
@@ -13001,7 +13160,6 @@ msgid ""
 msgstr "更改在模块下次重启后生效。可以撤销。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 #, python-format
 msgid "The change was not made: %s"
 msgstr "未能修改：%s"
@@ -13403,18 +13561,18 @@ msgstr "固件及其设置所需的空间放不下。"
 msgid ""
 "The firmware arrived intact and passed verification (%s). The module could "
 "not read its version and reports the previous one. If the OLT resends the "
-"firmware, enter its version in ONU Configuration (Firmware Version to "
-"Report)."
+"firmware, enter its version under Last-resort settings (Firmware version to "
+"report)."
 msgstr ""
 "固件已完整接收并通过校验（%s）。模块无法读取其版本，因此上报之前的版本。如果 "
-"OLT 再次发送该固件，请在“ONU 配置”（上报的固件版本）中输入其版本。"
+"OLT 再次发送该固件，请在“应急设置”（上报的固件版本）中输入其版本。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid ""
 "The firmware arrived intact and passed verification (%s). The module reports "
-"version %s, as set in ONU Configuration."
-msgstr "固件已完整接收并通过校验（%s）。模块按“ONU 配置”中的设置上报版本 %s。"
+"version %s, as set under Last-resort settings."
+msgstr "固件已完整接收并通过校验（%s）。模块按“应急设置”中的设置上报版本 %s。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -13437,6 +13595,10 @@ msgstr "固件安全保护已关闭"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The firmware safety net is on."
 msgstr "固件安全保护已开启。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The firmware was not written"
+msgstr "固件未写入"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "The firmware: this module has one slot"
@@ -13559,6 +13721,10 @@ msgstr "无法将该镜像标记为不可启动。测试没有开始，没有擦
 #, python-format
 msgid "The image could not be read (%s)."
 msgstr "无法读取镜像（%s）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "The image file cannot be installed on this module."
+msgstr "此镜像文件无法安装到本模块。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "The instances the stock ONT makes by itself, and their values."
@@ -13742,6 +13908,12 @@ msgid ""
 "The line drops briefly and repeatedly, while the system log reports lost "
 "PLOAM messages."
 msgstr "线路反复短暂中断，同时系统日志报告 PLOAM 消息丢失。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The line is down until the image is written and the module has restarted. "
+"The other slot stays as it is."
+msgstr "在镜像写入完成、模块重启之前，线路中断。另一个分区保持不变。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -14203,6 +14375,10 @@ msgstr "只有打开监控页面时模块才统计流量，结果几秒后显示
 msgid "The module did not answer in time."
 msgstr "模块没有及时响应。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The module did not answer."
+msgstr "模块没有响应。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid ""
 "The module did not carry out these OLT requests. If the operator's ONT "
@@ -14276,6 +14452,7 @@ msgid ""
 msgstr "模块正在向 OLT 注册，通常不到一分钟。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "The module is restarting; this page reloads when it answers again."
 msgstr "模块正在重启；响应后本页会自动刷新。"
 
@@ -14295,11 +14472,34 @@ msgstr "模块不断与 OLT 失去联系，系统日志中显示事件队列溢�
 msgid "The module keeps running on the settings it read before."
 msgstr "模块继续使用之前读取的设置运行。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The module keeps running this firmware."
+msgstr "模块继续运行当前固件。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid ""
 "The module keeps running this firmware; the copy is checked before it is "
 "marked valid. About two minutes."
 msgstr "模块继续运行当前固件；副本经校验后才会标记为有效。约两分钟。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid ""
+"The module keeps working while it is written (about %d s). Then you restart "
+"into it when you want."
+msgstr "写入期间（约 %d 秒）模块继续工作。之后可在您方便时重启到该固件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module keeps working while it is written. Then you restart into it when "
+"you want."
+msgstr "写入期间模块继续工作。之后可在您方便时重启到该固件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module keeps working. The writing goes on when you close this window; "
+"this page shows it."
+msgstr "模块继续工作。关闭此窗口后写入仍会继续；本页面会显示进度。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -14513,6 +14713,14 @@ msgstr ""
 msgid "The module reports its real firmware after its next start."
 msgstr "模块将在下次启动后报告其真实固件。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module restarts into it now and starts it from then on. The line is down "
+"during the restart. The running firmware stays in its slot."
+msgstr ""
+"模块现在将重启到该固件，并从此一直启动它。重启期间线路中断。正在运行的固件保"
+"留在其分区中。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #, python-format
 msgid ""
@@ -14556,17 +14764,6 @@ msgid ""
 msgstr ""
 "路由器显示的模块序列号（最多 16 个字符）。它可识别本设备：除非允许包含个人数"
 "据，否则报告会将其省略。"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-#, python-format
-msgid "The module starts %s at the next boot."
-msgstr "模块将在下次启动时运行 %s。"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid ""
-"The module starts this firmware at every boot from now on. The running "
-"firmware stays in its slot."
-msgstr "从现在起，模块每次启动都运行此固件。正在运行的固件保留在其分区中。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -14830,6 +15027,10 @@ msgstr "monitor 服务在紧急停止（O7）或节能之后发现激光器关�
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "The new U-Boot settings are used from the next boot."
 msgstr "新的 U-Boot 设置从下次启动起使用。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The new firmware"
+msgstr "新固件"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "The new slot sizes take effect after a restart."
@@ -15100,6 +15301,10 @@ msgstr "原版显示这些而型号不显示"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The original's identity"
 msgstr "原版的识别信息"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The other firmware was not started"
+msgstr "另一个固件未启动"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid ""
@@ -15668,6 +15873,10 @@ msgstr ""
 msgid "The run stopped. The copy the module starts from is intact."
 msgstr "运行已停止。模块启动所用的副本完好无损。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The running firmware stays as the one to go back to."
+msgstr "正在运行的固件会保留，可随时恢复使用。"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 msgid ""
 "The running flash image could not be determined, so nothing can be reset."
@@ -15833,6 +16042,10 @@ msgstr "设置文件无法使用"
 msgid ""
 "The settings of this firmware, this web interface included, are not there."
 msgstr "本固件的设置（包括这个网页界面）在那边都没有。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The settings stored with that firmware. Later changes are not in them."
+msgstr "与那个固件一起保存的设置，不包含之后的更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "The shaper state is not available."
@@ -16141,6 +16354,10 @@ msgid ""
 msgstr ""
 "这些信息有助于找到类似的线路；不确定时留空即可。它们绝不会写入公开的 issue 正"
 "文。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "They replace the settings stored with that firmware."
+msgstr "它们会替换与那个固件一起保存的设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #, python-format
@@ -18168,6 +18385,10 @@ msgstr ""
 "使用 VEIP 和自动模板时，将 VEIP（ME 329）编号为 0x0E01，并将其 TCP/UDP 配置指"
 "针设为 0xFFFF。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "With its own settings"
+msgstr "使用它自己的设置"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "With the MIPS MT patches that run the SFP EEPROM firmware on a hardware "
@@ -18179,6 +18400,10 @@ msgid ""
 "With the VLAN rules now in place, the router would not receive this service "
 "in the chosen way."
 msgstr "按照当前的 VLAN 规则，路由器不会以所选方式收到此服务。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "With the current settings"
+msgstr "使用当前设置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -18248,9 +18473,18 @@ msgid ""
 "list"
 msgstr "将其写为本设备的识别信息；“保存并应用”后保留，“撤销”在列表中"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Writing %s into the other slot"
+msgstr "正在把 %s 写入另一个分区"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Writing new firmware to the backup copy"
 msgstr "把新固件写入备用分区"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Writing the new firmware"
+msgstr "正在写入新固件"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid ""
@@ -18390,7 +18624,7 @@ msgstr "已添加"
 msgid "added by the kernel"
 msgstr "由内核添加"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "adding the settings"
 msgstr "添加设置"
 
@@ -18695,13 +18929,17 @@ msgstr "将更改"
 msgid "check settings"
 msgstr "检查设置"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "checking the copy"
-msgstr "校验副本"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "checking the erase"
 msgstr "检查擦除结果"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "checking the settings"
+msgstr "检查设置"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "checking what was written"
+msgstr "检查写入的内容"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "chip: another direction"
@@ -18773,10 +19011,6 @@ msgstr "console= 必须使用与 U-Boot 串口相同的速率。"
 msgid "coordinate"
 msgstr "坐标"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "copying"
-msgstr "复制"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 msgid "correct"
 msgstr "正确"
@@ -18840,6 +19074,7 @@ msgid "does not start at boot"
 msgstr "开机时不启动"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "done"
@@ -18968,7 +19203,7 @@ msgid "erase failed"
 msgstr "擦除失败"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "erasing"
 msgstr "正在擦除"
 
@@ -19254,6 +19489,11 @@ msgstr "空闲"
 msgid "ignore_loglevel: every kernel message reaches the console."
 msgstr "ignore_loglevel：所有内核消息都会输出到控制台。"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#, python-format
+msgid "image%d was not started at the last restart: %s"
+msgstr "上次重启时未启动 image%d：%s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 #, python-format
 msgid "image%d: U-Boot reads %s, the kernel is %s"
@@ -19360,10 +19600,6 @@ msgstr "无法执行"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "it could not be stored"
 msgstr "无法存储"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "it did not finish"
-msgstr "未完成"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "it differs from the firmware file"
@@ -19579,11 +19815,11 @@ msgstr "标记为有效"
 msgid "marking the image not bootable"
 msgstr "将镜像标记为不可启动"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "marking the slot not valid"
 msgstr "将分区标记为无效"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "marking the slot valid"
 msgstr "将分区标记为有效"
 
@@ -20579,6 +20815,10 @@ msgstr[0] "重置 MIB %d 次"
 msgid "reset this module to factory defaults"
 msgstr "将此模块恢复出厂设置"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "restarting"
+msgstr "正在重启"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "retired"
 msgstr "已停用"
@@ -20633,7 +20873,7 @@ msgstr "已保存的结果"
 msgid "saved, not applied"
 msgstr "已保存，未应用"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "saving the settings"
 msgstr "保存设置"
 
@@ -21025,6 +21265,10 @@ msgstr "内层优先级"
 msgid "the inverse of the upstream rules"
 msgstr "上行规则的逆向"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "the job ended without a word"
+msgstr "操作已结束，但没有任何说明"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "the kernel and the root filesystem are identical to the firmware file"
 msgstr "内核和根文件系统与固件文件完全相同"
@@ -21214,6 +21458,10 @@ msgstr "填充：原版为 %s，型号为 %s"
 msgid "the original says %s, the model says %s"
 msgstr "原版为 %s，型号为 %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "the other firmware"
+msgstr "另一个固件"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid "the outer priority"
 msgstr "外层优先级"
@@ -21324,6 +21572,10 @@ msgstr "本固件的公开代码仓库"
 msgid "this firmware's tools"
 msgstr "本固件的工具"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "this image"
+msgstr "此镜像"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "this image boots next"
 msgstr "此镜像下次启动"
@@ -21432,6 +21684,7 @@ msgstr "未知"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
@@ -21628,13 +21881,21 @@ msgstr "可写"
 msgid "write failed"
 msgstr "写入失败"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "writing the firmware"
+msgstr "写入固件"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "writing the new sizes"
 msgstr "写入新的大小"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "writing the pattern"
 msgstr "正在写入图案"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "writing the settings"
+msgstr "写入设置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "written in full"

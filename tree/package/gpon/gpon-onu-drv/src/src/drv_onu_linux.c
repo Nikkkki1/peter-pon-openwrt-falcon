@@ -141,6 +141,7 @@ void optic_register_los_pin_update ( void (*cb)(uint32_t los) );
 #include "drv_onu_ll_cop.h"
 #include "drv_onu_ll_tbm.h"
 #include "drv_onu_ll_tod.h"
+#include "drv_onu_o1.h"
 #include "drv_onu_pon_load.h"
 #include "drv_onu_us_pause.h"
 
@@ -1259,6 +1260,7 @@ STATIC void onu_pe_live_dump(struct seq_file *s)
 	}
 }
 
+STATIC void onu_o1_view(struct seq_file *s);
 STATIC void onu_gtc_alarm_dump(struct seq_file *s)
 {
 	const struct ploam_context *p = &onu_control[0].ploam_ctx;
@@ -1268,6 +1270,7 @@ STATIC void onu_gtc_alarm_dump(struct seq_file *s)
 		   READ_ONCE(p->bwm_early_cur), READ_ONCE(p->bwm_late_cur), READ_ONCE(p->bwm_early_prev),
 		   READ_ONCE(p->bwm_late_prev), (uint32_t)READ_ONCE(p->start_offset_enable));
 	ploam_soe_view(s, &onu_control[0]);
+	onu_o1_view(s);
 }
 
 static const char *const onu_lofev_ds_name[] = {
@@ -1323,35 +1326,67 @@ STATIC void onu_lofev_put_t(struct seq_file *s, const char *pre, const u64 ns)
 	}                                                                  \
 	ok_;                                                               \
 })
+/* "now" on both clocks, from reads no interrupt split by more than 50 us; false = the Count's rate is unknown */
+STATIC bool onu_lofev_clk_read(struct onu_lofev_clk *k)
+{
+	uint32_t c0, c1, j;
+	int tries;
+
+	k->hz = mips_hpt_frequency;
+	if (!k->hz)
+		return false;
+	k->wrap_ns = div_u64((u64)NSEC_PER_SEC << 32, k->hz);
+	for (tries = 0; ; tries++) {
+		c0 = read_c0_count();
+		k->now_ns = ktime_get_ns();
+		j = (uint32_t)jiffies;
+		c1 = read_c0_count();
+		if (c1 - c0 <= k->hz / 20000 || tries == 3)
+			break;
+	}
+	k->cnt = c0 + (c1 - c0) / 2;
+	k->jif = j;
+	return true;
+}
+STATIC void onu_o1_view(struct seq_file *s)
+{
+	struct onu_lofev_clk k;
+	uint32_t i, j;
+
+	if (!onu_lofev_clk_read(&k))
+		return;
+	for (i = 0; i <= READ_ONCE(onu_o1_cur); i++) {
+		const struct onu_o1_rec r = onu_o1_rec[i];
+		const struct onu_lofev_t *const t[] = { &r.enter, &r.sync, &r.lost, &r.back };
+		static const char *const name[] = { "enter", "sync", "lost", "back" };
+
+		if (!r.got)
+			continue;
+		seq_printf(s, "%s=fast:%u", i ? "o1_last" : "o1_first", (uint32_t)r.fast);
+		for (j = 0; j < ARRAY_SIZE(t); j++)
+			if (r.got & (1U << j))
+				seq_printf(s, " %s:%llu", name[j],
+					   (unsigned long long)div_u64(onu_lofev_ns(&k, t[j]), NSEC_PER_MSEC));
+			else
+				seq_printf(s, " %s:-", name[j]);
+		seq_printf(s, " looks:%u resets:%u\n", r.looks, r.resets);
+	}
+}
 STATIC void onu_lof_events_dump(struct seq_file *s)
 {
 	struct onu_lofev *x = kmalloc(sizeof(*x), GFP_KERNEL);
 	struct onu_lofev_clk k;
-	uint32_t ln, pn, fn, lo, i, a, b, f, c0, c1, j;
-	int tries;
+	uint32_t ln, pn, fn, lo, i, a, b, f;
 
 	if (!x) {
 		seq_puts(s, "lof_events: out of memory\n");
 		return;
 	}
-	k.hz = mips_hpt_frequency;
-	if (!k.hz) {
+	if (!onu_lofev_clk_read(&k)) {
 		seq_puts(s, "lof_events: the CPU counter rate is unknown, so no time can be given\n");
 		kfree(x);
 		return;
 	}
-	k.wrap_ns = div_u64((u64)NSEC_PER_SEC << 32, k.hz);
-	/* "now" on both clocks, from reads no interrupt split by more than 50 us */
-	for (tries = 0; ; tries++) {
-		c0 = read_c0_count();
-		k.now_ns = ktime_get_ns();
-		j = (uint32_t)jiffies;
-		c1 = read_c0_count();
-		if (c1 - c0 <= k.hz / 20000 || tries == 3)
-			break;
-	}
-	k.cnt = c0 + (c1 - c0) / 2;
-	k.jif = j;
 
 	ln = READ_ONCE(onu_lofev.lof_n);
 	lo = READ_ONCE(onu_lofev.lof_open);
@@ -1629,6 +1664,9 @@ STATIC __always_inline uint32_t isr_statistics_update(int idx, uint32_t start)
 }
 
 struct onu_lofev onu_lofev;
+struct onu_o1 onu_o1;
+struct onu_o1_rec onu_o1_rec[2];
+uint8_t onu_o1_cur;
 
 static __always_inline void onu_lofev_primary_note(const struct onu_control *c)
 {
@@ -2893,6 +2931,7 @@ int __init onu_init(void)
 
 	optic_register_laser_age_update(octrlg_laser_ageupdate);
 	optic_register_los_pin_update(onu_rssi_los_handle);
+	onu_goodbye_init();
 
 	return 0;
 
@@ -2933,6 +2972,7 @@ void __exit onu_exit(void)
 	char buf[64];
 	struct onu_device *p_dev, *pDelete;
 
+	onu_goodbye_exit();
 	unregister_die_notifier(&onu_die_notifier);
 
 	optic_register_laser_age_update(NULL);

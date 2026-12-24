@@ -381,8 +381,6 @@ static int lc_ioctl(void *user, u32 req, void *data, u32 len)
 	return x.error;
 }
 
-static u8 g_start_dg;   /* the last cycle's enum omng_line_dg (omio_start_dg) */
-u8 omio_start_dg(void) { return g_start_dg; }
 
 /* the line cycle itself: OMIO_LC_* */
 enum { OMIO_LC_CYCLED = 1, OMIO_LC_NOT_ENABLED, OMIO_LC_UNREADABLE, OMIO_LC_NOT_OFF, OMIO_LC_NOT_ON, OMIO_LC_NO_DEV,
@@ -404,10 +402,9 @@ static int line_cycle(void)
 	if (st != 1) {
 		rc = st == 0 ? OMIO_LC_NOT_ENABLED : OMIO_LC_UNREADABLE;
 	} else {
-		const struct omng_line_ops lo = { lc_ioctl, NULL, &fd };
+		const struct omng_line_ops lo = { lc_ioctl, &fd };
 		struct omng_line_res lr;
-		(void)omng_line_leave(&lo, OMNG_LINE_REREGISTER, false, &lr);
-		g_start_dg = lr.dg;
+		(void)omng_line_leave(&lo, &lr);
 		bool down = lr.line_asked && lr.line_off, up;
 		if (down) nanosleep(&gap, NULL);
 		up = cli(fd, buf, "onules 1") == 1;

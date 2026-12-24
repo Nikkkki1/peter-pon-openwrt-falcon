@@ -13,6 +13,7 @@
 #define IMAGES "images/"
 #define MANIFEST IMAGES "IMAGES.manifest"
 #define SUMS IMAGES "SHA256SUMS"
+#define LANG_SUMS IMAGES "lang/SHA256SUMS"
 #define REL_MAX ((size_t)256 << 20)        /* a release is ~10 MB; a file this large is not one */
 
 /* the module-side scripts a release carries (the install step chooses among them by the probe) */
@@ -68,11 +69,14 @@ static int raw_get(struct release *r, const char *name, struct buf *out, char *e
 	return r->kind == REL_ZIP ? zip_read(r, m, out, err, errlen) : sz_read(r, m, out, err, errlen);
 }
 
-/* the sha256 SHA256SUMS states for name, false when it lists none */
+/* the sha256 SHA256SUMS states for name, false when it lists none (images/lang/ has a list of its own) */
 static bool sums_for(const struct release *r, const char *name, char out[65])
 {
+	bool lang = !strncmp(name, "lang/", 5);
+	if (lang)
+		name += 5;
 	size_t nl = strlen(name);
-	for (const char *l = buf_str(&r->sha256sums); *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : "") {
+	for (const char *l = buf_str(lang ? &r->lang_sums : &r->sha256sums); *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : "") {
 		if (strspn(l, "0123456789abcdef") != 64 || l[64] != ' ')
 			continue;
 		const char *f = l + 65;
@@ -86,6 +90,12 @@ static bool sums_for(const struct release *r, const char *name, char out[65])
 		}
 	}
 	return false;
+}
+
+bool release_lists(const struct release *r, const char *name)
+{
+	char h[65];
+	return sums_for(r, name, h);
 }
 
 int release_get(struct release *r, const char *name, struct buf *out, char *err, size_t errlen)
@@ -278,7 +288,9 @@ int release_open(const char *path, struct release *r, char *err, size_t errlen)
 		snprintf(err, errlen, "%s is not a complete Peter-Pon release. Download the release again.", path);
 		return RC_REFUSED;
 	}
-	char sz[32] = "";
+	char sz[32] = "", e2[300];
+	if (raw_get(r, LANG_SUMS, &r->lang_sums, e2, sizeof e2))
+		buf_free(&r->lang_sums);            /* (a release without languages) */
 	kv_get(buf_str(&man), "label", r->label, sizeof r->label);
 	kv_get(buf_str(&man), "kernel", r->kernel, sizeof r->kernel);
 	kv_get(buf_str(&man), "built", r->built, sizeof r->built);
@@ -375,6 +387,7 @@ void release_close(struct release *r)
 	sz_free(r);
 	buf_free(&r->data);
 	buf_free(&r->sha256sums);
+	buf_free(&r->lang_sums);
 	free(r->path);
 	free(r->root);
 	memset(r, 0, sizeof *r);

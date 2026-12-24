@@ -27,15 +27,20 @@
  * (the release's label) and says whether the offered one is the same, older or newer; the script decides what to do with it.
  * THE CHOICES (seq.c; what the detect document's install_choices offers on this module, nothing else): WHERE — on another
  * firmware the other image (install.sh's free-slot install) or both (that, then the firmware's own copy of the new image, with its
- * settings, into the first one); on Peter-Pon with two slots this image in place (the upgrade), the other image (the free-slot
- * install, this image's settings carried by OpenWrt's own settings archive unless --no-carry: taken into the backup folder
- * before, restored after the new image's first start, then the restart that applies them) or both (the upgrade, then the
- * firmware's copy); THEN START FROM — the image just written (the script's own commit) or keep starting the image that ran (the
- * firmware's slot switch after the write). One slot, a conversion: the script's only way. The plan states every write up front,
- * one line each, in the order the run makes them, each naming what that image holds then (seq.c THE WRITES); ONE confirmation
- * covers all of it; a later step that cannot start ends the run there,
- * saying what is installed and what is not. Every write is the script's or the firmware's own function: the program writes no
+ * settings, into the first one); on Peter-Pon with two slots this image in place (the upgrade), the other image or both (the
+ * upgrade, then the firmware's copy); THEN START FROM — the image just written (the script's own commit) or keep starting the image
+ * that ran (the firmware's slot switch after the write). One slot, a conversion: the script's only way. The plan states every write
+ * up front, one line each, in the order the run makes them, each naming what that image holds then (seq.c THE WRITES); ONE
+ * confirmation covers all of it; a later step that cannot start ends the run there, saying what is installed and what is not. Every write is the script's or the firmware's own function: the program writes no
  * flash and no boot setting itself.
+ * THE OTHER IMAGE OF A PETER-PON MODULE: with r708 or newer the running firmware writes it (install.sh --free-slot, its progress
+ * records) with this image's settings while the module works on, and the restart takes the settings of that moment along;
+ * --no-carry and --start keep are the script's --no-settings and --no-start, so nothing is left to do after it. When the module
+ * or the release is older (in the sources: OLDER THAN R708), this program carries the settings: OpenWrt's settings archive taken
+ * into the backup folder before, restored after the new image's first start, then a restart that applies them.
+ * THE PAGES' LANGUAGE (lang.h): an upgrade drops the language package, so the plan ends with the one the module's settings name
+ * (or the one chosen), added once the new release runs. Only a language chosen here changes that setting. Its failure is said and
+ * never makes the installation a failed one.
  * THE SWITCH alone (start): on Peter-Pon with two slots, the firmware's slot switch (luci.gpon slot_switch), its plan from the
  * firmware's own slot state (luci.gpon slot), one confirmation.
  * RESUMING: nothing is kept between runs; started again on a module half-way, the probe and the script's own dry run say where
@@ -46,6 +51,7 @@
 
 #include "engine.h"
 #include "release.h"
+#include "lang.h"
 #include "tr.h"
 
 #define INSTALL_WAIT_S 600u         /* the wait for the module after a restart */
@@ -57,6 +63,7 @@ struct install_opts {
 	const char *where;          /* other | inplace | both, NULL: the first this module allows */
 	const char *start;          /* new | keep, NULL: new */
 	bool no_carry;              /* the other image of a Peter-Pon module: do not carry this image's settings */
+	const char *lang;           /* the pages' language: a code or none, NULL: the one the module's settings name */
 	const char *switch_to;      /* the switch alone (start ADDRESS IMAGE): the image to start; release unused */
 };
 
@@ -84,7 +91,10 @@ struct inst {
 	char offered_is[8];         /* the release offered against running_rev: same | older | newer ("" when not comparable) */
 	/* the choices (seq.c) */
 	char where[8], start[8];    /* "" when this module offers no choice */
-	bool carry, switch_only;
+	bool carry, switch_only;                    /* carry: OLDER THAN R708, by this program */
+	bool own_write;                             /* the running firmware writes the other image itself (r708 or newer) */
+	bool keeps;                                 /* ... with this image's settings */
+	bool stays;                                 /* ... and the image that runs still starts: no restart */
 	char run_slot[16], other_slot[16];          /* image0 / image1 ("" unknown) */
 	char run_holds[96], other_holds[96];        /* what each holds, in words */
 	char folder[1100];                          /* the backup folder (the settings archive goes there) */
@@ -100,6 +110,9 @@ struct inst {
 	char back_switch[16];                       /* the way back is the switch again, to this image ("" not that) */
 	char back_none[16];                         /* no way back is needed: this image (the one that runs) still starts next
 						     * once every step ran — the copy kept, or the switch back after --start keep */
+	char lang[12];                              /* the pages' language added last (lang.h: a code, PAGES_ENGLISH), "" nothing to do */
+	bool lang_later;                            /* the new release does not start in this run: nothing to add it to yet */
+	bool lang_set;                              /* the user chose it: it becomes the pages' language too */
 	bool other_fw;                              /* the module runs another firmware than Peter-Pon (the vendor's, a build of it) */
 };
 
@@ -109,6 +122,8 @@ void seq_plan_json(const struct inst *in, struct buf *doc);
 void seq_plan_text(const struct inst *in, struct buf *t);
 /* after the script's dry run: what the plan IS (in->copy), the image that starts next, the switch that makes --start true */
 void seq_resolve(struct inst *in);
+/* then the pages' language: in->lang, in->lang_set; RC_OK, RC_REFUSED (a language the release has not) */
+int seq_language(struct inst *in, const struct install_opts *o, char *err, size_t errlen);
 /* the boot setting the program's own image switch writes (committed_image: now -> to, at plan step *step): false when none */
 bool seq_switch_setting(const struct inst *in, char *now, char *to, unsigned *step);
 int seq_settings_save(struct inst *in, const struct progress *p, char *err, size_t errlen);

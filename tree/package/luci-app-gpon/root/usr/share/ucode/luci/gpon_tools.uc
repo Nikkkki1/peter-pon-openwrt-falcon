@@ -164,13 +164,15 @@ function uboot_health() {
 // verdict (uboot_health; other_reason = its reason code, other_kind = ours / stock / empty / bad / absent: the page words them)
 function slot_state() {
 	const s = slot_names();
-	const env = envmap(run(UBOOT_PRINTENV + ' committed_image image0_is_valid image1_is_valid'));
+	const env = envmap(run(UBOOT_PRINTENV + ' bootcmd committed_image image0_is_valid image1_is_valid'));
+	// a bootcmd that starts one slot directly: committed_image is not read
+	const direct = match(env.bootcmd ?? '', /^run boot_image([01])$/);
 	const r = {
 		flash: s.flash,
 		current: s.flash ? s.current : 'ram',
 		other: s.other,
 		single: s.single,                                      // the single-slot layout — no other slot
-		committed: env.committed_image != null ? 'image' + env.committed_image : null,
+		committed: direct ? 'image' + direct[1] : env.committed_image != null ? 'image' + env.committed_image : null,
 		image0_is_valid: env.image0_is_valid,
 		image1_is_valid: env.image1_is_valid,
 		other_ok: false,
@@ -785,6 +787,8 @@ const FM_BIN = '/usr/sbin/omng';
 const FM_TIMEOUT = 30;
 // FLASH-MAP-PATHS END
 const FM_EXEC = '/usr/sbin/omng flash_map backup';
+// the upgrade page's upload (LuCI's own name for it): the one image file these methods take
+const FM_IMAGE = '/tmp/firmware.bin';
 
 function fm_doc(words, secs) {
 	return omng_doc(FM_BIN, [ 'flash_map', ...words ], 'flash_map', secs ?? FM_TIMEOUT);
@@ -832,6 +836,40 @@ function flash_copy_start(confirm, settings) {
 	if (confirm !== 'copy' || !fm_settings_ok(settings))
 		return { error: 'bad_args' };
 	return fm_answer(fm_doc([ 'copy', 'run', '--go', '--background', '--json', ...(settings === false ? [ '--no-settings' ] : []) ], 120));
+}
+
+// {settings, replace_other} -> the applet's words after the image file, or null
+function fm_upgrade_words(a) {
+	a = a ?? {};
+	if (!fm_settings_ok(a.settings) || (a.replace_other != null && type(a.replace_other) != 'bool'))
+		return null;
+	return [ ...(a.settings === false ? [ '--no-settings' ] : []), ...(a.replace_other === true ? [ '--replace-other' ] : []) ];
+}
+
+function flash_upgrade_plan(a) {
+	const w = fm_upgrade_words(a);
+	if (w == null)
+		return { error: 'bad_args' };
+	return fm_answer(fm_doc([ 'upgrade', 'plan', FM_IMAGE, '--json', ...w ], 60));
+}
+
+function flash_upgrade_start(a) {
+	const w = fm_upgrade_words(a);
+	if (w == null || (a ?? {}).confirm !== 'upgrade')
+		return { error: 'bad_args' };
+	return fm_answer(fm_doc([ 'upgrade', 'run', FM_IMAGE, '--go', '--background', '--remove-image', '--json', ...w ], 60));
+}
+
+function flash_start_plan(settings) {
+	if (settings !== 'today' && settings !== 'own')
+		return { error: 'bad_args' };
+	return fm_answer(fm_doc([ 'start', 'plan', '--settings', settings, '--json' ]));
+}
+
+function flash_start(confirm, settings) {
+	if (confirm !== 'start' || (settings !== 'today' && settings !== 'own'))
+		return { error: 'bad_args' };
+	return fm_answer(fm_doc([ 'start', 'run', '--go', '--settings', settings, ...(settings === 'today' ? [ '--background' ] : []), '--json' ], 60));
 }
 
 function flash_layout_plan(a) {
@@ -1250,5 +1288,5 @@ function profile_remove(name) {
 	return profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'remove', name, '--json' ], { secs: 10 }), 'the removal');
 }
 // PROFILE-END
-return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_test_call, flash_test_status, goi_decode, light_limits, mac_table, profile_doc_get, profile_doc_put, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
+return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_start, flash_start_plan, flash_test_call, flash_test_status, flash_upgrade_plan, flash_upgrade_start, goi_decode, light_limits, mac_table, profile_doc_get, profile_doc_put, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
 };

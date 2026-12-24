@@ -8,6 +8,81 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "crc32/crc32.h"
+#include "omng_bootjob.h"
+#include "omng_envsafe.h"
+
+#ifdef HOST_TEST
+#define ROOT (getenv("BRA_ROOT") ? getenv("BRA_ROOT") : "")
+#else
+#define ROOT ""
+#endif
+
+/* the one partition named uboot_env: its number and size; -1 = there is none, or more than one */
+static int env_part(unsigned long long *size)
+{
+	char path[256], line[128], name[64];
+	unsigned long long sz;
+	int idx, found = -1, n = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/proc/mtd", ROOT);
+	f = fopen(path, "re");
+	if (!f)
+		return -1;
+	while (fgets(line, sizeof(line), f))
+		if (sscanf(line, "mtd%d: %llx %*x \"%63[^\"]\"", &idx, &sz, name) == 3 && !strcmp(name, "uboot_env")) {
+			found = idx;
+			*size = sz;
+			n++;
+		}
+	fclose(f);
+	return n == 1 ? found : -1;
+}
+
+/* does this copy (its checksum, with two copies a flag, the variables) name a job? 1 also when it is not whole */
+static int copy_names_job(const u8 *env, u32 head)
+{
+	static const char *const job[] = OMNG_BOOTJOBS;
+	const char *p = (const char *)env + head, *end = (const char *)env + OMNG_ENVSAFE_COPY_SIZE;
+	u32 crc = (u32)env[0] << 24 | (u32)env[1] << 16 | (u32)env[2] << 8 | env[3];
+
+	if (crc32_ieee(0, p, (size_t)(end - p)) != crc)
+		return 1;
+	while (p < end && *p) {
+		size_t len = strnlen(p, (size_t)(end - p));
+
+		for (size_t i = 0; i < sizeof(job) / sizeof(job[0]); i++) {
+			size_t n = strlen(job[i]);
+
+			if (len > n && p[n] == '=' && !memcmp(p, job[i], n))
+				return 1;
+		}
+		p += len + 1;
+	}
+	return 0;
+}
+
+static int job_waits(void)
+{
+	static u8 env[OMNG_ENVSAFE_COPY_SIZE];
+	unsigned long long size = 0;
+	int idx = env_part(&size), fd, r = 0;
+	u32 copies = idx < 0 ? 0 : omng_envsafe_copies(size);
+	char path[256];
+
+	if (!copies)
+		return 1;
+	snprintf(path, sizeof(path), "%s/dev/mtd%d", ROOT, idx);
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 1;
+	for (u32 i = 0; i < copies && !r; i++)
+		r = pread(fd, env, sizeof(env), (off_t)i * OMNG_ENVSAFE_COPY1_OFF) != (ssize_t)sizeof(env) ||
+		    copy_names_job(env, copies == 2 ? 5 : 4);
+	close(fd);
+	return r;
+}
 
 static int parse_cpu(const char *s, int *cpu)
 {
@@ -64,14 +139,16 @@ int main(int argc, char **argv)
 	char line[4096];
 	FILE *list;
 
+	if (argc == 2 && !strcmp(argv[1], "-j"))
+		return job_waits();
 	while ((c = getopt(argc, argv, "c:")) != -1) {
 		if (c != 'c' || parse_cpu(optarg, &cpu)) {
-			fprintf(stderr, "usage: boot_readahead [-c CPU] LIST\n");
+			fprintf(stderr, "usage: boot_readahead [-c CPU] LIST | -j\n");
 			return 2;
 		}
 	}
 	if (optind != argc - 1) {
-		fprintf(stderr, "usage: boot_readahead [-c CPU] LIST\n");
+		fprintf(stderr, "usage: boot_readahead [-c CPU] LIST | -j\n");
 		return 2;
 	}
 	if (page <= 0)

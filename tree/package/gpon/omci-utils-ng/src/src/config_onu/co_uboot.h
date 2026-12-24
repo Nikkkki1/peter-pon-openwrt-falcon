@@ -61,6 +61,7 @@ struct cu_slotfact {
 	bool present, ok;
 	u32 size;                                  /* partition length (/proc/mtd) */
 	u32 kernel;                                /* 64 + ih_size when the uImage header is valid, else 0 */
+	u32 root, end;                             /* where the root file system starts and the firmware ends (0 unless ok) */
 	char kind;                                 /* 'o' ours · 's' stock · 'e' empty (erased) · 'b' not bootable · 0 absent */
 	char name[33];                             /* uImage ih_name */
 	const char *reason;                        /* a fixed code ("" when ok): see co_uboot.c cu_slot_check */

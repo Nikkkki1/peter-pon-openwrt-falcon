@@ -575,11 +575,10 @@ void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct
 	if (ops && ops->teardown)
 		ops->teardown(ops->user);
 	if (r->line == 1) {
-		const struct omng_line_ops lo = { rr_line_ioctl, NULL, ctx };
+		const struct omng_line_ops lo = { rr_line_ioctl, ctx };
 		struct omng_line_res lr;
-		(void)omng_line_leave(&lo, OMNG_LINE_REREGISTER, false, &lr);
+		(void)omng_line_leave(&lo, &lr);
 		toff = rr_now(ops);           /* the line went off: step 6's gap counts from here */
-		r->dg = lr.dg;
 		r->down = lr.line_asked && lr.line_off;
 		if (!r->down)
 			r->up = line_get(ctx) == 1;   /* never switched off: whatever it reads is what it is */

@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Peter-Pon r707\n"
+"Project-Id-Version: Peter-Pon r708\n"
 "Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
 "POT-Creation-Date: 2026-10-01 00:27+0100\n"
-"PO-Revision-Date: 2026-12-23 01:23+0000\n"
+"PO-Revision-Date: 2026-12-24 03:32+0000\n"
 "Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
 "Language: ru\n"
 "Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
-"X-Peterpon-Template: 8200d0950fb1ac43\n"
+"X-Peterpon-Template: d1cda1889cf6619c\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -98,6 +98,16 @@ msgid_plural "%d"
 msgstr[0] "%d"
 msgstr[1] "%d"
 msgstr[2] "%d"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%d %%"
+msgstr "%d %%"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%d %%, about %d s left"
+msgstr "%d %%, осталось около %d с"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -969,6 +979,16 @@ msgstr "%s содержит нечто похожее на MAC-адрес."
 msgid "%s in O5"
 msgstr "в O5: %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is being written into the other slot: %s."
+msgstr "%s записывается в другой раздел: %s."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is in the other slot, checked and ready."
+msgstr "%s — в другом разделе, проверка пройдена, можно запускать."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
 msgid "%s is no longer used by this firmware"
@@ -983,6 +1003,11 @@ msgstr "%s не в том формате, который записывает э
 #, python-format
 msgid "%s is the board's own setting"
 msgstr "%s — собственная настройка платы"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s is written into the other slot and checked."
+msgstr "%s: запись в другой раздел выполнена и проверена."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 #, python-format
@@ -1046,6 +1071,11 @@ msgstr "Занято %s из %s"
 #, python-format
 msgid "%s was changed by hand"
 msgstr "%s изменена вручную"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "%s was not written into the other slot: %s"
+msgstr "%s: запись в другой раздел не выполнена — %s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
@@ -1976,6 +2006,10 @@ msgstr "Услуга передаёт свой исходящий трафик �
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "A service the OLT set up does not reach the router"
 msgstr "Услуга, настроенная OLT, не доходит до маршрутизатора"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "A settings trial is open. Keep or revert it first."
+msgstr "Идёт проба настройки. Сначала оставьте или отмените её."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
@@ -3102,6 +3136,7 @@ msgstr "Калибровка в U-Boot"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
@@ -3386,6 +3421,10 @@ msgstr "Проверка"
 msgid "Checking archive…"
 msgstr "Проверка архива…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Checking image…"
+msgstr "Проверка образа…"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
 "Checking the last VLAN change. Waiting for the router to request an address."
@@ -3591,6 +3630,7 @@ msgid "Clock"
 msgstr "Частота"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
@@ -3743,6 +3783,7 @@ msgstr ""
 msgid "Context switches"
 msgstr "Переключения контекста"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 msgid "Continue"
 msgstr "Продолжить"
@@ -5374,6 +5415,10 @@ msgstr ""
 "Микросхема флеш-памяти: %s. Она сообщает о битах, которые ей пришлось "
 "исправить."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Flash image..."
+msgstr "Загрузка образа..."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Flash job"
 msgstr "Операция с флеш-памятью"
@@ -6559,6 +6604,11 @@ msgstr "Осмотреть"
 msgid "Inspect both images to compare them."
 msgstr "Осмотрите оба образа, чтобы сравнить их."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Install the firmware %s"
+msgstr "Установить прошивку %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
 msgid "Installed on this module from a profile file."
 msgstr "Установлен на этом модуле из файла профиля."
@@ -6683,6 +6733,10 @@ msgstr "Прерывания: менеджер трафика (TMU)"
 #, python-format
 msgid "Into the engine: queue %d"
 msgstr "В движок: очередь %d"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Into the other slot"
+msgstr "В другой раздел"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
@@ -6893,6 +6947,10 @@ msgstr ""
 "Держать LAN-соединение активным при любом состоянии оптоволокна. Применяется "
 "сразу, без перезагрузки."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Keep the settings"
+msgstr "Сохранить настройки"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid ""
 "Keep this file safe. It is the only copy of the laser calibration outside "
@@ -7063,6 +7121,14 @@ msgctxt "what an export holds"
 msgid "LOID password"
 msgstr "Пароль LOID"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"Languages and packages you added are not in an image: install them again "
+"after the restart."
+msgstr ""
+"Добавленных вами языков и пакетов в образе нет: после перезапуска установите "
+"их снова."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 #, python-format
 msgid "Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA."
@@ -7191,6 +7257,7 @@ msgid "Latched"
 msgstr "Зафиксирована"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "Later"
 msgstr "Позже"
 
@@ -8728,6 +8795,7 @@ msgstr "Ничего не изменено: %s"
 msgid "Nothing was installed: the current firmware and settings are kept."
 msgstr "Ничего не установлено: текущая прошивка и настройки сохранены."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
 #, python-format
 msgid "Now: %s"
@@ -9285,6 +9353,15 @@ msgstr "Только записать в журнал"
 msgid "Only one good copy of the boot settings is left"
 msgstr "Осталась только одна исправная копия настроек загрузки"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"Only one of the two copies of the boot loader settings is good, and this "
+"would write them several times. To upgrade, install over the running version."
+msgstr ""
+"Исправна только одна из двух копий настроек загрузчика, а это действие "
+"записало бы их несколько раз. Чтобы обновить модуль, установите прошивку "
+"поверх работающей версии."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Only printable ASCII characters; write any other byte as \"\\xHH\"."
 msgstr ""
@@ -9492,6 +9569,10 @@ msgstr "По SSH верните файл из состава прошивки и
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Over SSH, this names the line:"
 msgstr "По SSH эта команда укажет строку:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Over the running version"
+msgstr "Поверх работающей версии"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Overload above"
@@ -10364,6 +10445,10 @@ msgstr "Чтение профиля…"
 msgid "Reading the services…"
 msgstr "Чтение услуг…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
+msgid "Reading the uploaded image…"
+msgstr "Чтение загруженного образа…"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 msgid "Reading took too long; what was read so far is shown."
 msgstr ""
@@ -10768,6 +10853,16 @@ msgstr "Исправлено: %s · потерь нет"
 msgid "Repairing the boot settings…"
 msgstr "Восстановление настроек загрузчика…"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Replace the firmware there, which is not ours: %s"
+msgstr "Заменить находящуюся там прошивку, не нашу: %s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Replaces %s in %s."
+msgstr "Заменяет %s в %s."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Replacing the module's saved optical calibration"
 msgstr "Замена сохранённой оптической калибровки модуля"
@@ -10845,9 +10940,13 @@ msgstr "Время ответа"
 msgid "Restart LAN port when unreachable"
 msgstr "Перезапуск LAN-порта при недоступности"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "Restart now?"
-msgstr "Перезапустить сейчас?"
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restart into it"
+msgstr "Перезапустить с ней"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restart into it…"
+msgstr "Перезапустить с ней…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Restart the GPON service"
@@ -10873,6 +10972,10 @@ msgstr "Перезапустите, чтобы применить новые р�
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Restarting the module usually fixes this."
 msgstr "Обычно помогает перезапуск модуля."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Restarting…"
+msgstr "Перезапуск…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Restore Defaults After 5 Signal Losses"
@@ -11134,6 +11237,10 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Saves this profile, then tries it; you can undo it"
 msgstr "Сохраняет этот профиль и затем опробует его; это можно отменить"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Saving the settings into the other slot…"
+msgstr "Сохранение настроек в другой раздел…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "Scan the running image"
@@ -11403,20 +11510,11 @@ msgctxt "an OLT request"
 msgid "Set"
 msgstr "Запись"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-#, python-format
-msgid "Set %s as the default boot image?"
-msgstr "Сделать %s образом загрузки по умолчанию?"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgctxt "an OLT request"
 msgid "Set a table"
 msgstr "Запись таблицы"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "Set as default boot image"
-msgstr "Сделать образом загрузки по умолчанию"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Set aside"
@@ -11526,6 +11624,10 @@ msgid ""
 msgstr ""
 "Задаёт версию, которую образ ПО (ME 7) сообщает для образа, последним "
 "присланного OLT, если версия, прочитанная из образа, отсутствует или неверна."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Setting the slot to start…"
+msgstr "Выбор раздела для запуска…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Settings (U-Boot environment)"
@@ -12003,6 +12105,11 @@ msgstr "Скорости и приоритеты (QoS)"
 msgid "Standby"
 msgstr "Ожидание"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Start %s?"
+msgstr "Запустить %s?"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Start at boot"
 msgstr "Запускать при загрузке"
@@ -12014,6 +12121,10 @@ msgstr "Запустить"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "Start the test"
 msgstr "Начать тест"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Start this firmware…"
+msgstr "Запустить эту прошивку…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -12030,9 +12141,18 @@ msgstr "Сбой запуска"
 msgid "Starting"
 msgstr "Запуск"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Starting %s"
+msgstr "Запуск %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Starting up"
 msgstr "Запуск"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Starting…"
+msgstr "Запуск…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "Starts the kernel it read, with this line."
@@ -12506,6 +12626,27 @@ msgstr ""
 "Текст: только печатаемые символы ASCII (латинские буквы, цифры, пробел и "
 "знаки). Для других байтов выберите Hex."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid ""
+"That firmware does not have the ONT model set here (%s). The line may not "
+"come up with it."
+msgstr ""
+"В той прошивке нет модели ONT, заданной здесь (%s). Линия с ней может не "
+"подняться."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "That firmware is not ours: it cannot use these settings."
+msgstr "Это не наша прошивка: она не может использовать эти настройки."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"That firmware is not ours: it cannot use these settings. Start it with its "
+"own."
+msgstr ""
+"Это не наша прошивка: она не может использовать эти настройки. Запустите её "
+"с её собственными."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That is the layout in place."
 msgstr "Эта разметка уже действует."
@@ -12513,6 +12654,22 @@ msgstr "Эта разметка уже действует."
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That is the slot the module is running from."
 msgstr "Модуль работает именно из этого раздела."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "That slot does not hold a firmware the boot loader can start."
+msgstr "В этом разделе нет прошивки, которую может запустить загрузчик."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "That slot holds another firmware. Confirm that it may be replaced."
+msgstr "В этом разделе другая прошивка. Подтвердите, что её можно заменить."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid ""
+"That slot is not marked valid: it is empty, or writing it did not finish. "
+"Write a firmware into it first."
+msgstr ""
+"Этот раздел не отмечен как рабочий: он пуст или запись в него не "
+"завершилась. Сначала запишите в него прошивку."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "That slot was retired after a flash failure and is never written again."
@@ -12803,6 +12960,18 @@ msgstr "OLT принял этот модуль."
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT accepts this module, then keeps restarting its set-up."
 msgstr "OLT принимает этот модуль, но постоянно перезапускает его настройку."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The OLT activated the same firmware before, and its version is still "
+"unknown. The module reported the download as failed, so that the OLT does "
+"not restart it again. If you know the version, enter it under Last-resort "
+"settings (Firmware version to report)."
+msgstr ""
+"OLT уже активировал эту же прошивку ранее, и её версия по-прежнему "
+"неизвестна. Модуль сообщил, что загрузка не удалась, чтобы OLT не "
+"перезапускал его снова. Если вы знаете версию, укажите её в разделе "
+"«Настройки на крайний случай» («Сообщаемая версия прошивки»)."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid ""
@@ -13951,7 +14120,6 @@ msgstr ""
 "отменить."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 #, python-format
 msgid "The change was not made: %s"
 msgstr "Изменение не внесено: %s"
@@ -14395,21 +14563,22 @@ msgstr "Прошивка и место, нужное её настройкам, 
 msgid ""
 "The firmware arrived intact and passed verification (%s). The module could "
 "not read its version and reports the previous one. If the OLT resends the "
-"firmware, enter its version in ONU Configuration (Firmware Version to "
-"Report)."
+"firmware, enter its version under Last-resort settings (Firmware version to "
+"report)."
 msgstr ""
 "Прошивка получена целиком и прошла проверку (%s). Модуль не смог прочитать "
 "её версию и сообщает прежнюю. Если OLT пришлёт прошивку снова, укажите её "
-"версию в разделе «Настройка ONU» («Сообщаемая версия прошивки»)."
+"версию в разделе «Настройки на крайний случай» («Сообщаемая версия "
+"прошивки»)."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid ""
 "The firmware arrived intact and passed verification (%s). The module reports "
-"version %s, as set in ONU Configuration."
+"version %s, as set under Last-resort settings."
 msgstr ""
 "Прошивка получена целиком и прошла проверку (%s). Модуль сообщает версию %s, "
-"как задано в разделе «Настройка ONU»."
+"как задано в разделе «Настройки на крайний случай»."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -14432,6 +14601,10 @@ msgstr "Дополнительная защита прошивки выключ�
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The firmware safety net is on."
 msgstr "Дополнительная защита прошивки включена."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The firmware was not written"
+msgstr "Прошивка не записана"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "The firmware: this module has one slot"
@@ -14565,6 +14738,10 @@ msgstr ""
 #, python-format
 msgid "The image could not be read (%s)."
 msgstr "Образ не удалось прочитать (%s)."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
+msgid "The image file cannot be installed on this module."
+msgstr "Этот файл образа нельзя установить на данный модуль."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "The instances the stock ONT makes by itself, and their values."
@@ -14768,6 +14945,14 @@ msgid ""
 msgstr ""
 "Линия многократно ненадолго пропадает, а системный журнал сообщает о "
 "потерянных сообщениях PLOAM."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The line is down until the image is written and the module has restarted. "
+"The other slot stays as it is."
+msgstr ""
+"Линия не работает, пока образ не записан и модуль не перезапустился. Другой "
+"раздел остаётся без изменений."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -15296,6 +15481,10 @@ msgstr ""
 msgid "The module did not answer in time."
 msgstr "Модуль не ответил вовремя."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The module did not answer."
+msgstr "Модуль не ответил."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid ""
 "The module did not carry out these OLT requests. If the operator's ONT "
@@ -15378,6 +15567,7 @@ msgid ""
 msgstr "Модуль регистрируется на OLT. Обычно это занимает меньше минуты."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "The module is restarting; this page reloads when it answers again."
 msgstr "Модуль перезагружается; страница обновится, когда он снова ответит."
 
@@ -15401,6 +15591,10 @@ msgstr ""
 msgid "The module keeps running on the settings it read before."
 msgstr "Модуль продолжает работать с настройками, прочитанными ранее."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The module keeps running this firmware."
+msgstr "Модуль продолжает работать с этой прошивкой."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid ""
 "The module keeps running this firmware; the copy is checked before it is "
@@ -15408,6 +15602,31 @@ msgid ""
 msgstr ""
 "Модуль продолжает работать на этой прошивке; копия проверяется, прежде чем "
 "её отметят как рабочую. Около двух минут."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid ""
+"The module keeps working while it is written (about %d s). Then you restart "
+"into it when you want."
+msgstr ""
+"Во время записи (около %d с) модуль продолжает работать. Затем перезапустите "
+"его с новой прошивкой, когда вам удобно."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module keeps working while it is written. Then you restart into it when "
+"you want."
+msgstr ""
+"Во время записи модуль продолжает работать. Затем перезапустите его с новой "
+"прошивкой, когда вам удобно."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module keeps working. The writing goes on when you close this window; "
+"this page shows it."
+msgstr ""
+"Модуль продолжает работать. Если закрыть это окно, запись продолжится; её "
+"ход показывает эта страница."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -15668,6 +15887,15 @@ msgstr ""
 msgid "The module reports its real firmware after its next start."
 msgstr "Модуль сообщит свою настоящую прошивку после следующего запуска."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The module restarts into it now and starts it from then on. The line is down "
+"during the restart. The running firmware stays in its slot."
+msgstr ""
+"Модуль сейчас перезапустится с этой прошивкой и дальше будет запускать её. "
+"Во время перезапуска линия не работает. Работающая прошивка остаётся в своём "
+"разделе."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #, python-format
 msgid ""
@@ -15721,19 +15949,6 @@ msgstr ""
 "Серийный номер модуля, который показывает маршрутизатор (до 16 символов). Он "
 "идентифицирует это устройство: отчёты не включают его, если вы не разрешили "
 "личные данные."
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-#, python-format
-msgid "The module starts %s at the next boot."
-msgstr "При следующей загрузке модуль запустит %s."
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid ""
-"The module starts this firmware at every boot from now on. The running "
-"firmware stays in its slot."
-msgstr ""
-"С этого момента модуль будет запускать эту прошивку при каждой загрузке. "
-"Работающая прошивка остаётся в своём разделе."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -16061,6 +16276,10 @@ msgstr ""
 msgid "The new U-Boot settings are used from the next boot."
 msgstr "Новые настройки U-Boot используются начиная со следующей загрузки."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The new firmware"
+msgstr "Новая прошивка"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "The new slot sizes take effect after a restart."
 msgstr "Новые размеры разделов вступят в силу после перезапуска."
@@ -16378,6 +16597,10 @@ msgstr "Оригинал показывает эти объекты, а моде
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "The original's identity"
 msgstr "Идентификация оригинала"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The other firmware was not started"
+msgstr "Другая прошивка не запущена"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid ""
@@ -17017,6 +17240,10 @@ msgstr ""
 msgid "The run stopped. The copy the module starts from is intact."
 msgstr "Выполнение остановлено. Копия, с которой загружается модуль, цела."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The running firmware stays as the one to go back to."
+msgstr "Работающая прошивка остаётся, к ней можно вернуться."
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 msgid ""
 "The running flash image could not be determined, so nothing can be reset."
@@ -17209,6 +17436,11 @@ msgstr "Файл настроек использовать нельзя"
 msgid ""
 "The settings of this firmware, this web interface included, are not there."
 msgstr "Настроек этой прошивки, включая этот веб-интерфейс, там нет."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "The settings stored with that firmware. Later changes are not in them."
+msgstr ""
+"Настройки, сохранённые с той прошивкой. Более поздних изменений в них нет."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "The shaper state is not available."
@@ -17555,6 +17787,10 @@ msgid ""
 msgstr ""
 "Они помогают находить похожие линии; если не уверены, оставьте поле пустым. "
 "В текст публичного обращения они никогда не попадают."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "They replace the settings stored with that firmware."
+msgstr "Они заменяют настройки, сохранённые с той прошивкой."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 #, python-format
@@ -19759,6 +19995,10 @@ msgstr ""
 "При VEIP и автоматическом шаблоне нумерует VEIP (ME 329) как 0x0E01 и задаёт "
 "его указателю конфигурации TCP/UDP значение 0xFFFF."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "With its own settings"
+msgstr "С её собственными настройками"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
 "With the MIPS MT patches that run the SFP EEPROM firmware on a hardware "
@@ -19774,6 +20014,10 @@ msgid ""
 msgstr ""
 "С действующими сейчас правилами VLAN маршрутизатор не получил бы эту услугу "
 "выбранным способом."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "With the current settings"
+msgstr "С текущими настройками"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -19853,9 +20097,18 @@ msgstr ""
 "Записывает их как идентификацию этого устройства; «Сохранить и применить» "
 "сохраняет их, отмена — в списке"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+#, python-format
+msgid "Writing %s into the other slot"
+msgstr "Запись %s в другой раздел"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Writing new firmware to the backup copy"
 msgstr "Запись новой прошивки в резервную копию"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Writing the new firmware"
+msgstr "Запись новой прошивки"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid ""
@@ -19999,7 +20252,7 @@ msgstr "добавлено"
 msgid "added by the kernel"
 msgstr "добавлено ядром"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "adding the settings"
 msgstr "добавление настроек"
 
@@ -20313,13 +20566,17 @@ msgstr "изменится"
 msgid "check settings"
 msgstr "проверьте настройки"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "checking the copy"
-msgstr "проверка копии"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "checking the erase"
 msgstr "проверка стирания"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "checking the settings"
+msgstr "проверка настроек"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "checking what was written"
+msgstr "проверка записанного"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid "chip: another direction"
@@ -20391,10 +20648,6 @@ msgstr "Для console= нужна та же скорость, что и у по
 msgid "coordinate"
 msgstr "координата"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "copying"
-msgstr "копирование"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 msgid "correct"
 msgstr "верна"
@@ -20458,6 +20711,7 @@ msgid "does not start at boot"
 msgstr "не запускается при загрузке"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "done"
@@ -20587,7 +20841,7 @@ msgid "erase failed"
 msgstr "ошибка стирания"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "erasing"
 msgstr "стирание"
 
@@ -20885,6 +21139,11 @@ msgstr "простаивает"
 msgid "ignore_loglevel: every kernel message reaches the console."
 msgstr "ignore_loglevel: все сообщения ядра попадают в консоль."
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#, python-format
+msgid "image%d was not started at the last restart: %s"
+msgstr "При последнем перезапуске image%d не был запущен: %s"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 #, python-format
 msgid "image%d: U-Boot reads %s, the kernel is %s"
@@ -20998,10 +21257,6 @@ msgstr "его не удалось выполнить"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "it could not be stored"
 msgstr "её не удалось сохранить"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
-msgid "it did not finish"
-msgstr "не завершилась"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "it differs from the firmware file"
@@ -21219,11 +21474,11 @@ msgstr "отмечен как рабочий"
 msgid "marking the image not bootable"
 msgstr "отметка образа как незагрузочного"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "marking the slot not valid"
 msgstr "раздел отмечается как нерабочий"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "marking the slot valid"
 msgstr "раздел отмечается как рабочий"
 
@@ -22234,6 +22489,10 @@ msgstr[2] "сбросила MIB %d раз"
 msgid "reset this module to factory defaults"
 msgstr "сбросить этот модуль к заводским настройкам"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "restarting"
+msgstr "перезапуск"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "retired"
 msgstr "выведен из работы"
@@ -22288,7 +22547,7 @@ msgstr "сохранённый ответ"
 msgid "saved, not applied"
 msgstr "сохранено, не применено"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "saving the settings"
 msgstr "сохранение настроек"
 
@@ -22689,6 +22948,10 @@ msgstr "внутренний приоритет"
 msgid "the inverse of the upstream rules"
 msgstr "обратное восходящим правилам"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "the job ended without a word"
+msgstr "операция завершилась без сообщения"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "the kernel and the root filesystem are identical to the firmware file"
 msgstr "ядро и корневая файловая система идентичны файлу прошивки"
@@ -22883,6 +23146,10 @@ msgstr "оригинал дополняет его %s, модель — %s"
 msgid "the original says %s, the model says %s"
 msgstr "оригинал сообщает %s, модель — %s"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "the other firmware"
+msgstr "другая прошивка"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid "the outer priority"
 msgstr "внешний приоритет"
@@ -22994,6 +23261,10 @@ msgstr "публичный репозиторий этой прошивки"
 msgid "this firmware's tools"
 msgstr "инструменты этой прошивки"
 
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "this image"
+msgstr "этот образ"
+
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "this image boots next"
 msgstr "этот образ загрузится следующим"
@@ -23104,6 +23375,7 @@ msgstr "неизвестно"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
@@ -23300,13 +23572,21 @@ msgstr "запись"
 msgid "write failed"
 msgstr "ошибка записи"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "writing the firmware"
+msgstr "запись прошивки"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 msgid "writing the new sizes"
 msgstr "запись новых размеров"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "writing the pattern"
 msgstr "запись шаблона"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "writing the settings"
+msgstr "запись настроек"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "written in full"

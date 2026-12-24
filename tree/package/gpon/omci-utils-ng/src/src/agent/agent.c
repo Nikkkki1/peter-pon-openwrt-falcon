@@ -1252,7 +1252,10 @@ static int exec_ucode(int argc, char **argv, char **envp)
 /* ------------------------------------------------------------------------------------------------ boot (step A) */
 /* `config_onu boot early`'s step A: every journal file of ANOTHER module (a configuration archive restored from it) is moved
  * aside, never applied; an open experiment of this module is reverted (or kept for one announced reboot) by agent.uc `boot`
- * before omcid starts. Without an open experiment it only renders agent.json when there is a history (the logger's input). */
+ * before omcid starts. Without an open experiment it only renders agent.json when there is a history (the logger's input).
+ * `boot rest` (/etc/init.d/omci_agent's boot, behind the web server) is what step A leaves when no experiment was open: another
+ * module's kept records and agent.json. It never looks at an open experiment: one it finds was opened since the start. Where
+ * step A ran, it has nothing to do. */
 static void move_foreign(const char *rel, const char *name)
 {
 	char to[320];
@@ -1280,32 +1283,41 @@ static bool boot_once(void)
 	return true;
 }
 
+/* the confirmed experiments' records (revertible later) */
+static void foreign_records(void)
+{
+	DIR *d = opendir(ag_p(AG_OLD_DIR));
+	struct dirent *e;
+	if (!d) return;
+	slog_open("omng agent", 0, LOG_DAEMON);
+	while ((e = readdir(d))) {
+		char rel[300];
+		static struct ag_fbuf ob;
+		if (e->d_name[0] == '.' || !strstr(e->d_name, ".json")) continue;
+		snprintf(rel, sizeof rel, AG_OLD_DIR "/%s", e->d_name);
+		struct jv j = jv_file_grow(ag_p(rel), &ob);
+		if (j.n && unit_match(j) == 0) move_foreign(rel, e->d_name);
+	}
+	closedir(d);
+}
+
 static int cmd_boot(int argc, char **argv, char **envp)
 {
-	(void)argc;
-	(void)argv;
+	bool rest = argc > 1 && str_eq(argv[1], "rest");
 	slog_open("omng agent", 0, LOG_DAEMON);
 	if (!boot_once()) {
+		if (rest) return 0;
 		dprintf(2, "omng agent: the boot step has run for this boot already (it runs once, before omcid starts)\n");
 		return AG_NOTHING;
 	}
-	/* the confirmed experiments' records (revertible later) */
-	DIR *d = opendir(ag_p(AG_OLD_DIR));
-	if (d) {
-		struct dirent *e;
-		while ((e = readdir(d))) {
-			char rel[300];
-			static struct ag_fbuf ob;
-			if (e->d_name[0] == '.' || !strstr(e->d_name, ".json")) continue;
-			snprintf(rel, sizeof rel, AG_OLD_DIR "/%s", e->d_name);
-			struct jv j = jv_file_grow(ag_p(rel), &ob);
-			if (j.n && unit_match(j) == 0) move_foreign(rel, e->d_name);
-		}
-		closedir(d);
-	}
-	struct jv o = open_doc();
+	foreign_records();
 	struct stat st;
 	bool hist = stat(ag_p(AG_HISTORY), &st) == 0;
+	if (rest) {
+		char *av[] = { (char *)"boot", (char *)"rest", NULL };
+		return hist ? exec_ucode(2, av, envp) : 0;
+	}
+	struct jv o = open_doc();
 	if (o.n) {
 		int m = unit_match(o);
 		if (m != 1) {
@@ -1424,6 +1436,8 @@ int main(int argc, char **argv, char **envp)
 	 * it on the experiment (`via`), and `off` (the switch going off) reverts that experiment only. A trial the module's own
 	 * programs open (the Connection assistant's identity fixes, `omng profile import`: agent.uc run directly) is theirs: the
 	 * switch leaves it to its timer, as with the API on */
+	if (str_eq(v, "revert"))
+		foreign_records();   /* (the rest of the boot step may not have run yet: never another module's record) */
 	if (setenv("OMNG_AGENT_VIA", "api", 1))
 		return ag_fail(AG_REFUSED, json, "failed", "out of memory");
 	return exec_ucode(argc, argv, environ);

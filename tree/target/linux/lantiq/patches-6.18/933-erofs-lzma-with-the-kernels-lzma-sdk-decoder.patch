@@ -1,0 +1,266 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] erofs: unpack LZMA with lib/lzma, the decoder JFFS2 already uses
+
+THE PROBLEM. A read of any page of an EROFS root packed with LZMA unpacks its whole cluster,
+and at the start of a small device that is most of the waiting. On a 400 MHz MIPS 34Kc a
+512 KiB cluster takes 0.72 s with lib/xz. The kernel already holds a faster decoder:
+lib/lzma, the LZMA SDK's, linked in for JFFS2's LZMA. Both were timed in user space on that
+CPU, on the same clusters and built with the kernel's -Os: 0.53 s against 0.72 s.
+
+THE CHANGE. fs/erofs/decompressor_lzma.c calls LzmaDec_DecodeToDic() in place of
+xz_dec_microlzma_run(). The shape stays: one preallocated stream per CPU with its own
+dictionary, fed page by page through z_erofs_stream_switch_bufs(), each piece copied out of
+the dictionary. No allocation is added to the read path. Nothing else of this kernel used
+lib/xz, so it is no longer built (Kconfig selects LZMA_DECOMPRESS).
+
+WHAT THE SDK'S DECODER DOES NOT CHECK, and this file does, so that a stream is refused
+exactly when lib/xz refused it:
+  - lc + lp above 4 (the probability table holds no more) and a stream shorter than the
+    range decoder's first five bytes;
+  - an end marker: MicroLZMA has none;
+  - the end: all input used, no match left to copy, the range decoder's code at 0. The
+    SDK's decoder reports success without it, with wrong last bytes;
+  - input that is over before the output is.
+It also gives the CPU up between two pages of output. This kernel does not preempt, and a
+cluster is half a second of work: whatever waited for the same CPU, a driver's thread too,
+waited that long.
+
+A refused cluster is -EFSCORRUPTED inside EROFS, and the reader gets EIO (a mapping gets
+SIGBUS), as before.
+
+--- a/fs/erofs/Kconfig
++++ b/fs/erofs/Kconfig
+@@ -9,10 +9,9 @@
+ 	select CRYPTO_DEFLATE if EROFS_FS_ZIP_ACCEL
+ 	select FS_IOMAP
+ 	select LZ4_DECOMPRESS if EROFS_FS_ZIP
++	select LZMA_DECOMPRESS if EROFS_FS_ZIP_LZMA
+ 	select NETFS_SUPPORT if EROFS_FS_ONDEMAND
+ 	select XXHASH if EROFS_FS_XATTR
+-	select XZ_DEC if EROFS_FS_ZIP_LZMA
+-	select XZ_DEC_MICROLZMA if EROFS_FS_ZIP_LZMA
+ 	select ZLIB_INFLATE if EROFS_FS_ZIP_DEFLATE
+ 	select ZSTD_DECOMPRESS if EROFS_FS_ZIP_ZSTD
+ 	help
+--- a/fs/erofs/decompressor_lzma.c
++++ b/fs/erofs/decompressor_lzma.c
+@@ -1,12 +1,21 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+-#include <linux/xz.h>
++#include <linux/lzma/LzmaDec.h>
+ #include "compress.h"
+ 
++/*
++ * MicroLZMA is a raw LZMA stream whose first byte, always 0, is replaced by the
++ * complement of the lc/lp/pb byte.  It has no end marker, and lc + lp <= 4.
++ */
++#define Z_EROFS_LZMA_LCLP_MAX	4
++#define Z_EROFS_LZMA_NUM_PROBS	(1846 + (768 << Z_EROFS_LZMA_LCLP_MAX))
++#define Z_EROFS_LZMA_MIN_INPUT	5	/* the range decoder's first bytes */
++
+ struct z_erofs_lzma {
+ 	struct z_erofs_lzma *next;
+-	struct xz_dec_microlzma *state;
++	CLzmaDec dec;			/* .dic: dict_size bytes, vmalloc'ed */
+ 	unsigned int dict_size;
+ 	u8 bounce[PAGE_SIZE];
++	CLzmaProb probs[Z_EROFS_LZMA_NUM_PROBS];
+ };
+ 
+ /* considering the LZMA performance, no need to use a lockless list for now */
+@@ -37,8 +46,7 @@
+ 		while (strm) {
+ 			struct z_erofs_lzma *n = strm->next;
+ 
+-			if (strm->state)
+-				xz_dec_microlzma_end(strm->state);
++			vfree(strm->dec.dic);
+ 			kfree(strm);
+ 			--z_erofs_lzma_avail_strms;
+ 			strm = n;
+@@ -62,6 +70,7 @@
+ 			z_erofs_lzma_exit();
+ 			return -ENOMEM;
+ 		}
++		strm->dec.probs = strm->probs;
+ 		spin_lock(&z_erofs_lzma_lock);
+ 		strm->next = z_erofs_lzma_head;
+ 		z_erofs_lzma_head = strm;
+@@ -129,18 +138,18 @@
+ 	err = 0;
+ 	/* 2. walk each isolated stream and grow max dict_size if needed */
+ 	for (strm = head; strm; strm = strm->next) {
+-		struct xz_dec_microlzma *state;
++		void *dic;
+ 
+ 		if (strm->dict_size >= dict_size)
+ 			continue;
+-		state = xz_dec_microlzma_alloc(XZ_PREALLOC, dict_size);
+-		if (!state) {
++		dic = vmalloc(dict_size);
++		if (!dic) {
+ 			err = -ENOMEM;
+ 			break;
+ 		}
+-		if (strm->state)
+-			xz_dec_microlzma_end(strm->state);
+-		strm->state = state;
++		vfree(strm->dec.dic);
++		strm->dec.dic = dic;
++		strm->dec.dicBufSize = dict_size;
+ 		strm->dict_size = dict_size;
+ 	}
+ 
+@@ -157,14 +166,41 @@
+ 	return err;
+ }
+ 
++/* take the first byte of a stream: its lc/lp/pb, in place of the byte 0 */
++static int z_erofs_lzma_start(struct z_erofs_lzma *strm, u8 first)
++{
++	CLzmaDec *dec = &strm->dec;
++	unsigned int props = (u8)~first;
++
++	if (props >= 9 * 5 * 5)
++		return -EFSCORRUPTED;
++	dec->prop.lc = props % 9;
++	props /= 9;
++	dec->prop.lp = props % 5;
++	dec->prop.pb = props / 5;
++	dec->prop.dicSize = strm->dict_size;
++	/* strm->probs holds no more */
++	if (dec->prop.lc + dec->prop.lp > Z_EROFS_LZMA_LCLP_MAX)
++		return -EFSCORRUPTED;
++
++	LzmaDec_Init(dec);
++	dec->tempBuf[0] = 0;
++	dec->tempBufSize = 1;
++	return 0;
++}
++
+ static int z_erofs_lzma_decompress(struct z_erofs_decompress_req *rq,
+ 				   struct page **pgpl)
+ {
+ 	struct super_block *sb = rq->sb;
+ 	struct z_erofs_stream_dctx dctx = { .rq = rq, .no = -1, .ni = 0 };
+-	struct xz_buf buf = {};
++	/* the current pages: position and size in use */
++	unsigned int in_pos, in_size, out_pos = 0, out_size = 0;
++	unsigned int left = rq->outputsize;	/* not decoded yet */
+ 	struct z_erofs_lzma *strm;
+-	enum xz_ret xz_err;
++	const u8 *in;
++	u8 *out = NULL;
++	CLzmaDec *dec;
+ 	int err;
+ 
+ 	/* 1. get the exact LZMA compressed size */
+@@ -188,43 +224,80 @@
+ 	z_erofs_lzma_head = strm->next;
+ 	spin_unlock(&z_erofs_lzma_lock);
+ 
+-	/* 3. multi-call decompress */
+-	xz_dec_microlzma_reset(strm->state, rq->inputsize, rq->outputsize,
+-			       !rq->partial_decoding);
+-	buf.in_size = min(rq->inputsize, PAGE_SIZE - rq->pageofs_in);
+-	rq->inputsize -= buf.in_size;
+-	buf.in = dctx.kin + rq->pageofs_in;
++	/* 3. decompress into the dictionary and copy out, page by page */
++	dec = &strm->dec;
++	in = dctx.kin + rq->pageofs_in;
++	in_size = min(rq->inputsize, PAGE_SIZE - rq->pageofs_in);
++	if (rq->inputsize < Z_EROFS_LZMA_MIN_INPUT)
++		err = -EFSCORRUPTED;
++	else
++		err = z_erofs_lzma_start(strm, *in);
++	if (err) {
++		erofs_err(sb, "invalid LZMA stream header %x in[%u]", *in,
++			  rq->inputsize);
++		goto out;
++	}
++	in_pos = 1;
++	rq->inputsize -= in_size;
+ 	dctx.bounce = strm->bounce;
+ 	do {
+-		dctx.avail_out = buf.out_size - buf.out_pos;
+-		dctx.inbuf_sz = buf.in_size;
+-		dctx.inbuf_pos = buf.in_pos;
+-		err = z_erofs_stream_switch_bufs(&dctx, (void **)&buf.out,
+-						 (void **)&buf.in, pgpl);
++		ELzmaStatus status;
++		SizeT dicpos, insz, outsz;
++		SRes ret;
++
++		dctx.avail_out = out_size - out_pos;
++		dctx.inbuf_sz = in_size;
++		dctx.inbuf_pos = in_pos;
++		err = z_erofs_stream_switch_bufs(&dctx, (void **)&out,
++						 (void **)&in, pgpl);
+ 		if (err)
+ 			break;
+ 
+-		if (buf.out_size == buf.out_pos) {
+-			buf.out_size = dctx.avail_out;
+-			buf.out_pos = 0;
+-		}
+-		buf.in_size = dctx.inbuf_sz;
+-		buf.in_pos = dctx.inbuf_pos;
+-
+-		xz_err = xz_dec_microlzma_run(strm->state, &buf);
+-		DBG_BUGON(buf.out_pos > buf.out_size);
+-		DBG_BUGON(buf.in_pos > buf.in_size);
+-
+-		if (xz_err != XZ_OK) {
+-			if (xz_err == XZ_STREAM_END && !rq->outputsize)
+-				break;
++		if (out_size == out_pos) {
++			out_size = dctx.avail_out;
++			out_pos = 0;
++		}
++		in_size = dctx.inbuf_sz;
++		in_pos = dctx.inbuf_pos;
++
++		if (dec->dicPos == dec->dicBufSize)
++			dec->dicPos = 0;
++		dicpos = dec->dicPos;
++		insz = in_size - in_pos;
++		outsz = min_t(SizeT, out_size - out_pos,
++			      dec->dicBufSize - dicpos);
++		ret = LzmaDec_DecodeToDic(dec, dicpos + outsz, in + in_pos,
++					  &insz, LZMA_FINISH_ANY, &status);
++		outsz = dec->dicPos - dicpos;
++		if (out)	/* NULL: bytes nobody asked for */
++			memcpy(out + out_pos, dec->dic + dicpos, outsz);
++		in_pos += insz;
++		out_pos += outsz;
++		left -= outsz;
++
++		/*
++		 * Stop on an error and when neither side moved: the input is
++		 * over and the output is not, or an end marker came, which
++		 * MicroLZMA does not have.  At the end of the output the
++		 * stream has to be over, too: all input used, no match left
++		 * to copy, the range decoder's code back at 0.
++		 */
++		if (ret != SZ_OK || (!insz && !outsz) ||
++		    (!left && !rq->partial_decoding &&
++		     (rq->inputsize || in_pos != in_size || dec->remainLen ||
++		      dec->tempBufSize || dec->code))) {
+ 			erofs_err(sb, "failed to decompress %d in[%u] out[%u]",
+-				  xz_err, rq->inputsize, rq->outputsize);
++				  ret, rq->inputsize, rq->outputsize);
+ 			err = -EFSCORRUPTED;
+ 			break;
+ 		}
+-	} while (1);
+-
++		/*
++		 * A cluster takes half a second here.  Without preemption
++		 * nothing else would run on this CPU for that long.
++		 */
++		cond_resched();
++	} while (left);
++out:
+ 	if (dctx.kout)
+ 		kunmap_local(dctx.kout);
+ 	kunmap_local(dctx.kin);

@@ -474,6 +474,7 @@ struct omcid_run {
 	u64 (*now_ms)(void);
 	/* called right before a start enables the PON line, never for a line that is up already (omcid_laser.h); NULL = nothing */
 	void (*before_line)(struct omci_ctx *ctx);
+	u64 line_ms;                     /* when omci_api_start had enabled the line (now_ms); 0 = it was up already */
 };
 
 /* ============================================================== the omci_api context (4 fds)

@@ -56,10 +56,6 @@ int co_pw_config(const char *fmt, const char *raw, char *words, size_t cap, u8 b
  * without -s), then atoi() — i.e. get_cmd_output_int("… | cut -f 3 -d '='", 0) when the command produced output. */
 int co_cut_atoi(const char *text, char delim, int field);
 
-/* `cat /proc/mtd | grep image | cut -c 31` captured, shell_trim()'d, first character: the first line containing
- * "image" whose 31st byte exists and is not whitespace. Returns that byte, or 0. */
-char co_mtd_slot_char(const char *text, size_t len);
-
 bool co_gpio_driven_low(const char *direction, const char *value, const char *active_low);
 
 /* Line iterator over a buffer: returns the next line start (NULL at the end) and its length (without '\n'). */

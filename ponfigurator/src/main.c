@@ -9,6 +9,7 @@
 #include "install.h"
 #include "tr.h"
 #include "json/json.h"
+#include "omng_status.h"
 #include "about.h"
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,9 @@ static void usage(FILE *o)
 		"      --where inplace          Peter-Pon: the image that runs, settings kept (the default there)\n"
 		"      --where both             both images: the installation, then the firmware's own copy into the other image\n"
 		"      --start new|keep         with --where other: start the new image next (the default), or keep the one that ran\n"
-		"      --no-carry               Peter-Pon, --where other: do not carry this image's settings into the new one\n"
+		"      --no-carry               Peter-Pon, --where other: start the new image with its own defaults\n"
+		"      --language CODE|none     the language of the module's pages (ru, zh-cn, pt, ms, tr, ar, it; none: English).\n"
+		"                               Without it, the language the module is set to is put back\n"
 		"      --dry-run                the plan only\n"
 		"      --yes                    confirm the plan without asking\n"
 		"  images ADDRESS               the module's firmware images: what each holds, which runs, which starts next. Only reads.\n"
@@ -49,6 +52,10 @@ static void usage(FILE *o)
 		"                               next, by the image switch; its plan is shown and confirmed once. The module is not\n"
 		"                               restarted.\n"
 		"      --yes                    confirm the plan without asking\n"
+		"  language ADDRESS RELEASE CODE|none\n"
+		"                               a module that runs this release of Peter-Pon: add a language to its pages and use it\n"
+		"                               (none: English; nothing is removed)\n"
+		"      --yes                    do it without asking\n"
 		"  setup ADDRESS                Peter-Pon: its address, module password and GPON identity, checked by the module's own\n"
 		"                               check before anything is stored, then applied and read back. Each value is asked for\n"
 		"                               (Enter keeps it, '-' removes it).\n"
@@ -81,9 +88,9 @@ static void usage(FILE *o)
 }
 
 struct args {
-	const char *pos[2];
+	const char *pos[3];
 	int npos;
-	const char *login, *from, *release, *backup, *where, *start;
+	const char *login, *from, *release, *backup, *where, *start, *lang;
 	bool json, show, dry, yes, no_carry, empty_pw;
 };
 
@@ -109,7 +116,9 @@ static int parse(const char *verb, int argc, char **argv, int want, bool from_ok
 			a->backup = argv[++i];
 		else if (!strcmp(verb, "install") && !strcmp(argv[i], "--dry-run"))
 			a->dry = true;
-		else if ((!strcmp(verb, "install") || !strcmp(verb, "start")) && !strcmp(argv[i], "--yes"))
+		else if (!strcmp(verb, "install") && !strcmp(argv[i], "--language") && i + 1 < argc)
+			a->lang = argv[++i];
+		else if ((!strcmp(verb, "install") || !strcmp(verb, "start") || !strcmp(verb, "language")) && !strcmp(argv[i], "--yes"))
 			a->yes = true;
 		else if (!strcmp(verb, "install") && !strcmp(argv[i], "--where") && i + 1 < argc)
 			a->where = argv[++i];
@@ -129,7 +138,8 @@ static int parse(const char *verb, int argc, char **argv, int want, bool from_ok
 	}
 	if (a->npos != want) {
 		say("%s needs %s", verb, want == 1 ? "the module's address" : !strcmp(verb, "install") ? "the module's address and the "
-		    "release" : !strcmp(verb, "start") ? "the module's address and the image (image0 or image1)" :
+		    "release" : !strcmp(verb, "language") ? "the module's address, the release and the language's code (or none)" :
+		    !strcmp(verb, "start") ? "the module's address and the image (image0 or image1)" :
 		    "the module's address and a backup folder");
 		usage(stderr);
 		return RC_USAGE;
@@ -426,7 +436,7 @@ static int cmd_install(int argc, char **argv)
 	if (rc)
 		return rc;
 	static struct inst in;
-	struct install_opts o = { sw ? NULL : a.pos[1], a.backup, a.dry, a.where, a.start, a.no_carry, sw ? a.pos[1] : NULL };
+	struct install_opts o = { sw ? NULL : a.pos[1], a.backup, a.dry, a.where, a.start, a.no_carry, a.lang, sw ? a.pos[1] : NULL };
 	struct progress p = { console_line, NULL, NULL };
 	struct buf doc = { 0 };
 	char err[2400];
@@ -469,6 +479,51 @@ static int cmd_install(int argc, char **argv)
 	if (a.json && doc.n)
 		fwrite(doc.p, 1, doc.n, stdout);
 	buf_free(&doc);
+	return rc;
+}
+
+/* language ADDRESS RELEASE CODE|none: on the module that runs this release */
+static int cmd_language(int argc, char **argv)
+{
+	struct args a;
+	int rc = parse("language", argc, argv, 3, false, &a);
+	if (rc)
+		return rc;
+	if (strcmp(a.pos[2], "none") && (!strcmp(a.pos[2], PAGES_ENGLISH) || !lang_name(a.pos[2]))) {
+		say("language: '%s' is not one of ru, zh-cn, pt, ms, tr, ar, it or none", a.pos[2]);
+		return RC_USAGE;
+	}
+	tested_host_note();
+	char *pw = password_for(a.pos[0], a.login, a.empty_pw, &rc);
+	if (rc)
+		return rc;
+	static struct lang_verb v;
+	char err[2400] = "";
+	rc = lang_verb_open(&v, a.pos[0], a.login, pw, a.pos[1], a.pos[2], err, sizeof err);
+	wipe_free(pw);
+	if (!rc && !a.yes) {
+		char q[200];
+		snprintf(q, sizeof q, strcmp(v.code, PAGES_ENGLISH) ? "Add %s to the module's pages and use it now? [y/N] "
+			 : "Set the module's pages to %s now? [y/N] ", lang_name(v.code));
+		char *yes = ask_line(q, false);
+		if (!yes || (yes[0] != 'y' && yes[0] != 'Y')) {
+			snprintf(err, sizeof err, yes ? "nothing was changed" : "no terminal to confirm on: --yes (nothing was written)");
+			rc = RC_REFUSED;
+		}
+		free(yes);
+	}
+	if (!rc)
+		rc = lang_add(&v.t, &v.rel, v.code, true, err, sizeof err) ? RC_FAIL : RC_OK;
+	if (a.json) {
+		char e[5000];
+		strbuf sb;
+		sb_init(&sb, e, sizeof e);
+		omng_json_str(&sb, err);
+		printf("{\"schema\":\"" PONF_SCHEMA "\",\"document\":\"language\",\"language\":\"%s\",\"rc\":%d,\"text\":%.*s}\n", v.code, rc,
+		       (int)sb.len, e);
+	}
+	lang_verb_close(&v);
+	say("%s", err);
 	return rc;
 }
 
@@ -526,6 +581,8 @@ int main(int argc, char **argv)
 		argv[1] = (char *)"\001start";
 		return cmd_install(argc - 1, argv + 1);
 	}
+	if (!strcmp(v, "language"))
+		return cmd_language(argc - 2, argv + 2);
 	if (!strcmp(v, "setup"))
 		return cmd_setup(argc - 2, argv + 2);
 	if (!strcmp(v, "gui"))

@@ -39,11 +39,16 @@ There is one program per system: `ponfigurator` (Linux), `ponfigurator.exe` (Win
 | `install` shows the plan, then installs the release after one confirmation | `ponfigurator install 192.168.1.10 peter-pon-r999.7z --backup ~/ma5671a-backup` |
 | `images` lists the firmware images: what each holds, which runs, which starts next | `ponfigurator images 192.168.1.10` |
 | `start` makes the other image start next (Peter-Pon) | `ponfigurator start 192.168.1.10 image1` |
+| `language` adds a language to the module's pages (Peter-Pon) | `ponfigurator language 192.168.1.10 peter-pon-r999.7z pt` |
 | `setup` sets the address, the module password and the GPON identity (Peter-Pon) | `ponfigurator setup 192.168.1.10` |
 
 `install` takes `--where other|inplace|both` and `--start new|keep` where the module has two images. It also takes
-`--no-carry`, and `--dry-run` for the plan alone. The password is asked for, or read from the environment variable
-`PONFIGURATOR_PASSWORD`. A key file can be named in `PONFIGURATOR_KEY_FILE`. `ponfigurator --help` lists everything.
+`--no-carry` (the new image starts with its own defaults), and `--dry-run` for the plan alone. On a module that runs
+Peter-Pon r708 or newer, `--where other` writes the other image while the module works on. The settings go along, and the
+module restarts once. A firmware upgrade drops the language package of the module's web pages: `install` puts back the
+language the module is set to, or takes another with `--language CODE` (`none`: English). The password is asked for, or
+read from the environment variable `PONFIGURATOR_PASSWORD`. A key file can be named in `PONFIGURATOR_KEY_FILE`.
+`ponfigurator --help` lists everything.
 
 ## What it never does
 
@@ -57,8 +62,8 @@ There is one program per system: `ponfigurator` (Linux), `ponfigurator.exe` (Win
 ## The backup folder
 
 Before a firmware is replaced, the program makes a backup of the module into a new, empty backup folder, and verifies
-each file against a checksum computed on the module. `ponfigurator backup` copies every flash partition the same way. If
-you carry settings from one Peter-Pon image to the other, the saved settings go into the same backup folder.
+each file against a checksum computed on the module. `ponfigurator backup` copies every flash partition the same way. On
+a module older than Peter-Pon r708, settings carried from one image to the other are saved in the same backup folder.
 
 That backup folder is the only other copy of the module's laser calibration and identity: its GPON serial number,
 password and MAC address. **Keep it, keep a second copy, and do not share it.** Without the calibration the module's

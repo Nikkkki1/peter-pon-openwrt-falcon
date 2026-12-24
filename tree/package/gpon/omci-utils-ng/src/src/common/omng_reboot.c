@@ -13,8 +13,7 @@
 #include <syslog.h>
 #include <sys/wait.h>
 #include "omng_reboot.h"
-#include "omng_line.h"
-#include "omng_status.h"   /* OMNG_PERSONA_DOC */
+#include "omng_paths.h"
 
 #define SYSRQ_TRIGGER "/proc/sysrq-trigger"
 #define KMSG "/dev/kmsg"
@@ -39,12 +38,10 @@ static bool prog(const char *name, char *out, u32 cap)
 }
 static const char *trigger(void) { return getenv("OMNG_REBOOT_SYSRQ"); }
 static const char *kmsg(void) { return getenv("OMNG_REBOOT_KMSG"); }
-static const char *persona_doc(void) { return getenv("OMNG_REBOOT_PERSONA_DOC"); }   /* unset: step 2c skipped (logged) */
 #else
 static bool prog(const char *name, char *out, u32 cap) { strlcpy(out, name, cap); return true; }
 static const char *trigger(void) { return SYSRQ_TRIGGER; }
 static const char *kmsg(void) { return KMSG; }
-static const char *persona_doc(void) { return OMNG_PERSONA_DOC; }
 #endif
 
 static int child_ms(u32 s) { return (int)(s * 1000u); }
@@ -124,23 +121,18 @@ static void kmsg_note(const char *who, const char *why)
 	kmsg_put(who, m, n, "requester");
 }
 
-#if defined(__mips__)
-static void line_leave(const char *who)
+/* A clean reboot ends in the driver's own goodbye to the OLT; sysrq-b does not come by there. In a program of its own: a driver
+ * that hangs must not keep the reset from happening. */
+static void goodbye(const char *who)
 {
-	const char *doc = persona_doc();
-	if (!doc || !*doc) { say(LOG_ERR, who, "reboot: test build without OMNG_REBOOT_PERSONA_DOC: no line leave"); return; }
-	struct omng_line_res r;
-	const char *why = NULL;
-	bool dg = omng_line_dying_gasp_wanted(doc, &why);
-	if (why) say(LOG_NOTICE, who, "reboot: %s, so the Dying Gasp is %s", why, dg ? "announced" : "not announced");
-	omng_line_leave_dev(who, OMNG_LINE_REBOOT, dg, &r);
-	if (r.dg == OMNG_LINE_DG_OFF) return;               /* the persona's OEM announces nothing: 7.5.1's reset, nothing to say */
-	char m[256];
-	int n = snprintf(m, sizeof m, "<5>omci-ng: before the reboot: %s, the PON line %s\n", omng_line_dg_text(r.dg),
-			 r.line_off ? "off" : r.line_asked ? "still on (switching it off failed)" : "left on");
-	kmsg_put(who, m, n, "line leave");
+	char p[160];
+	if (!prog("sh", p, sizeof p)) { say(LOG_ERR, who, "reboot: test build without OMNG_REBOOT_BIN (or its path does not fit)"); return; }
+	const char *argv[] = { p, "-c", "echo now > " OMNG_GOODBYE_PARAM, NULL };
+	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
+	int pid = proc_spawn(argv, NULL, &io, NULL);
+	int r = pid < 0 ? pid : proc_wait(pid, child_ms(OMNG_REBOOT_GOODBYE_S));
+	if (r < 0) say(LOG_ERR, who, "reboot: the OLT could not be told (%d)", r);
 }
-#endif
 
 void omng_reboot_run(const char *who, const char *why, u32 delay_s, u32 tick_ms)
 {
@@ -148,15 +140,13 @@ void omng_reboot_run(const char *who, const char *why, u32 delay_s, u32 tick_ms)
 	for (u32 i = 0; i < delay_s; i++) mono_sleep_ms(tick_ms);   /* per second: delay_s * tick_ms would overflow a u32 */
 	say(LOG_NOTICE, who, "rebooting (%s)", why);
 	kmsg_note(who, why);                                  /* step 2b */
-#if defined(__mips__)
-	line_leave(who);
-#endif
 	sync();
 	watchdog_stop(who);                                   /* step 4 */
 	clean_reboot(who);                                    /* step 5 */
 	mono_sleep_ms(OMNG_REBOOT_SYSRQ_AFTER_S * tick_ms);
 	say(LOG_ERR, who, "reboot: the clean reboot did not complete within %u s: sysrq-b", OMNG_REBOOT_SYSRQ_AFTER_S);
 	sync();
+	goodbye(who);
 	int r = -ENOENT;
 	r = sysrq_b(who);                                     /* step 7 */
 	if (r) say(LOG_ERR, who, "reboot: sysrq-b failed (%d); only the hardware watchdog is left", r);

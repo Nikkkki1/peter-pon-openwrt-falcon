@@ -952,6 +952,10 @@ enum onu_errorcode onu_test_mode_set(struct onu_device *p_dev,
 enum onu_errorcode onu_line_enable_set(struct onu_device *p_dev,
 				       const struct onu_enable *param);
 
+/** The OLT is told before a restart that the ONU leaves (module parameter dying_gasp): the hook in the kernel's restart */
+void onu_goodbye_init(void);
+void onu_goodbye_exit(void);
+
 enum onu_errorcode onu_line_enable_get(struct onu_device *p_dev,
 				       struct onu_enable *param);
 

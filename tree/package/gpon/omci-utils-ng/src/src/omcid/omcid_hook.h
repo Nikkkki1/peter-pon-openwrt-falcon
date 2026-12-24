@@ -38,7 +38,6 @@ enum { OMIO_START_FIRST = 0,         /* the boot's first omcid (no status docume
        OMIO_START_NO_MEM,
        OMIO_START_MARKER_STUCK };    /* a crash marker that cannot be consumed: the line left alone (logged) */
 int omio_start_cycle(bool *crashed);
-u8 omio_start_dg(void);
 
 bool omio_inproc_tap_on(void);
 void omio_inproc_tap(u32 dir, const u8 *m, u32 len, u32 flags, s32 n);

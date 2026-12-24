@@ -9,8 +9,6 @@ override define Package/watchcat/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/watchcat.sh $(1)/usr/bin/watchcat.sh
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/watchcat.config $(1)/etc/config/watchcat
-	$(INSTALL_DIR) $(1)/etc/uci-defaults
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/migrate-watchcat $(1)/etc/uci-defaults/migrate-watchcat
 	$(INSTALL_DIR) $(1)/lib/functions
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/watchcat.sh.functions $(1)/lib/functions/watchcat.sh
 endef

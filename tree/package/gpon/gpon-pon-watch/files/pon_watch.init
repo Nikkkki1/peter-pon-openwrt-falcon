@@ -51,6 +51,12 @@ start_service() {
 	procd_close_instance
 }
 
+# at a restart of the module: what is in RAM is lost then, and the logger skips its last report when the report would be
+shutdown() {
+	: > /var/run/pon_watch.going_down
+	stop
+}
+
 service_triggers() {
 	procd_add_reload_trigger "pon_watch"
 }

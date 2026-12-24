@@ -3,6 +3,7 @@
 #include "co_uboot.h"
 #include "crc32/crc32.h"
 #include "str/str.h"
+#include "json/json.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -67,7 +68,8 @@ void fm_layout_parse(fm_get_fn get, const void *ctx, struct fm_layout *l)
 #define G(n) get(ctx, n)
 #define BAD(n) do { l->why = n; return; } while (0)
 	u32 v;
-	if (!str_eq(G("bootcmd"), "run flash_flash")) BAD("bootcmd");
+	l->direct = (u8)(omng_boot_direct(G("bootcmd")) + 1);
+	if (!l->direct && !str_eq(G("bootcmd"), "run flash_flash")) BAD("bootcmd");
 	if (!str_eq(G("flash_flash"), "run select_image boot_image")) BAD("flash_flash");
 	if (!str_eq(G("boot_image"), "run boot_image${c_img};")) BAD("boot_image");
 	const char *si = G("select_image");
@@ -221,9 +223,9 @@ u32 fm_flash_end(const struct fm_facts *f)
 }
 
 /* ============================================================================================== the decisions */
-u32 fm_refusals_common(const struct fm_facts *f)
+omng_fr fm_refusals_common(const struct fm_facts *f)
 {
-	u32 r = 0;
+	omng_fr r = 0;
 	if (fm_one_slot(f)) return OMNG_FR_ONE_SLOT;           /* nothing of the two-slot model applies: said once, plainly */
 	if (!f->mtd_read) r |= OMNG_FR_NO_MTD;
 	if (!f->root_flash) r |= OMNG_FR_RAM_BOOT;
@@ -232,7 +234,9 @@ u32 fm_refusals_common(const struct fm_facts *f)
 	if (!f->env_read) r |= OMNG_FR_ENV;
 	else if (f->lay.kind == FM_L_UNSUPPORTED) r |= OMNG_FR_LAYOUT;
 	else if (run >= 0 && !table_is_layout(f, run)) r |= OMNG_FR_TABLE;
-	r |= omng_fr_running_valid(f->env_read, run, run >= 0 ? f->valid[run] : -1);
+	/* (a running slot started directly starts again whatever its flag says) */
+	if (run < 0 || f->lay.direct != run + 1) r |= omng_fr_running_valid(f->env_read, run, run >= 0 ? f->valid[run] : -1);
+	if (f->env_one_left) r |= OMNG_FR_ENV_COPY;
 	if (f->ft_busy || f->job_busy) r |= OMNG_FR_BUSY;
 	if (f->marker || f->reset_marker) r |= OMNG_FR_PENDING;
 	if (!f->span) r |= OMNG_FR_SPAN;
@@ -250,13 +254,18 @@ u32 fm_jffs2_resv_blocks(u32 blocks)
 u32 fm_overlay_need(u32 alen, u32 blocks)
 {
 	u32 n = fm_jffs2_resv_blocks(blocks);
-	if (alen) n += fm_jffs2_len(alen) / FM_BLOCK - 1 + (u32)(((u64)alen * FM_RESTORE_FACTOR + FM_BLOCK - 1) / FM_BLOCK);
+	if (alen) n += fm_jffs2_len(alen) / FM_BLOCK + (u32)(((u64)alen * FM_RESTORE_FACTOR + FM_BLOCK - 1) / FM_BLOCK);
 	return n > FM_OVERLAY_MIN_BLOCKS ? n : FM_OVERLAY_MIN_BLOCKS;
 }
 
-u32 fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
+omng_fr fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
 {
-	u32 r = fm_refusals_common(f);
+	return fm_write_decide(f, f->span, alen, target) | (f->span ? 0 : fm_refusals_common(f) & OMNG_FR_SPAN);
+}
+
+omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 alen, s32 *target)
+{
+	omng_fr r = fm_refusals_common(f) & ~OMNG_FR_SPAN;
 	s32 t = f->running >= 0 ? 1 - f->running : -1;
 	*target = t;
 	if (r & OMNG_FR_ONE_SLOT) {
@@ -272,8 +281,119 @@ u32 fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
 	r |= omng_fr_start(f->env_read, f->committed, t, false);
 	if (f->flash_bad[t]) r |= OMNG_FR_RETIRED;
 	u32 tsize = fm_slot_size(&f->lay, t);
-	if (f->span && (f->span > tsize || !fm_overlay_fits(alen, tsize - f->span))) r |= OMNG_FR_NO_FIT;
+	if (span && (span > tsize || !fm_overlay_fits(alen, tsize - span))) r |= OMNG_FR_NO_FIT;
 	return r;
+}
+
+omng_fr fm_start_decide(const struct fm_facts *f, bool today, s32 *target)
+{
+	/* the size of the running firmware does not matter to starting the other one. Nor does the running slot's own flag, unless the
+	 * other slot stops being startable meanwhile (today: its settings are written): then this one must be what starts */
+	omng_fr r = fm_refusals_common(f) & ~(OMNG_FR_SPAN | (today ? 0 : OMNG_FR_RUNNING_INVALID));
+	/* with its own settings the start is one write, and it goes to the copy that is not in use: when it fails nothing has changed. It
+	 * stays open, for the owner whose running firmware does not work */
+	if (!today) r &= ~OMNG_FR_ENV_COPY;
+	s32 t = f->running >= 0 && f->lay.kind == FM_L_TWO ? 1 - f->running : -1;
+	*target = r & OMNG_FR_ONE_SLOT ? -1 : t;
+	if (r & OMNG_FR_ONE_SLOT) return r;
+	if (f->lay.kind == FM_L_SINGLE) return r | OMNG_FR_SINGLE;
+	if (t < 0) return r;
+	bool whole = f->valid[t] == 1 || (today && f->valid[t] == 0 && f->start_marker == t);
+	r |= f->flash_bad[t] ? OMNG_FR_RETIRED : whole ? 0 : OMNG_FR_TARGET_INVALID;
+	if (today && f->lay.direct == t + 1) r |= OMNG_FR_STARTS_TARGET;       /* its flag would not keep a cut from starting it */
+	return r;
+}
+
+bool fm_mks_raise(const char *now, u32 kernel, char *out, u32 cap)
+{
+	u32 v, want = (u32)(((u64)kernel + kernel / 10 + 0xffffu) & ~(u64)0xffffu);
+	bool read = cu_uboot_hex(now, &v) == 0;
+	if (read && v >= kernel) return false;
+	snprintf(out, cap, "%s%x", read && now[0] == '0' && now[1] == 'x' ? "0x" : "", want);
+	return true;
+}
+
+bool fm_name_ours(const char *name, char *rev, u32 cap)
+{
+	static const char pfx[] = "Peter-Pon r";
+	rev[0] = 0;
+	if (strncmp(name, pfx, sizeof pfx - 1)) return false;
+	const char *p = name + sizeof pfx - 2, *e = p + 1;
+	while (*e >= '0' && *e <= '9') e++;
+	if (e == p + 1 || (*e && *e != ' ') || (u32)(e - p) >= cap) return false;
+	memcpy(rev, p, (size_t)(e - p));
+	rev[e - p] = 0;
+	return true;
+}
+
+/* ============================================================================================== what writing takes */
+void fm_speed_part(const char *part, struct fm_speed *s)
+{
+	memset(s, 0, sizeof *s);
+	if (str_startswith(part, "s25fl128s")) *s = (struct fm_speed){ 120, 150, 7000, 'p' };
+}
+
+int fm_speed_parse(const char *text, const char *part, struct fm_speed *s)
+{
+	char p[32];
+	unsigned e, w, a;
+	char tail;
+	if (sscanf(text, "%31s %u %u %u%c", p, &e, &w, &a, &tail) != 5 || tail != '\n' || !str_eq(p, part)) return -1;
+	if (!e || !w || e > 60000 || w > 60000 || a > 600000) return -1;
+	*s = (struct fm_speed){ e, w, a, 'm' };
+	return 0;
+}
+
+u32 fm_speed_s(const struct fm_speed *s, u32 blocks, u32 span, bool settings)
+{
+	return (blocks * s->erase_ms + span * s->prog_ms + (settings ? 2 * s->arch_ms : 0) + 999) / 1000;
+}
+
+/* ============================================================================================== an image file's end */
+static u32 rd32(const u8 *p);
+
+int fm_trailers(const u8 *tail, u32 n, u32 file_len, u32 *body, u32 *crc_end, u32 *crc, const char **meta, u32 *mlen)
+{
+	u32 at = n;                                            /* the end of what is left of tail */
+	*meta = NULL;
+	*crc_end = 0;
+	while (at >= FM_TRAILER && rd32(tail + at - 16) == 0x46577830u) {
+		u32 size = rd32(tail + at - 4);
+		if (size < FM_TRAILER || size > at) return -1;
+		if (!*crc_end) *crc_end = file_len - (n - at) - FM_TRAILER, *crc = rd32(tail + at - 12);
+		if (tail[at - 8] == 1 && size > FM_TRAILER + 8 && !*meta) {  /* FWIMAGE_INFO: 8 bytes of header, then the text */
+			*meta = (const char *)tail + at - size + 8;
+			*mlen = size - FM_TRAILER - 8;
+		}
+		at -= size;
+	}
+	*body = file_len - (n - at);
+	return *meta ? 0 : -1;
+}
+
+/* "1.0" -> 1 and 0 */
+static bool compat_num(const char *s, u32 v[2])
+{
+	char tail;
+	return sscanf(s, "%u.%u%c", &v[0], &v[1], &tail) == 2;
+}
+
+int fm_meta_judge(const char *meta, u32 mlen, const char *device, const char *compat)
+{
+	struct jv doc, list, el;
+	struct jit it;
+	char ic[16] = "", dev[64];
+	u32 have[2], want[2];
+	bool found = false;
+	if (!jv_strict(meta, mlen, 16, true, &doc)) return 4;
+	jv_get_str(doc, "compat_version", ic, sizeof ic);
+	if (!ic[0]) strlcpy(ic, "1.0", sizeof ic);
+	if (!compat[0]) compat = "1.0";
+	if (!jv_get(doc, str_eq(ic, "1.0") ? "supported_devices" : "new_supported_devices", &list) || !jit_start(list, &it)) return 4;
+	while (jit_next(&it, NULL, &el)) found = found || (device[0] && jv_str(el, dev, sizeof dev) && str_eq(dev, device));
+	if (!found) return 1;
+	if (!compat_num(ic, want) || !compat_num(compat, have)) return str_eq(ic, compat) ? 0 : 2;
+	return have[0] != want[0] ? 2 : have[1] != want[1] ? 3 : 0;
 }
 
 void fm_boundary_range(u32 span, u32 *lo, u32 *hi)
@@ -289,17 +409,18 @@ void fm_boundary_range(u32 span, u32 *lo, u32 *hi)
 	*hi = (u32)h;
 }
 
-u32 fm_refusals_layout(const struct fm_facts *f)
+omng_fr fm_refusals_layout(const struct fm_facts *f)
 {
-	u32 r = fm_refusals_common(f);
+	omng_fr r = fm_refusals_common(f);
 	if (r & OMNG_FR_ONE_SLOT) return r;
 	if (f->running != 0) r |= OMNG_FR_NOT_IMAGE0;
+	if (f->lay.direct) r |= OMNG_FR_LAYOUT;
 	return r | omng_fr_start(f->env_read, f->committed, -1, true);
 }
 
-u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op)
+omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op)
 {
-	u32 r = fm_refusals_layout(f);
+	omng_fr r = fm_refusals_layout(f);
 	*op = FM_OP_NONE;
 	if (r & OMNG_FR_ONE_SLOT) return r;
 	if (!single && (b % FM_BLOCK || b <= FM_SLOT0_OFF || b >= FM_FLASH_SIZE)) return r | OMNG_FR_BOUNDARY;
@@ -324,6 +445,14 @@ u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 
 u32 fm_jffs2_crc(u32 crc, const void *p, u32 n)
 {
 	return ~crc32_ieee(~crc, p, n);
+}
+
+static const u8 CLEAN[FM_CLEAN_LEN] = OMNG_JFFS2_CLEAN;
+
+void fm_clean_block(u8 blk[FM_BLOCK])
+{
+	memcpy(blk, CLEAN, sizeof CLEAN);
+	memset(blk + sizeof CLEAN, 0xff, FM_BLOCK - sizeof CLEAN);
 }
 
 /* mtd's generator (package/system/mtd/src/jffs2.c), its control flow kept line for line so the bytes are the same */
@@ -364,9 +493,8 @@ static void jw_data(struct jw *w, const void *p, u32 len)
 
 static void jw_prep(struct jw *w)
 {
-	static const u8 cm[12] = { 0x19, 0x85, 0x20, 0x03, 0x00, 0x00, 0x00, 0x0c, 0xf0, 0x60, 0xdc, 0x98 };
 	if (w->ofs > 0) return;
-	jw_data(w, cm, sizeof cm);
+	jw_data(w, CLEAN, sizeof CLEAN);
 }
 
 static void be16(u8 *p, u32 v) { p[0] = (u8)(v >> 8); p[1] = (u8)v; }
@@ -437,10 +565,6 @@ static u32 jw_run(struct jw *w, const struct fm_file *f)
 		jw_prep(w);
 	}
 	jw_pad(w, FM_BLOCK);
-	u8 eof[4];
-	be32w(eof, FM_EOF_MAGIC);
-	jw_data(w, eof, 4);
-	jw_pad(w, FM_BLOCK);
 	return w->outlen;
 }
 
@@ -476,7 +600,10 @@ void fm_stash_header(u8 hdr[FM_STASH_HDR], const struct fm_stash_hdr *h)
 	be32w(hdr + 28, crc32_ieee(0, hdr, 28));
 }
 
-static u32 rd32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
+static u32 rd32(const u8 *p)
+{
+	return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
+}
 
 int fm_stash_parse(const u8 *hdr, struct fm_stash_hdr *h)
 {
@@ -493,8 +620,7 @@ int fm_stash_parse(const u8 *hdr, struct fm_stash_hdr *h)
 
 bool fm_block_clean(const u8 *blk, u32 n)
 {
-	static const u8 cm[12] = { 0x19, 0x85, 0x20, 0x03, 0x00, 0x00, 0x00, 0x0c, 0xf0, 0x60, 0xdc, 0x98 };
-	u32 i = (n >= 12 && !memcmp(blk, cm, 12)) ? 12 : 0;
+	u32 i = n >= sizeof CLEAN && !memcmp(blk, CLEAN, sizeof CLEAN) ? sizeof CLEAN : 0;
 	for (; i < n; i++)
 		if (blk[i] != 0xff) return false;
 	return true;

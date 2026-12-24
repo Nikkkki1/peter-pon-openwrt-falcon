@@ -21,6 +21,11 @@
 /* omng_env.c's omng_env_doc_hook (omng_env.h 9.) */
 void omng_envdoc_note(const struct omng_uenv *x, int r, bool written);
 void omng_envdoc_install_hook(void);
+/* `state` as it is NOW: the copies as x (open) read them, and this start's newest write from the document at `path` */
+const char *omng_envdoc_state(const struct omng_uenv *x, const char *path);
+/* that state on a board that keeps two copies says only one is good, or that this start's newest write failed: a job that writes
+ * them several times is refused then. False on a one-copy board: it has no copy to lose */
+bool omng_envdoc_one_left(const struct omng_uenv *x, const char *path);
 #endif
 
 #endif

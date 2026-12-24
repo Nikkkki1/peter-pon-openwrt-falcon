@@ -72,7 +72,6 @@ struct omcid_rr_res {
 	bool down;                              /* switched off (and read back off) */
 	bool up;                                /* on again (read back), or never switched off */
 	bool retried;                           /* the switch-on needed its retry */
-	u8   dg;                                /* step 3's Dying_Gasp: enum omng_line_dg — OFF (a re-registration sends none) */
 	int  build_rc;                          /* ops->build's */
 	int  start_rc;                          /* omci_api_start's */
 	u32  dropped;                           /* step 4: frames the core queue still held (`pe 0`) dropped */

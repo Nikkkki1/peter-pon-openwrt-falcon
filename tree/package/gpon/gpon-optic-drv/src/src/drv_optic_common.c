@@ -36,6 +36,8 @@
 
 #if defined(LINUX) && defined(__KERNEL__)
 #include <linux/unaligned.h>
+#include <linux/jiffies.h>
+#include <linux/sched.h>
 #endif
 
 /** chip version, used by is_falcon_chip_a1x/a2x() */
@@ -1219,6 +1221,34 @@ static enum optic_errorcode optic_increase_age ( struct optic_control *p_ctrl )
 	return ret;
 }
 
+#ifndef OPTIC_LIBRARY
+/* The PON line waits for the laser's first calibration: the search of the levels is processor time, on the CPU where the
+   rest of the hardware set-up runs too. Until the laser first reaches RUN both threads therefore go before everything of normal
+   priority. Once per thread and start: raised at its first pass with a calibration under way, back at nice 0 with RUN, or
+   OPTIC_START_NICE_S later whatever became of it. A calibration on a running module never pushes anything aside. Each thread
+   calls it for itself at the top of its loop, which it passes at least every second (ow/0) or ten (om/0, the measurement). */
+#define OPTIC_START_NICE_S	10
+struct optic_start_nice {
+	unsigned long until;
+	enum { OPTIC_NICE_WAIT, OPTIC_NICE_UP, OPTIC_NICE_DONE } at;
+};
+STATIC noinline void optic_start_nice ( struct optic_start_nice *n, const enum optic_statetype state )
+{
+	if (n->at == OPTIC_NICE_WAIT) {
+		if (state != OPTIC_STATE_TABLE_INIT && state != OPTIC_STATE_TABLE_CALC &&
+		    state != OPTIC_STATE_CALIBRATE)
+			return;
+		set_user_nice ( current, MIN_NICE );
+		n->until = jiffies + OPTIC_START_NICE_S * HZ;
+		n->at = OPTIC_NICE_UP;
+	} else if (n->at == OPTIC_NICE_UP &&
+		   (state == OPTIC_STATE_RUN || time_after ( jiffies, n->until ))) {
+		set_user_nice ( current, 0 );
+		n->at = OPTIC_NICE_DONE;
+	}
+}
+#endif
+
 int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 {
 	struct optic_control *p_ctrl = (struct optic_control *) param->nArg1;
@@ -1227,6 +1257,9 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 	static uint16_t periodA = 0, periodB = 0;
 	uint8_t i;
 	uint16_t check_time = p_ctrl->config.temperature_check_time;
+#ifndef OPTIC_LIBRARY
+	struct optic_start_nice nice = { .at = OPTIC_NICE_WAIT };
+#endif
 
 
 #ifdef OPTIC_LIBRARY
@@ -1235,6 +1268,7 @@ int32_t optic_thread_measure ( IFXOS_ThreadParams_t *param )
 	while (p_ctrl->measure_run == true) {
 		if (optic_signal_pending ( current ))
 			break;
+		optic_start_nice ( &nice, p_ctrl->state.current_state );
 
 		/* wait for Activating */
 		if (IFXOS_EventWait ( &p_ctrl->event_measure, 10000, NULL )
@@ -1687,10 +1721,12 @@ int32_t optic_thread_worker ( IFXOS_ThreadParams_t *param )
 	struct optic_device *p_dev;
 	struct optic_fifo_data *p_src;
 	uint32_t len = 0;
+	struct optic_start_nice nice = { .at = OPTIC_NICE_WAIT };
 
 	while (p_ctrl->worker_run == true) {
 		if (optic_signal_pending ( current ))
 			break;
+		optic_start_nice ( &nice, p_ctrl->state.current_state );
 		/* wait for Activating */
 		if (IFX_Var_Fifo_isEmpty (&p_ctrl->fifo_worker.data))
 			if (IFXOS_EventWait (&p_ctrl->event_worker, 1000, NULL)

@@ -18,7 +18,6 @@ const callClockInfo = rpc.declare({ object: 'luci.gpon', method: 'clock_info' })
 const callGoi      = rpc.declare({ object: 'luci.gpon', method: 'goi' });
 const callGoiStore = rpc.declare({ object: 'luci.gpon', method: 'goi_store' });
 const callSlot     = rpc.declare({ object: 'luci.gpon', method: 'slot' });
-const callSlotSwitch = rpc.declare({ object: 'luci.gpon', method: 'slot_switch', params: [ 'confirm' ], nobatch: true });   /* confirm 'switch' */
 const callLoggerStatus = rpc.declare({ object: 'luci.gpon', method: 'logger_status' });
 const callServices = rpc.declare({ object: 'luci.gpon', method: 'services' });
 const callMibTemplates = rpc.declare({ object: 'luci.gpon', method: 'mib_templates' });
@@ -3431,7 +3430,6 @@ return baseclass.extend({
 	clockInfo: clockInfo,
 	callGoi: callGoi,
 	callGoiStore: callGoiStore,
-	callSlotSwitch: callSlotSwitch,
 	callLoggerStatus: callLoggerStatus,
 	callServices: callServices,
 	profileGet: profileGet,

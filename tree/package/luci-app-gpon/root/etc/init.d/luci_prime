@@ -1,0 +1,35 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: Apache-2.0
+# luci_prime — what the first web page after a start would pay once, paid at the end of the start, at the lowest priority.
+# LuCI's own program runs here, not a request to the web server: that one would do the work at its own priority. Last in the
+# start (99): the PON line, the LAN side and the web server's port are up.
+START=99
+EXTRA_COMMANDS="prime"
+EXTRA_HELP="	prime	Read ahead what LuCI's first page needs"
+
+page() {
+	REQUEST_METHOD=GET SERVER_PROTOCOL=HTTP/1.1 GATEWAY_INTERFACE=CGI/1.1 HTTP_HOST=127.0.0.1 REMOTE_ADDR=127.0.0.1 \
+		SCRIPT_NAME=/cgi-bin/luci PATH_INFO="$1" REQUEST_URI="/cgi-bin/luci$1" /www/cgi-bin/luci
+}
+
+prime() {
+	local lang
+	page /
+	# (one file of a cluster brings all of it into memory: the login page's scripts, then the Overview's)
+	cat /www/luci-static/resources/ui.js /www/luci-static/resources/view/status/include/15_gpon.js
+	# "auto" is the browser's choice, and English has no catalogue
+	lang=$(uci -q get luci.main.lang)
+	case "$lang" in
+	""|auto|en) return 0 ;;
+	esac
+	# the catalogues carry LuCI's code for the language, which has '-' where the setting has '_' (zh_cn: *.zh-cn.lmo)
+	page "/admin/translations/$(printf '%s' "$lang" | tr '_' '-')"
+}
+
+boot() {
+	nice -n 19 "$initscript" prime < /dev/null > /dev/null 2>&1 &
+}
+
+start() {
+	return 0
+}

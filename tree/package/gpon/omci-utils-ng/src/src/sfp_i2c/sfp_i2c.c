@@ -664,7 +664,7 @@ void sfp_a0v_record(const u8 *a0_before)
 		       SFP_A0V_RECORD);
 }
 
-/* `-d yes` (the boot load, S11 and S26): after both instances were loaded, put the configured fields over the A0 this run
+/* `-d yes` (the boot load, gpon_early): after both instances were loaded, put the configured fields over the A0 this run
  * loaded — in the driver and in the stored image (ONE env_update, only when a field's bytes differ from what was loaded;
  * so a value is written ONCE: the next boot loads it from the stored image and finds nothing to do). Nothing happens for a
  * physical A0 EEPROM (another module answers 0x50; `-d yes` skipped A0), an A0 this run did not load, or an env that
@@ -802,7 +802,7 @@ int sfp_wp_apply_sdk(int minor)
 	return dev_wp_mask_set(minor, t, 256, 0);
 }
 
-/* `-d yes` (S11 sfp_eeprom_early, before its `-P enable`; again at S26): with write_protect '1' the SDK set goes into the
+/* `-d yes` (gpon_early, before its `-P enable`; again at S26): with write_protect '1' the SDK set goes into the
  * driver before the host can reach the EEPROM. With '0' NOTHING is issued (the module's init zeroed wp[]; the daemon lifts a
  * set it finds on a later SIGHUP). Never a flash write: wp[] lives in the driver's region only. */
 static void wp_boot(void)

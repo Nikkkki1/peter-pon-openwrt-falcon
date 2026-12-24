@@ -35,7 +35,7 @@ struct ft_facts {
 	bool mounts_read, root_flash;      /* /proc/mounts: the flash root (/dev/root on /rom) */
 	bool env_read;                     /* the env was read (and envsafe said OK: the caller decides) */
 	char env_why[160];                 /* "" or why it is not usable */
-	s32 committed;                     /* committed_image 0/1, -1 absent/other */
+	s32 committed;                     /* the slot set to start (omng_boot_slot), -1 none */
 	s32 valid[2];                      /* imageN_is_valid 0/1, -1 absent/other */
 	bool flash_bad_present;
 	char flash_bad[256];
@@ -62,7 +62,7 @@ struct ft_target {
 	s32 mtd;                           /* its mtd index, -1 none */
 	u64 off, size;
 	u32 blocks;
-	u32 refuse;                        /* OMNG_FR_* */
+	omng_fr refuse;                    /* OMNG_FR_* */
 };
 /* every rule above; t->refuse == 0 means the slot may be tested */
 void ft_decide(const struct ft_facts *f, s32 want, struct ft_target *t);

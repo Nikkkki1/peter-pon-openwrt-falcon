@@ -16,7 +16,8 @@ int jobs_start(int kind, const char *address, const char *login, const char *pas
 bool jobs_busy(void);
 /* the install's plan (its session kept for the confirmation unless dry_run or refused): its id, or -1 busy */
 int jobs_install_plan(const char *address, const char *login, const char *password, const char *release, const char *backup,
-		      bool dry_run, const char *where, const char *start, bool no_carry, const char *switch_to);
+		      bool dry_run, const char *where, const char *start, bool no_carry, const char *lang,
+		      const char *switch_to);
 /* the confirmation of plan job `plan`: the run's id; -1 busy, -2 no such plan to confirm (refused, a dry run, or another job
  * came in between) */
 int jobs_install_confirm(int plan);

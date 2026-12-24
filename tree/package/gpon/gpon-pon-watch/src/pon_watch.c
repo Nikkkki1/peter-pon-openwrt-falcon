@@ -26,6 +26,7 @@
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/statvfs.h>                            /* /tmp's use in system.log (sys_trend) */
+#include <sys/vfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -3069,7 +3070,42 @@ static volatile sig_atomic_t stop_flag, pack_now;
 static struct timespec stop_t0;                              /* the monotonic time of the first SIGTERM/SIGINT */
 static int stop_phase;                                       /* 1 = the stop path runs (its children get the budget) */
 static long stop_reserve_ms;                                 /* the part of the budget a child must leave (the pack's) */
-static void on_term(int s) { (void)s; if (!stop_flag) clock_gettime(CLOCK_MONOTONIC, &stop_t0); stop_flag = 1; }
+/* A restart of the module and a firmware upgrade wait for the processes they end, and what is in RAM is lost with them: with the
+   snapshots and the report file in RAM there is no last word to write, and the logger ends at once. At a restart its init script
+   leaves a mark first. In an upgrade process 1 is `upgraded` when the second SIGTERM comes (the first is procd's).
+   (access, open, read, close and _exit may be called in a handler.) */
+static int stop_in_ram;
+static int in_ram(const char *path)                          /* the file system of path, or of its directory while it is not there */
+{
+	char d[512];
+	struct statfs f;
+	snprintf(d, sizeof d, "%s", path);
+	char *c = strrchr(d, '/');
+	if (statfs(d, &f)) {
+		if (!c || c == d) return 0;
+		*c = 0;
+		if (statfs(d, &f)) return 0;
+	}
+	return f.f_type == 0x01021994;                       /* TMPFS_MAGIC */
+}
+static int going_down(void)
+{
+	char c[9] = "";
+	if (!access("/var/run/pon_watch.going_down", F_OK)) return 1;
+	int fd = open("/proc/1/comm", O_RDONLY | O_CLOEXEC);
+	ssize_t n = fd >= 0 ? read(fd, c, 8) : -1;
+	if (fd >= 0) close(fd);
+	return n == 8 && !strcmp(c, "upgraded");
+}
+static void on_term(int s)
+{
+	int e = errno;
+	(void)s;
+	if (stop_in_ram && going_down()) _exit(0);
+	if (!stop_flag) clock_gettime(CLOCK_MONOTONIC, &stop_t0);
+	stop_flag = 1;
+	errno = e;
+}
 static long stop_left_ms(void) { return STOP_BUDGET_MS - ms_since(&stop_t0); }
 /* Run argv (argv[0] a path: no shell, no PATH search; started by pw_spawn — posix_spawn, never fork) with stdout captured into `out`
    (at most `cap` bytes), stdin/stderr on /dev/null and every other descriptor closed, killed at `deadline_ms` with its process group. 0 = exited 0; else `why` says why
@@ -12467,6 +12503,7 @@ int main(int argc, char **argv)
 	pack_tmp_sweep();                                   /* what a pack killed mid-write left, every mode — before status_write */
 	fflush(stdout);
 	plan_write(d, &plan);
+	stop_in_ram = in_ram(O.dir) && (!O.pack || !*O.pack || in_ram(O.pack));
 	pw_daemon = 1; build_done = 0;
 	yield_start();                                      /* the memory-request door (after pw_lock: one logger answers) */
 	if (!O.defer_s) build_ensure();

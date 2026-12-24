@@ -6,6 +6,12 @@
 #define OMNG_SBIN "/usr/sbin/"
 #define OMNG_LIBEXEC "/usr/libexec/omci-ng/"          /* internal programs: run by procd, omcid, the monitor, rpcd only */
 
+/* the note in RAM that an upgrade stops the services next, or that a restart has: its time, whole seconds of /proc/uptime
+ * (omng_line.h omng_line_upgrade_near) */
+#define OMNG_UPGRADE_NOTE "/var/run/omci-ng/upgrade_begins"
+
+/* mod_onu's word to the OLT before a restart: "on" / "off", and "now" for at once (omng_line.h) */
+#define OMNG_GOODBYE_PARAM "/sys/module/mod_onu/parameters/dying_gasp"
 /* mod_onu's own switch of the PON line, "on" / "off" */
 #define OMNG_PON_LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
 #define OMNG_BIN_CONFIG_ONU OMNG_SBIN "config_onu"

@@ -6,7 +6,7 @@ PKG_NAME:=gpon_optic_drv
 # PKG_VERSION: the vendor's driver source this package started from (4.5.0); it also names the build directory.
 PKG_VERSION:=4.5.0
 PKG_RELEASE:=9
-PP_DRIVER_REV:=r704
+PP_DRIVER_REV:=r708
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0-only OR BSD-2-Clause

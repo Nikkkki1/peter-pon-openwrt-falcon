@@ -735,6 +735,8 @@ void omcid_swdl_pretend_render(const struct omcid_swdl_pretend *p, strbuf *sb)
 	put_hex(sb, "basis_ver1", p->basis_ver[1], 14);
 	if (p->boot_set && p->active != p->committed)
 		put_hex(sb, "boot", p->boot, 16);
+	if (p->unread_set)
+		put_hex(sb, "unread", p->unread, 32);
 }
 
 /* exactly 2n hex digits */
@@ -813,6 +815,7 @@ int omcid_swdl_pretend_parse(const char *text, u32 len, struct omcid_swdl_preten
 		else if (KEY("basis_ver0"))      ok = get_hex(eq + 1, vl, p->basis_ver[0], 14);
 		else if (KEY("basis_ver1"))      ok = get_hex(eq + 1, vl, p->basis_ver[1], 14);
 		else if (KEY("boot"))            ok = p->boot_set = get_hex(eq + 1, vl, p->boot, 16);
+		else if (KEY("unread"))          ok = p->unread_set = get_hex(eq + 1, vl, p->unread, 32);
 		else ok = true;          /* a key a later version adds: ignored */
 #undef KEY
 		if (!ok)

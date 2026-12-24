@@ -828,6 +828,8 @@ int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 le
 	default:
 		return 1;
 	}
+	if ((code == 8 || code == 9) && omci_api_ani_g_tx_alarm_held(code, active))
+		return 1;                       /* measured against limits that are not this laser's yet */
 	mib_lock(ctx->mib);
 	{
 		/* the low-Rx bit's change, for its observer (omcid_rxlow_hook_set): the bit read before and after the set */

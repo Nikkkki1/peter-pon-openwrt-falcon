@@ -1,0 +1,259 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: no signal inside a write of the boot loader's environment
+
+At a shutdown procd ends every process with SIGTERM and then SIGKILL, whatever
+it is doing. A write of the boot loader's environment is a row of calls: erase,
+program, the checksum last. A writer that is ended between two of them leaves
+the copy it was writing invalid. A board with two copies still has the other
+one. A board with a single copy is left without any, and stops at its boot
+loader's prompt.
+
+Every program that writes the environment holds one lock for all of the write.
+Take it before each of these signals. The first lock is released once SIGTERM
+is out, so that a program that stores something when it is told to stop still
+can; the second one is kept until the restart. The console's programs, which
+get SIGKILL before the shutdown scripts and before an upgrade, are ended under
+the lock too, and it is kept until the hang-up has reached what they were
+running. The lock is normally free, and then this takes no time. When it is
+still held after ten seconds its holder hangs: procd says so and goes on.
+
+Before an upgrade procd also slept for the longest stop time of any service,
+but any child that exited ended that sleep: it was over at once, or lasted
+its 20 seconds when all of them had already exited. The upgrade's next stage
+waits for the processes itself, so the sleep is gone.
+
+--- a/halt.c
++++ b/halt.c
+@@ -21,6 +21,7 @@
+  * could be in one; whenever that is not certain, it lasts the full second.
+  */
+ 
++#include <sys/file.h>
+ #include <sys/types.h>
+ 
+ #include <ctype.h>
+@@ -36,10 +37,15 @@
+ #include <unistd.h>
+ 
+ #include "procd.h"
++#include "watchdog.h"
+ 
+ #define HALT_WAIT_MS	1000
+ #define HALT_POLL_MS	20
+ 
++/* held by every program that writes the boot loader's environment, for all of the write */
++#define ENV_LOCK	"/var/lock/fw_printenv.lock"
++#define ENV_LOCK_WAIT_MS	10000
++
+ /* a kernel thread, in the flags of /proc/<pid>/stat (the kernel's PF_KTHREAD) */
+ #define STAT_KTHREAD	0x00200000
+ 
+@@ -119,21 +125,77 @@
+ }
+ 
+ /*
+- * After sig went to every process: wait up to a second for them to exit.
+- * Measured by the clock, as a signal to procd ends a sleep early.
++ * Sleep a little and return the milliseconds since start: by the clock, as a
++ * signal to procd ends a sleep early.
+  */
++static long
++halt_poll(const struct timespec *start)
++{
++	const struct timespec poll = { 0, HALT_POLL_MS * 1000000L };
++	struct timespec now;
++
++	nanosleep(&poll, NULL);
++	clock_gettime(CLOCK_MONOTONIC, &now);
++
++	return (now.tv_sec - start->tv_sec) * 1000 +
++	       (now.tv_nsec - start->tv_nsec) / 1000000;
++}
++
++/* after sig went to every process: wait up to a second for them to exit */
+ void
+ procd_halt_wait(int sig)
+ {
+-	const struct timespec poll = { 0, HALT_POLL_MS * 1000000L };
+-	struct timespec start, now;
++	struct timespec start;
+ 
+ 	clock_gettime(CLOCK_MONOTONIC, &start);
+-	while (halt_any_left(sig)) {
+-		nanosleep(&poll, NULL);
+-		clock_gettime(CLOCK_MONOTONIC, &now);
+-		if ((now.tv_sec - start.tv_sec) * 1000 +
+-		    (now.tv_nsec - start.tv_nsec) / 1000000 >= HALT_WAIT_MS)
++	while (halt_any_left(sig))
++		if (halt_poll(&start) >= HALT_WAIT_MS)
+ 			break;
++}
++
++/*
++ * A write of the boot loader's environment is a row of calls: erase, program,
++ * the checksum last. A signal that ends the writer between two of them leaves
++ * the copy it was writing invalid, and a board that keeps a single copy
++ * without any. So a signal that can end a writer is sent while procd holds the
++ * writers' lock: none of them is inside a write then, and one that is waiting
++ * for the lock gets the signal before it can begin.
++ *
++ * A write takes a few seconds at most. After ten the holder hangs, and procd
++ * goes on without the lock, for good.
++ */
++int
++procd_env_lock(void)
++{
++	static bool given_up;
++	struct timespec start;
++	int fd, pings = 0;
++	long ms;
++
++	/* without its directory no program can hold the lock */
++	fd = open(ENV_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++	if (fd < 0)
++		return -1;
++
++	clock_gettime(CLOCK_MONOTONIC, &start);
++	while (flock(fd, LOCK_EX | LOCK_NB) && !given_up) {
++		ms = halt_poll(&start);
++		if (ms / 1000 > pings) {
++			pings = ms / 1000;
++			watchdog_ping();
++		}
++		if (ms >= ENV_LOCK_WAIT_MS) {
++			LOG("- " ENV_LOCK " is still held, going on without it -\n");
++			given_up = true;
++		}
+ 	}
++
++	return fd;
++}
++
++void
++procd_env_unlock(int fd)
++{
++	if (fd >= 0)
++		close(fd);
+ }
+--- a/inittab.c
++++ b/inittab.c
+@@ -17,9 +17,12 @@
+ #include <sys/stat.h>
+ #include <sys/ioctl.h>
+ 
++#include <sys/wait.h>
+ #include <fcntl.h>
++#include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <time.h>
+ #include <unistd.h>
+ #include <regex.h>
+ #include <ctype.h>
+@@ -327,9 +330,12 @@
+ 
+ void procd_inittab_kill(void)
+ {
++	const struct timespec poll = { 0, 20 * 1000000L };
+ 	struct init_action *a;
+ 	char cgroup[256];
++	int lock, i;
+ 
++	lock = procd_env_lock();
+ 	list_for_each_entry(a, &actions, list) {
+ 		a->respawn = -1;
+ 		uloop_timeout_cancel(&a->tout);
+@@ -338,6 +344,19 @@
+ 		if (!action_cgroup(a, cgroup, sizeof(cgroup)))
+ 			cgroup_kill(cgroup);
+ 	}
++
++	/* the program a console shell was running gets its SIGHUP while the
++	 * shell exits: keep the lock until then, for a second at most */
++	list_for_each_entry(a, &actions, list)
++		for (i = 0; a->proc.pid && i < 50; i++) {
++			siginfo_t si = {};
++
++			if (waitid(P_PID, a->proc.pid, &si, WEXITED | WNOHANG | WNOWAIT) ||
++			    si.si_pid)
++				break;
++			nanosleep(&poll, NULL);
++		}
++	procd_env_unlock(lock);
+ }
+ 
+ static struct {
+--- a/procd.h
++++ b/procd.h
+@@ -50,6 +50,8 @@
+ void procd_shutdown(int event);
+ void procd_shutdown_from(int event, const char *source);
+ void procd_halt_wait(int sig);
++int procd_env_lock(void);
++void procd_env_unlock(int fd);
+ void procd_early(void);
+ void procd_preinit(void);
+ void procd_signal(void);
+--- a/service/service.c
++++ b/service/service.c
+@@ -796,31 +796,24 @@
+ }
+ 
+ static void
+-service_avl_stop_all(struct avl_tree *sctree, unsigned int *term_timeout)
++service_avl_stop_all(struct avl_tree *sctree)
+ {
+ 	struct service *s;
+ 
+ 	avl_for_each_element(sctree, s, avl) {
+ 		struct service_instance *in, *ptr;
+ 
+-		vlist_for_each_element_safe(&s->instances, in, node, ptr) {
+-			if (in->term_timeout > *term_timeout)
+-				*term_timeout = in->term_timeout;
++		vlist_for_each_element_safe(&s->instances, in, node, ptr)
+ 			instance_stop(in, true);
+-		}
+ 	}
+ }
+ 
+ void
+ service_stop_all(void)
+ {
+-	unsigned int term_timeout = 0;
+-
+-	service_avl_stop_all(&containers, &term_timeout);
+-	service_avl_stop_all(&services, &term_timeout);
++	service_avl_stop_all(&containers);
++	service_avl_stop_all(&services);
+ 	procd_inittab_kill();
+-
+-	sleep(term_timeout);
+ }
+ 
+ static int
+--- a/state.c
++++ b/state.c
+@@ -131,6 +131,7 @@
+ {
+ 	char ubus_cmd[] = "/sbin/ubusd";
+ 	struct passwd *p;
++	int lock;
+ 
+ 	switch (state) {
+ 	case STATE_EARLY:
+@@ -193,10 +194,14 @@
+ 		// To prevent killed processes from interrupting the sleep
+ 		signal(SIGCHLD, SIG_IGN);
+ 		LOG("- SIGTERM processes -\n");
++		lock = procd_env_lock();
+ 		kill(-1, SIGTERM);
++		procd_env_unlock(lock);
+ 		sync();
+ 		procd_halt_wait(SIGTERM);
+ 		LOG("- SIGKILL processes -\n");
++		/* kept to the end: no write may begin any more */
++		procd_env_lock();
+ 		kill(-1, SIGKILL);
+ 		sync();
+ 		procd_halt_wait(SIGKILL);

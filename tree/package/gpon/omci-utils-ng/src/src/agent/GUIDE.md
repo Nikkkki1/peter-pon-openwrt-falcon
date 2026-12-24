@@ -2,30 +2,30 @@ omng agent: API for an AI agent on this GPON ONT SFP module (a Lantiq FALC ON st
 RULE: change the module ONLY via `omng agent try` (a trial: reverts by itself unless `omng agent confirm`). A refusal that needs the owner's consent (rc 3: a one-way door, a re-registration limit) says what to ask the owner, the sentence to tell them, then the flag: pass it only after the owner agrees.
 Read topics: omng agent help TOPIC[,TOPIC...] (--all = all; --json). HTTP: omci.agent help {"args":["TOPIC"]}. Index (L: topic bytes scope):
 start 2662 the first calls and the last ones (workflow)
-actions 9251 every LuCI button and the agent's call that does the same: route, door, undo
+actions 9840 every LuCI button and the agent's call that does the same: route, door, undo
 about 6635 what the module is: two sides, five stages, who does what
-inspect 5898 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-verbs 27815 every verb: arguments, options, exit codes, reply codes, side effects
+inspect 6127 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
+verbs 27982 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
 profile 20957 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
 targets 4661 what get reads and try writes (TARGET grammar)
-safety 24520 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+safety 24573 the trial: what reverts it, verdicts, doors, attempt limit, privacy
 keys 11410 every option of the module's registry: effect of a change, owner, format
 keys.meaning 21588 what each option of the registry means (and its default)
 keys.guide 47103 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
 keys.rescue 8075 the last-resort settings: the ladder step, the two sentences, the findings that propose each
-docs 10836 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
+docs 10837 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 events 4095 omng agent events: every kind and its fields
 assist 19452 the Connection assistant's codes: stages, findings, evidence, fixes, results
-diagnose 19467 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
+diagnose 19542 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
 issue 3434 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
-http 3552 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
+http 3662 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 monitor 5557 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
 model 3909 how well the module knows the ONT model in force (its fidelity), what it gathers by itself, and how the owner improves it
 files 3680 where things are on the module
 terms 2346 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
 me 8275 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.uboot_env(679) doc.cred_change(672) doc.monitor(1409) doc.sfp_i2c(5221) doc.omci_ngd(904) doc.ngd_events(4205) doc.live(8054) doc.live_slow(5357) doc.live_inv(640) doc.qos_hw(2722) doc.vlan_hw(3134) doc.slot_inspect(752) doc.uboot_inspect(844) doc.mib(2755) doc.qos_prov(2018) doc.us_grant(1487) doc.mgmt_probe(1088) doc.flash_health(3505) doc.flash_test(1542) doc.flash_map(3207) doc.service_map(22984) doc.tv(6543) doc.slot_verify(1074) doc.omcid(8188) doc.persona(12799) doc.owner(918) doc.omci_stats(1845) doc.olt_requests(5882) doc.model_report(1675) doc.olt_asked(2344) doc.library(2494) doc.unit_env(731) doc.unit_env_vars(388) doc.unit_env_reset(731) doc.unit_env_envtest(753) doc.unit_env_calgate(372) doc.stick_id(4874) doc.boot(1142) doc.assist(2675) doc.agent(2749) doc.drops(2793) doc.defs(7583)
+doc.NAME (bytes): doc.uboot_env(679) doc.cred_change(672) doc.monitor(1409) doc.sfp_i2c(5221) doc.omci_ngd(904) doc.ngd_events(4205) doc.live(8054) doc.live_slow(5357) doc.live_inv(640) doc.qos_hw(2722) doc.vlan_hw(3134) doc.slot_inspect(752) doc.uboot_inspect(844) doc.mib(2755) doc.qos_prov(2018) doc.us_grant(1487) doc.mgmt_probe(1088) doc.flash_health(3505) doc.flash_test(1278) doc.flash_map(3862) doc.service_map(22984) doc.tv(6543) doc.slot_verify(1074) doc.omcid(8188) doc.persona(12799) doc.owner(918) doc.omci_stats(1845) doc.olt_requests(5959) doc.model_report(1675) doc.olt_asked(2344) doc.library(2494) doc.unit_env(731) doc.unit_env_vars(388) doc.unit_env_reset(731) doc.unit_env_envtest(753) doc.unit_env_calgate(372) doc.stick_id(4874) doc.boot(1142) doc.assist(2675) doc.agent(2749) doc.drops(2793) doc.defs(7583)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -49,7 +49,7 @@ never send the user elsewhere for an answer | this module replaces the operator'
 [actions] every LuCI button and the agent's call that does the same: route, door, undo
 L: KEY | LuCI page > control | the agent's route | door | undo. KEY = the LuCI method (luci.gpon.M) or file grant it uses. door: trial = try (reverts by itself unless confirm; revert EID later) · accept:DOOR = a one-way door (help safety: ask the owner, then --accept-one-way=DOOR) · run = recorded; revertible when help safety run.save names it (revert EID) · action = do (recorded, not undoable) · read = no change · owner = the owner's own control (ask them). Settings: every LuCI option is try uci:CFG.SEC.OPT=V (help keys)
 luci.gpon.goi_store | Optical Calibration > Save System Calibration to U-Boot | run --accept-one-way=goi_config -- /usr/libexec/omci-ng/goi_store_uboot.sh | accept:goi_config | - (it writes only where the boot loader holds no calibration)
-luci.gpon.slot_switch | Flash > Set as default boot image | run --accept-one-way=slot -- config_onu switch | accept:slot | the same command again (what boots is never a trial)
+luci.gpon.slot_switch | Flash > Start this firmware | run --accept-one-way=slot -- omng flash_map start run --go --settings own | accept:slot | after the restart, the same command from the other firmware (what boots is never a trial)
 luci.gpon.logger_control | PON Logger > Start / Stop, Start at boot | start / stop: try service:pon_watch=running|stopped (+ uci:pon_watch.main.enabled=1 when it reads 0); at boot: run -- /etc/init.d/pon_watch enable|disable | trial; run | revert EID (the start at boot: run.save.boot)
 luci.gpon.logger_pack | PON Logger > Download report | omng agent report | read | -
 luci.gpon.omcid_restart | ONU Configuration > Re-register Now | omng agent do reregister | action | - (a re-registration: attempt-counted)
@@ -75,6 +75,8 @@ luci.gpon.unit_env_calgate_verify | Flash > Boot settings test > verify the copy
 luci.gpon.unit_env_envtest | Flash > Boot settings test / repair | run --accept-one-way=goi_config -- omng unit_env envtest|rebuild --go [--full] (after the calibration gate; plan: help inspect) | accept:goi_config | - (mtd1 rewritten block by block; the module stays startable)
 luci.gpon.flash_test_start | Flash > Test this part of the flash (erases it) | run --accept-one-way=slot -- omng flash_test run --go [--slot free|0|1] [--patterns quick|full] [--background] | accept:slot | - (the slot ends erased; a failing one is retired)
 luci.gpon.flash_copy_start | Flash > Copy the running firmware here | run --accept-one-way=slot -- omng flash_map copy run --go [--no-settings] [--background] | accept:slot | -
+luci.gpon.flash_upgrade_start | Flash firmware > Into the other slot | run --accept-one-way=slot -- omng flash_map upgrade run /tmp/FILE --go [--no-settings] [--replace-other: over a firmware not ours] [--background] | accept:slot | - (the running slot untouched; start: next row)
+luci.gpon.flash_start | Flash > Start this firmware | run --accept-one-way=slot -- omng flash_map start run --go --settings today|own (today: the current settings written into it, the module restarts) | accept:slot | the same from the other firmware
 luci.gpon.flash_layout_start | Flash > Slot sizes / single slot | run --accept-one-way=slot -- omng flash_map layout run --go with one of --boundary KIB, --factory, --single | accept:slot | -
 luci.gpon.profile_import_try | ONT Profile > Upload | try profile:FILE (a file on the module), or try profile:- with the export's text on standard input (HTTP: the try method's "stdin") | trial (door identity for an answer row of ME 2 / 7 / 256 / 257) | revert EID
 luci.gpon.profile_remove | ONT Profile > Installed from a profile file > Remove | run -- omng profile remove NAME | run | revert EID (run.save.profiles)
@@ -138,6 +140,8 @@ uboot_inspect - | boot loader build, built-in vs in-use settings (JSON)
 stick_id [--json] | which stick: board, flash, images
 flash_map <e:show|status> [--json] | flash layout, slots
 flash_map <e:copy> <e:plan> [--json] [--no-settings] | may the running firmware be copied into the other slot, and how (LuCI's Copy plan; the copy: help actions)
+flash_map <e:start> <e:plan> [--settings=e:own|today] [--json] | may the other slot be started, and why not
+flash_map <e:upgrade> <e:plan> <path> [--json] [--no-settings] [--replace-other] | may that image go into the other slot
 flash_map <e:layout> <e:plan> [--json] [--boundary=u] [--factory] [--single] | the plan of a slot-size change: one of --boundary KIB, --factory, --single
 flash_map <e:backup> <--json> [--plan] [--sums] [--part=e:all|uboot_env|uboot|image0|image1] | the full backup: --plan its files and sizes, --sums each partition's SHA-256 (the archive itself: help actions)
 flash_test <e:plan|status> [--slot=e:free|0|1] [--patterns=w] [--json] | plan: may that slot be erase-tested, and how (quick, full or a list 00,55,aa,addr,prng); status: the last or running test (the test: help actions)
@@ -333,7 +337,7 @@ v do w u reregister|restart:SERVICE|reboot
  rc 0 2 3 4 5 6 8
  c done failed usage attempt-limit refused busy off internal not-installed running
  out id action attempts_24h limit retry_in_s warning
- fx restart:omci_agent refused (it runs the revert timer); reboot tells the OLT with a PLOAM Dying_Gasp first when the identity in force does (doc:persona cells[] row dying_gasp: in_force.value on); reregister and restart:omcid never send one (the OLT re-admits a quick return sooner without it)
+ fx restart:omci_agent refused (it runs the revert timer); reboot, and any other restart, tells the OLT with a PLOAM Dying_Gasp right before the reset when the identity in force does (doc:persona cells[] row dying_gasp: in_force.value on); reregister and restart:omcid never send one (the OLT re-admits a quick return sooner without it)
 v run w u -- COMMAND ARGS...
  do runs any command (no shell), recorded with its exit and output; the boot loader settings, the configuration, the installed models (/etc/omci-ng/models), the OLT-image pretence and the start-at-boot links are read before and after it, whatever the command, and what it changed is kept (help safety: run.save), so revert EID undoes it; use try when it can express the change, and inspect for a read (help inspect)
  o --why s - your reason (the record's note: personal)
@@ -349,8 +353,8 @@ v timer s c -
  c -
  out -
  fx reverts or keeps the trial (help safety)
-v boot s c -
- do the boot step (before omcid starts), once per boot: an open trial not kept for an announced reboot is reverted (closed by boot); another module's journal moved aside
+v boot s c [rest]
+ do the boot step (before omcid starts), once per boot: an open trial not kept for an announced reboot is reverted (closed by boot); another module's journal moved aside; rest = what it leaves when no trial was open (agent.json, another module's kept records), run by /etc/init.d/omci_agent
  rc 0 7
  c -
  out -
@@ -569,7 +573,7 @@ ask.slot this changes which firmware the module starts, or whether it starts one
 door.slot.trial no: try refuses it (rc 6 refused, the error gives the run command); run passes it with --accept-one-way=slot
 door.slot.env try env:NAME for NAME matching (anchored): bootcmd altbootcmd preboot bootargs committed_image image[0-9]+_is_valid select_image flash_flash boot_image[0-9]* kernel[0-9]*_from_sf(_std)? kernel[0-9]*_offs image[0-9]+_addr max_kernel_size ram_addr loadaddr flashargs addmisc addmtdparts[0-9]* mtdparts magic_addr magic_val act_img_addr activate_image c_img bootcount bootlimit upgrade_available — and every script the boot command runs (run NAME, followed from bootcmd / preboot / altbootcmd in the module's own settings)
 door.slot.value try env:bootdelay=V when the boot loader checker (config_onu uboot_check) finds bootdelay_negative / bootdelay_format: a negative or malformed bootdelay: U-Boot never starts the firmware by itself, only a serial console can; a checker that cannot judge the value counts as the door
-door.slot.run sysupgrade · mtd write / erase of a firmware partition · dd onto a firmware partition · flash_erase of a firmware partition · omng flash_test run · omng flash_map copy run / layout run / preinit (the other slot or the slot layout written) · config_onu switch / uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts) · omng unit_env restore (rewrites the boot scripts flashargs / addmisc) · omng unit_env reset --other-slot (erases the other firmware slot) · fw_setenv -s FILE (any variable) · luci.gpon slot_switch / uboot_apply / uboot_undo / flash_copy_start / flash_layout_start / flash_test_start · rpc-sys upgrade_start (a sysupgrade)
+door.slot.run sysupgrade · mtd write / erase of a firmware partition · dd onto a firmware partition · flash_erase of a firmware partition · omng flash_test run · omng flash_map copy / upgrade / start / layout run, preinit, finish (the other slot, which slot boots or the layout) · config_onu uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts) · omng unit_env restore (rewrites the boot scripts flashargs / addmisc) · omng unit_env reset --other-slot (erases the other firmware slot) · fw_setenv -s FILE (any variable) · luci.gpon slot_switch / uboot_apply / uboot_undo / flash_copy_start / flash_upgrade_start / flash_start / flash_layout_start / flash_test_start · rpc-sys upgrade_start (a sysupgrade)
 door identity what the module answers the operator about its own identity (ONU data, software image, ONU-G, ONU2-G): the operator judges the module by these answers
 ask.identity this makes the module answer the operator differently about what device it is: the operator may then treat it as another device, refuse it or restart its set-up until the trial reverts
 door.identity.trial yes: try passes it with --accept-one-way=identity (the old value stored and read back before the write)
@@ -1149,7 +1153,7 @@ us_grant 50 age=yes omng us_grant --json | omng us_grant | on demand (measure du
 mgmt_probe 32 age=yes omng mgmt_probe --json | omng mgmt_probe | on demand | does the management-VLAN IP host work
 flash_health 85 age=yes omng flash_health --json | omng flash_health | on demand | the flash part, bit-rot, program/erase failures
 flash_test 54 age=yes /var/run/omci-ng/flash_test.json | omng flash_test | while a test runs | a flash test of a free slot
-flash_map 72 age=yes /var/run/omci-ng/flash_map.json | omng flash_map | while a job runs; omng flash_map show --json for the map | the flash layout and a running copy/backup job
+flash_map 105 age=yes /var/run/omci-ng/flash_map.json | omng flash_map | while a job runs; omng flash_map show --json for the map | the flash layout and a running copy/backup job
 service_map 206 age=yes /var/run/omci-ng/service_map.json | omcid | every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services | the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router
 tv 152 age=yes /var/run/omci-ng/tv.json | omcid | on a compile or a join / leave (at most 1/s); counters every 60 s, every 10 s while read over ubus; none without multicast | the TV service: the OLT's set-up (source olt), the router's channels (router), the multicast core's counts (module), traffic (measured)
 slot_verify 58 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
@@ -1383,7 +1387,7 @@ sym several VLANs fighting / no IP on the management VLAN | inspect -- omci_assi
 sym slow upload | inspect -- us_grant during an upload; get file:/proc/driver/onu/gtc_alarm; inspect -- qos_hw before and after it (drops.up) | drops.up.total grows by a few hundred during a saturated upload = the upstream queue doing its work (the bottleneck), a steady growth while idle is not (live tmu.us_drop_ps: the rate); load capped (lost_allocs 0) = the OLT's grant, not the module; load refused = the module refused some of the OLT's grants (lost_allocs, allocations_lost climbing): the rate is NOT the OLT's cap — gtc_alarm start_offset_mode / start_offset_last_* say whether the start offset was changed; uci:gpon.onu.start_offset (auto changes it after 3 s of refused grants with burst-timing evidence; header / zero force it)
 sym the router shows no link to the module until it is re-seated (often after the router restarts) | get file:/proc/driver/onu/host_lane (the router lane: poll, speed, an, in_sync, decision, counts since load); twice, a minute apart | an=off in_sync=yes decision=fallback = the module stopped auto-negotiating after 2.5 s without the router's pages and keeps a fixed link until the lane is dark 4.5 s or the port is set up again; a router that insists on negotiating then gets no link. fallback_resumes = times that fixed link came back at once after a loss (no new wait for pages; decision then reads pending ~2.5 s while they are re-checked). an_first_try = when the router's first page came since the port was set up: 0 none yet, N = at the Nth half-second poll after sync (an_first_look 1 = within 20 ms of sync, before poll N). sync_losses / rekicks / an_fallbacks growing = the lane drops and recovers. A loss of sync is confirmed before the router's link goes down: loss_gone_reread / loss_gone_<N>ms = over within N ms, absorbed (no outage); loss_down_1s / _10s / _longer = the link went down, by how long sync stayed away (loss_down_open 1 = still away); link = what the router is given, look confirming|down = a loss being judged / watched; rx_code_errors growing (8b/10b errors; rx_code_errors_full > 0 = a lower bound) = the electrical lane itself is poor (contacts, the cage, the router's port): the likely cause of the losses
 sym the whole-fibre downstream figure is empty, or pon.sweep_state 2 | live (pon.sweep_state, pon.tree_ds_pm); get file:/proc/driver/onu/pon_load (totals since load; read twice, a minute apart) | sweep_mode 0 = off (uci:gpon.onu.pon_load_sweep); sweep_latched 1 = a safety check switched it off: sweep_last_trip 0x001 the line left O5 or changed state while it measured · 0x004 the GEM receiver's faults · 0x008 packet buffers · 0x010 receive errors · 0x040 this module's own traffic fell · 0x080 open too long · 0x100 / 0x400 the Port-ID filter did not answer / read back wrong · 0x200 changed from an interrupt; the kernel log says it in one line; sweep_trip_clauses, sweep_trip_before / _after / _limit (the first counted check's numbers), sweep_trip_bits, sweep_trip_foreign_frames / _bytes, sweep_own_trip_* = its evidence. Re-arm: switch the option off and on (or a restart) — only when the line is fine. While it runs: sweep_own_short / sweep_own_judged and each sweep_err_<x>_against / _judged near 0.5 = no harm (each judged slice compares its open window with a closed one just before; a trip needs 58 of the last 64). Held off, never a fault: sweep_line_changes (60 s each, sweep_hold_rejoin), sweep_hold_signal, sweep_drop_signal / sweep_drop_fec (bad signal, uncorrectable FEC), sweep_deferred, sweep_aborts, sweep_fsqm_not_ours, sweep_budget_ends (looks ended early because they let in enough: a busy neighbour; sweep_intake_max = the most one look let in, in buffer segments — the 0x008 check needs more than max(256, free / 8))
-sym operator pushed firmware: its version unknown, its copy not kept, how to receive it | get doc:olt_requests (sw_download: outcome, image_format + first_bytes, version_source / version_why, kept_as, capture / capture_reason, path, stream, sink) | answered as the original ONT would and never installed (the firmware guard, gpon.onu.olt_fw_guard); outcome rejected = a push shorter than 64 bytes (version_why too_short), not firmware. Version unknown (version_source null; version_why says why): set uci:gpon.onu.olt_fw_version to the version the operator's own ONT reports. The RAM copy: kept_as ram|ram_and_stream = at sw_download.path until a reboot or the next push (copy it off: scp -O root@MODULE:PATH .); not kept = capture_reason (memory_admission: the image + 11,152 kB was more than the free memory at the push's start). Any size, as it arrives: the owner over ssh, ssh root@MODULE omng olt_image follow --wait > image.bin (rc 0 = whole, its own CRC = the OLT's; it waits for the next push, so never through inspect), or uci:gpon.onu.olt_image_sink (tcp / tftp / ftp: the module sends each push itself); a copy exists only of a push that starts after the reader; fw.*
+sym operator pushed firmware: its version unknown, its copy not kept, how to receive it | get doc:olt_requests (sw_download: outcome, image_format + first_bytes, version_source / version_why, kept_as, capture / capture_reason, path, stream, sink) | answered as the original ONT would and never installed (the firmware guard, gpon.onu.olt_fw_guard); outcome rejected = a push shorter than 64 bytes (version_why too_short), or (any other version_why) an unreadable image the OLT had activated before, sent again. Version unknown (version_source null; version_why says why): set uci:gpon.onu.olt_fw_version to the version the operator's own ONT reports. The RAM copy: kept_as ram|ram_and_stream = at sw_download.path until a reboot or the next push (copy it off: scp -O root@MODULE:PATH .); not kept = capture_reason (memory_admission: the image + 11,152 kB was more than the free memory at the push's start). Any size, as it arrives: the owner over ssh, ssh root@MODULE omng olt_image follow --wait > image.bin (rc 0 = whole, its own CRC = the OLT's; it waits for the next push, so never through inspect), or uci:gpon.onu.olt_image_sink (tcp / tftp / ftp: the module sends each push itself); a copy exists only of a push that starts after the reader; fw.*
 sym the router still reads the board chip's old vendor fields, or a chip write failed | get doc:sfp_i2c (chip_write: supported / why_not, armed, state, reason, journal); get file:/proc/driver/sfp_i2c/stats (chip_wp, chip_write); inspect -- stick_id --json (eeprom.chip_valid, chip_cc_ok, user_set.chip_*: what the chip holds now); inspect -- logread -e 'EEPROM chip' | armed false = the switch is off: try uci:sfp_eeprom.default.chip_write=1 with the a0_* values (written at the commit; help keys.guide: what a revert does to the chip); reason wp_control = the write protect does not follow its pin: read the pads (io34, below); nak / unchanged = protected in a way the module cannot lift (no fix); bus_busy = tried again at the next start; journal pending = a write cut short, completed at the next start while armed; chip_cc_ok false with chip_valid true = a write cut short, still the chip. The write path's check: run -- sfp_i2c --chip-test (needs chip_write 1; one unused byte written, read back, put back; four steps and the stats lines)
 sym a board's pin does not do its job (RX_LOS to the router, the chip's write protect, module-present, tx_fault) | get file:/sys/kernel/debug/pinctrl/pinctrl/pinconf-pins, .../pinmux-pins; get file:/sys/kernel/debug/gpio (help files) | a GPIO request switches its pad to GPIO: io5 = RX_LOS (mux 1 once its line is taken); io34 = the board chip's write protect (mux 0 = still SPI: chip_write wp_control); io32 = the serial console's TX (mux 0) unless the board takes it (G-010S-A module-present: mux 1); io45 = SLIC (mux 0) unless the board's tx_fault (Zyxel)
 sym which flash chip, is the flash healthy (a chip shown without a name, a slot check's limits read as errors) | inspect -- flash_health --json; get doc:uboot_env; inspect -- slot_verify --slot running --no-ecc --json | flash_health part / jedec name the chip (mx25l128xx = a Macronix c22018 part: several models share the id; unknown = the kernel's door does not know it, sysfs_part may); err_latch p_err / e_err true = a program / erase failed; uboot_env state not ok = the flash does not take the boot loader settings: back up, no slot switch or resize; unreadable, or write_failed with one entry in copies[] = no restart either, the module may not start again; sfdp.quad_enable.set false on a GigaDevice or S25FL129P = the kernel never writes that bit and reads with two lines (not a fault). slot_verify cannot_prove[] (multi_bit_errors, weak_cells) = what the check cannot see, never a finding; errors[] are the findings
@@ -1412,6 +1416,7 @@ who the USER sends a draft by hand; you post only with --submit and the owner's 
 [http] the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 L: step | request
 login | POST http://MODULE/ubus {"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","session","login",{"username":"omci-agent","password":"PASSWORD"}]} ; PASSWORD = the 32-hex token in the user's copy-paste text (never ask for the root password); result[1].ubus_rpc_session = TOKEN
+https the same calls over https:// (the module's own certificate: curl -k): nobody on the LAN reads the token
 login.scope the omci-agent login reaches only the omci.agent methods below, no other object; it exists while agent access is on: switching off (or omci_agent.main.idle_off s with no call; default 86400) removes it and ends its sessions. A session ends after 300 s without a call (pass "timeout":S in the login for longer): log in again
 login.fail a wrong password = result [6] (permission denied), no delay or lockout; ask the user for the current text (switching off and on makes a new token)
 call | {"jsonrpc":"2.0","id":2,"method":"call","params":["TOKEN","omci.agent","METHOD",{"args":["WORD",...]}]} ; args = the command line's words after the verb; reply result[1] = the verb's --json object + rc
@@ -2490,7 +2495,7 @@ version i
 <mode|state|verdict> s
 <slot|booted|committed|mtd> i?
 <offset|size|blocks> i
-refused[] s v=no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected|one_slot|part_limits m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_map; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; the text output prints its sentence
+refused[] s v=no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected|one_slot|part_limits m=a code of flash_map's refused[] (the text output prints its sentence)
 part.name s?
 part.<ecc|error_latch> b
 part.<erase_max_ms|program_max_ms> i
@@ -2517,30 +2522,48 @@ map o?
 map.<flash_size|erase_size> i
 map.<running|committed> i?
 map.ram_boot b
-map.layout.kind s v=two|single|one_slot|unsupported|unknown m=the slot layout: two slots or the single-slot layout as the boot settings declare them; one_slot = a module whose flash has one firmware partition and no layout of ours (e.g. a Zyxel PMG3000-D20B): the partitions are the kernel's own, every job refused one_slot; unsupported / unknown = settings in another form / not readable
+map.layout.kind s v=two|single|one_slot|unsupported|unknown m=two, single: as the boot settings declare them; one_slot = the flash has one firmware partition (e.g. a Zyxel PMG3000-D20B): the partitions are the kernel's own, every job refused; unsupported / unknown = settings in another form / not readable
 map.layout.<boundary|max_kernel_size> i?
 map.layout.<factory|table_matches> b
 map.layout.<why|pending> s?
 map.partitions[].<name|alias_of> s
 map.partitions[].<offset|size> i
 map.partitions[].<mtd|valid|image_span> i?
-map.partitions[].from_kernel b m=true when the boot settings' slot layout is not one this tool knows (layout.kind unsupported / unknown / one_slot): the slot is the kernel's own partition at that offset, the part the backup reads; copy and layout changes are refused then
+map.partitions[].from_kernel b m=true with layout.kind unsupported / unknown / one_slot: the kernel's own partition at that offset
 map.partitions[].<running|committed|retired> b
 map.fit.<image_span|boundary_min|boundary_max> i?
 map.fit.<overlay_min_blocks|factory_boundary|settings_max> i
-map.refused.<copy|single|factory|boundary>[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size|one_slot m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
-map.refused.<copy|single|factory|boundary>[].text s
+map.refused.<copy|single|factory|boundary|upgrade|start_own|start_today>[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size|one_slot|target_invalid|target_bad|image|other_firmware|trial_open|not_ours|env_copy m=start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text says the others
+map.refused.<copy|single|factory|boundary|upgrade|start_own|start_today>[].text s
+map.other o?
+map.other.slot i
+map.other.holds s? v=ours|other|none m=the slot that does not run: a release of ours, another firmware (upgrade replaces it only with --replace-other), none; null = unreadable
+map.other.<revision|name> s?
+map.other.settings_unfinished b m=a start --settings today was cut while it wrote them: repeat it
+map.last_start o? m=why the last restart into the other slot did not happen
+map.last_start.target i
+map.last_start.error s
 job o?
-job.<verb|mode|state> s
-job.<op|phase|error> s?
-job.refused[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size|one_slot m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+job.<verb|mode> s
+job.state s v=idle|running|done|refused|failed|interrupted|restart_needed|restarting
+job.<op|phase|seconds_from|error> s?
+job.refused[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size|one_slot|target_invalid|target_bad|image|other_firmware|trial_open|not_ours|env_copy m=start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text says the others
 job.refused[].text s
-job.<target|boundary> i?
+job.<target|boundary|percent> i?
 job.progress.<done|total> i
+job.seconds i? m=the whole job (seconds_from: measured here, or on another module with this flash chip)
 job.settings.included b
-job.settings.<bytes|blocks> i
+job.<settings|image>.bytes i
+job.settings.blocks i
 job.env.<invalidated|layout_written|marker|validated> b
 job.verify.<source_sha256|target_sha256> s?
+job.<image|other|models> o?
+job.image.<revision|name|code|text> s?
+job.other.slot i
+job.other.<holds|revision|name> s?
+job.other.settings_unfinished b
+job.models.read b
+job.models.missing[] s m=start --settings today, plan: the ONT model the settings name and the other firmware lacks
 job.elapsed_ms i
 backup.parts[].<name|file> s
 backup.parts[].<offset|size> i
@@ -3165,7 +3188,7 @@ sw_download.<instance|window|declared_size|capture_mem_kb|start_up_s|end_up_s|st
 sw_download.<extended|crc_ok> b?
 sw_download.<source|crc_olt|crc_ours|not_kept|capture_reason> s?
 sw_download.<received|windows|bad_windows> i
-sw_download.outcome s v=none|stored|crc_mismatch|size_mismatch|timeout|aborted|rejected|refused m=stored = CRC and size right: stored and valid, with a version or without (version_source null); rejected = right bytes but shorter than 64, not stored (version_why too_short); crc_mismatch with bad_windows > 0 = sections lost
+sw_download.outcome s v=none|stored|crc_mismatch|size_mismatch|timeout|aborted|rejected|refused m=stored = CRC and size right: stored and valid, with a version or without (version_source null); rejected = right bytes, not stored: shorter than 64 (version_why too_short), or the same image without a readable version that the OLT had activated before; crc_mismatch with bad_windows > 0 = sections lost
 sw_download.path s? m=the kept RAM copy (with capture kept): there until a reboot or the next push; copy it off over ssh
 sw_download.capture s v=none|writing|kept|not_kept|dropped|removed m=the copy kept in RAM; capture_reason: memory_admission (at the push's start the free memory was under the image + 11,152 kB) | memory_pressure (deleted: the free memory fell under 9,104 kB) | memory_unknown | capture_error | download_ended | empty_image — whether a copy is kept changes nothing the OLT sees
 sw_download.<sha256|version|tail24> s? p

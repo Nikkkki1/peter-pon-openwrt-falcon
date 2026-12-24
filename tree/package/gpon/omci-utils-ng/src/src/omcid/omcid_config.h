@@ -268,7 +268,7 @@ struct omcid_doc_state {
 	bool ubus;                   /* the ubus object "omcid" is registered (else SIGHUP only) */
 	const char *start_kind;      /* "boot" (the boot's first omcid) · "restart" · "respawn" (after a crash); NULL = "boot" */
 	bool start_cycled;           /* this start switched the PON line off and on before the MIB build */
-	const char *start_dg;        /* that cycle's Dying_Gasp (omng_line_dg_word); NULL = the line was not cycled */
+	const char *start_dg;        /* that cycle's Dying_Gasp: "off", a re-registration sends none; NULL = the line was not cycled */
 	u64  start_mono_ms;
 	u32  rr_count;               /* in-process re-registrations since the start */
 	bool rr_active;              /* one is running now (the document is written at its begin and its end) */
@@ -278,7 +278,7 @@ struct omcid_doc_state {
 	u32  rr_n;
 	const char *rr_reasons[OMCID_DOC_RR_MAX];   /* the keys (static strings: the plan's), none for a plain `reregister` */
 	const char *rr_result, *rr_line, *rr_cred;  /* ok · partial · failed / omcid_rr_line_word / omcid_cred_word */
-	const char *rr_dg;           /* its leave's Dying_Gasp (omng_line_dg_word); NULL = the line was not switched off */
+	const char *rr_dg;           /* its leave's Dying_Gasp: "off"; NULL = the line was not switched off */
 	u32  err_line;
 	bool fb_have;
 	const char *fb_when;         /* "start" (the shipped defaults) · "reload" (the configuration before it) */

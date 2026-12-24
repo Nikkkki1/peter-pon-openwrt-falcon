@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=80
+PKG_RELEASE:=81
 PKG_FILE_DEPENDS:=$(STAGING_DIR)/usr/include/gpon_keys.h $(STAGING_DIR)/usr/include/omng_ident.h \
 	$(STAGING_DIR)/usr/include/profile_fields.h $(STAGING_DIR)/usr/include/omng_strip.h $(STAGING_DIR)/usr/include/omng_paths.h \
 	$(STAGING_DIR)/usr/include/omng_report.h \

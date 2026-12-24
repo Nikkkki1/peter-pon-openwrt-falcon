@@ -1,0 +1,25 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] luci-base: awaitReconnect() returns to the protocol the page was opened with
+
+The device is asked over HTTP and over HTTPS. Where it serves both and the
+browser has accepted its certificate, both answer, and the page went to
+whichever answered last: somebody who works over HTTP landed on HTTPS after a
+restart, or the other way round, and had to log in there. The other protocol
+is still taken when only it answers.
+
+--- a/htdocs/luci-static/resources/ui.js
++++ b/htdocs/luci-static/resources/ui.js
+@@ -5417,7 +5417,12 @@
+ 				for (let i = 0; i < 2; i++)
+ 					for (let j = 0; j < ipaddrs.length; j++)
+ 						tasks.push(this.pingDevice(i ? 'https' : 'http', ipaddrs[j])
+-							.then(ev => { reachable = ev.target.src.replace(/^(https?:\/\/[^/]+).*$/, '$1/') }, () => {}));
++							.then(ev => {
++								/* both may answer: the page stays on the protocol it was opened with */
++								const url = ev.target.src.replace(/^(https?:\/\/[^/]+).*$/, '$1/');
++								if (!reachable || url.startsWith(window.location.protocol))
++									reachable = url;
++							}, () => {}));
+ 
+ 				return Promise.all(tasks).then(() => {
+ 					if (reachable) {

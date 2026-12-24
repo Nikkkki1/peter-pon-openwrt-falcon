@@ -1069,7 +1069,7 @@ function identityHomes(persona) {
 function injectStyle() {
 	gpon.injectAssistStyle();
 	ppt.css('connection', [
-		'.gpc-page { max-width:1100px }',
+		'.gpc-page { max-width:1240px; margin:0 auto }',
 		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text. Inside THIS page's
 		   root: a rule made of the theme's own names alone is one footstrap fences and re-hosts (see pp_theme.js adapt()) */
 		'#view .gpc-page :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
@@ -2761,9 +2761,9 @@ return view.extend({
 			title = when ? _('The OLT pushed a firmware image to this module %s').format(when) : _('The OLT pushed a firmware image to this module');
 			switch (sw.outcome) {
 			case 'stored':
-				kids.push(P((ver && sw.version_source === 'owner') ? _('The firmware arrived intact and passed verification (%s). The module reports version %s, as set in ONU Configuration.').format(sizeText(sw.received), ver)
+				kids.push(P((ver && sw.version_source === 'owner') ? _('The firmware arrived intact and passed verification (%s). The module reports version %s, as set under Last-resort settings.').format(sizeText(sw.received), ver)
 					: (ver && sw.version_source) ? _('The firmware arrived intact and passed verification (version %s, %s).').format(ver, sizeText(sw.received))
-					: _('The firmware arrived intact and passed verification (%s). The module could not read its version and reports the previous one. If the OLT resends the firmware, enter its version in ONU Configuration (Firmware Version to Report).').format(sizeText(sw.received))));
+					: _('The firmware arrived intact and passed verification (%s). The module could not read its version and reports the previous one. If the OLT resends the firmware, enter its version under Last-resort settings (Firmware version to report).').format(sizeText(sw.received))));
 				break;
 			case 'crc_mismatch': case 'size_mismatch':
 				kids.push(P(_('It arrived damaged or incomplete, so it was discarded. The operator may send it again.')));
@@ -2772,7 +2772,8 @@ return view.extend({
 				kids.push(P(_('The download did not finish. The operator may send it again.')));
 				break;
 			case 'rejected':
-				kids.push(P(_('It is too short to be a firmware image, so the module reported the download as failed.')));
+				kids.push(P(sw.version_why === 'too_short' ? _('It is too short to be a firmware image, so the module reported the download as failed.')
+					: _('The OLT activated the same firmware before, and its version is still unknown. The module reported the download as failed, so that the OLT does not restart it again. If you know the version, enter it under Last-resort settings (Firmware version to report).')));
 				break;
 			case 'refused':
 				kids.push(P(_('The module refused it, as set in ONU Configuration (Firmware From the Operator).')));

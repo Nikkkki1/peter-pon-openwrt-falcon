@@ -6,6 +6,7 @@
 'require ui';
 'require tools.pp_theme as ppt';
 'require tools.gpon as gpon';
+'require tools.pp_slotjob as ppj';
 
 
 const callResetPlan = rpc.declare({ object: 'luci.gpon', method: 'unit_env_reset_plan', params: [ 'other_slot' ] });
@@ -14,7 +15,7 @@ const callResetCancel = rpc.declare({ object: 'luci.gpon', method: 'unit_env_res
 const callRestorePlan = rpc.declare({ object: 'luci.gpon', method: 'unit_env_restore_plan', nobatch: true });
 const callRestoreReport = rpc.declare({ object: 'luci.gpon', method: 'unit_env_restore_report' });
 
-const OWN = { load: 1, render: 1, handleFirstboot: 1, handleRestore: 1 };
+const OWN = { load: 1, render: 1, handleFirstboot: 1, handleRestore: 1, handleSysupgrade: 1 };
 
 /* LuCI's flash view's prototype, loaded without letting its instance render itself (see the header) */
 let stockP = null;
@@ -125,7 +126,9 @@ function goReset(other, address) {
 		const d = r && r.unit_env_reset;
 		if (d && d.result === 'pending') {
 			gpon.dialog({ title: _('Resetting…'), body: E('p', { 'class': 'spinning' }, [
-				_('The module restarts, resets itself and comes back at %s in about 2 minutes.').format(address) ]) });
+				_('The module restarts, resets itself and comes back at %s in about 2 minutes.').format(address),
+				/* the reset module has a new certificate: a page opened over HTTPS may wait for it in vain */
+				location.protocol === 'https:' ? E('a', { 'href': 'http://' + address, 'style': 'display:block; margin-top:.6em' }, [ 'http://' + address ]) : '' ]) });
 			ui.awaitReconnect(address);
 			return;
 		}
@@ -208,6 +211,26 @@ return view.extend({
 		return resetDialog(false);
 	},
 
+	handleSysupgrade: function(storage_size, has_rootfs_data, ev) {
+		const self = this, b = ev.target;
+		/* LuCI's own flow with the reply of an upload already made: it asks ui.uploadFile once, first thing */
+		const stockFlow = function(reply) {
+			const up = ui.uploadFile;
+			ui.uploadFile = function() { return Promise.resolve(reply); };
+			try { return self.stock.handleSysupgrade.call(self, storage_size, has_rootfs_data, { target: b }); }
+			finally { ui.uploadFile = up; }
+		};
+		return ui.uploadFile('/tmp/firmware.bin', b.firstChild).then(function(reply) {
+			b.firstChild.data = _('Checking image…');
+			gpon.dialog({ title: _('Checking image…'), body: E('p', { 'class': 'spinning' }, [ _('Reading the uploaded image…') ]) });
+			return L.resolveDefault(ppj.callUpgradePlan(true, false), null).then(function(plan) {
+				return ppj.upgradeDialog({ plan: plan, over: function() { return stockFlow(reply); },
+					cancel: function() { return fs.remove('/tmp/firmware.bin'); }, left: function() { ppj.jobNotice(self.jobBox); } });
+			}).then(function(asked) { return asked === false ? stockFlow(reply) : asked; });
+		}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); })
+			.finally(function() { b.firstChild.data = _('Flash image...'); });
+	},
+
 	handleRestore: function(ev) {
 		const self = this;
 		return ui.uploadFile('/tmp/backup.tar.gz', ev.target)
@@ -235,7 +258,8 @@ return view.extend({
 	},
 
 	render: function(data) {
-		const top = E('div', { 'class': 'ppfl-top' });
+		const top = E('div', { 'class': 'ppfl-top' }), job = this.jobBox = E('div', {});
+		ppj.jobNotice(job);
 		Promise.all([ L.resolveDefault(callResetPlan(false), null), L.resolveDefault(callRestoreReport(), null) ]).then(function(x) {
 			const kids = [];
 			const p = x[0] && x[0].plan && x[0].plan.unit_env_reset, last = x[0] && x[0].last && x[0].last.unit_env_reset;
@@ -259,6 +283,7 @@ return view.extend({
 				h.parentNode.insertBefore(top, h.nextSibling);
 			else
 				node.insertBefore(top, node.firstChild);
+			top.parentNode.insertBefore(job, top);
 			/* looked up through an alias on purpose: i18n-scan must not copy LuCI's msgid into our catalogue — a second translation of
 			   it would make the lookup depend on which catalogue LuCI loads first (po_work's one-translation rule), and this match
 			   needs exactly the text LuCI's own view shows */

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# g010sa.sh (v8) — the reversible flash-layout conversion of a Nokia G-010S-A (CIG board) to the
+# g010sa.sh (v9) — the reversible flash-layout conversion of a Nokia G-010S-A (CIG board) to the
 # G-010S-P / MA5671A two-slot layout, with our firmware written into its new image1 — and the way back to
 # the stick's original flash, byte for byte, from a backup the owner keeps on a PC. Run ON the stick, as root:
 #
@@ -15,7 +15,9 @@
 # adds one to boot_fail and SAVES the env at every start, and at 8 switches to the other slot.
 # WHICH SLOT STARTS is what bootcmd runs: `run flash_flash` (as shipped) runs select_image, which decides; `run boot_image0`
 # (DATA: an A on the community firmware) starts image0 at every start and never runs select_image — its text and commit /
-# next_active then decide nothing. Both are the stick's ORIGINAL state for this tool (backup, convert); any other bootcmd is refused.
+# next_active then decide nothing. select_image is Nokia's, or (DATA: another A on the community firmware) that firmware's own: the
+# same choice with committed_image in the place of commit, and boot_fail set to 0 at every start. All three are the stick's
+# ORIGINAL state for this tool (backup, convert); any other bootcmd is refused.
 #
 # WHAT IT DOES
 #   backup         read only: prints what this stick holds (partition, offset, size, md5) and the PC commands that copy each
@@ -127,7 +129,7 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/libexec/omci-ng:/opt/lantiq/bin:$PATH   
 export PATH
 
 ME=g010sa
-VERSION=8
+VERSION=9
 # the printed PC commands' login placeholder, worded as g010sa_pc.sh says it
 LOGIN_NOTE="<login>: the login of the firmware the stick runs now (root on Peter-Pon; ONTUSER on Nokia's own firmware)"
 DIR=/tmp/g010sa
@@ -345,6 +347,7 @@ acc_val() {
 	case "$1:$2" in
 		*:) echo "<unset>" ;;
 		select_image:"$SELECT_CONVERTED") echo "the two-slot choice, counter reset" ;;
+		select_image:*'setenv c_img $committed_image;'*'$next_active'*) echo "the community firmware's choice" ;;
 		select_image:*'$next_active'*) echo "Nokia's choice" ;;
 		select_image:*'setenv c_img $committed_image'*) echo "the two-slot choice, no counter reset" ;;
 		addmtdparts*:*"(configfs)"*) echo "Nokia's map" ;;
@@ -362,6 +365,10 @@ acc_slot() {
 		*) echo "?"; return 0 ;;
 	esac
 	case "$(getenv select_image)" in
+		*'setenv c_img $committed_image;'*'$next_active'*)      # (the valid flags are not read)
+			_as=$(getenv next_active)
+			if [ "$_as" = -1 ]; then _as=$(getenv committed_image); fi
+			case "$_as" in 0|1) echo "$_as" ;; *) echo "?" ;; esac ;;
 		*'setenv c_img $committed_image'*)
 			_as=$(getenv committed_image)
 			case "$_as" in 0|1) ;; *) echo "?"; return 0 ;; esac
@@ -684,18 +691,29 @@ SCHEME=other
 case "$SEL" in
 	"$SELECT_CONVERTED") SCHEME=converted ;;
 	*'setenv c_img $commit;'*'$next_active'*) SCHEME=nokia ;;
+	*'setenv c_img $committed_image;'*'$next_active'*) SCHEME=community ;;
 	*'setenv c_img $committed_image'*) SCHEME=ma ;;
 esac
+# THE COMMUNITY FIRMWARE'S select_image: next_active -1 starts committed_image; else next_active starts, and when the two differ both
+# are first saved as the OTHER slot (a start of next_active for once). So image0 keeps starting only when committed_image is 0 and
+# next_active is 0 or -1; anything else is a switch to come, whatever slot runs now
+SWITCH=0
+if [ "$SCHEME" = community ]; then
+	IMAGE0_FIRST="fw_setenv committed_image 0 ; fw_setenv next_active 0 ; fw_setenv boot_fail 0 ; reboot"
+	case "$(getenv committed_image):$(getenv next_active)" in 0:0|0:-1) ;; *) SWITCH=1 ;; esac
+fi
 MARK=$(getenv g010sa_backup)
-# PHASE = where the stick is. original: Nokia's map and the stick's own way of starting — Nokia's select_image run by bootcmd, or
-# bootcmd starting image0 directly whatever select_image holds · converted: the conversion's select_image and the 7424k map in
+# PHASE = where the stick is. original: Nokia's map and the stick's own way of starting — Nokia's or the community firmware's
+# select_image run by bootcmd, or bootcmd starting image0 directly whatever select_image holds · switching: image0 runs, and the
+# community firmware's select_image will not start it again · converted: the conversion's select_image and the 7424k map in
 # addmtdparts0 · restoring: the way back's stage 1 has run (the conversion's select_image with Nokia's map) · ma: the converted
 # map with an MA5671A select_image that lost the counter's reset (convert repairs it) · other: a state this tool does not know
 case "$SCHEME" in
 	converted) case "$(getenv addmtdparts0)" in "setenv mtdparts $MA_MAP0") PHASE=converted ;; *"(configfs)"*) PHASE=restoring ;; *) PHASE=other ;; esac ;;
 	*) case "$MAP:$BOOT:$SCHEME" in
 		nokia:select:nokia|nokia:image0:*) PHASE=original ;;
-		ma:select:ma) PHASE=ma ;;
+		nokia:select:community) if [ "$RUN:$SWITCH" = 0:1 ]; then PHASE=switching; else PHASE=original; fi ;;
+		ma:select:ma|ma:select:community) PHASE=ma ;;
 		*) PHASE=other ;;
 	esac ;;
 esac
@@ -1034,6 +1052,7 @@ next_step() {
 			elif [ "$_ok" = 0 ]; then echo "backup, then verify-backup, then copy our firmware image to /tmp and run convert /tmp/<image>"
 			else echo "verify-backup the rest ($(echo $_miss)), then copy our firmware image to /tmp and run convert /tmp/<image>"; fi ;;
 		nokia:1:original) echo "start image0 first: $IMAGE0_FIRST" ;;
+		nokia:0:switching) echo "a later start runs image1 (committed_image=$(getenv committed_image) next_active=$(getenv next_active)); keep image0 first: $IMAGE0_FIRST" ;;
 		nokia:0:converted) if [ "$(getenv committed_image)" = 1 ]; then echo "the conversion is written, our firmware is in image1: reboot"; else echo "the conversion is written: reboot, then install our firmware with install.sh"; fi ;;
 		nokia:0:restoring) echo "the way back's second stage: upload the files and run restore" ;;
 		ma:0:converted) echo "converted: install our firmware with install.sh" ;;
@@ -1155,6 +1174,7 @@ fi
 if [ "$CMD" = convert ]; then
 	case "$MAP:$RUN:$PHASE" in
 		nokia:0:original) ;;
+		nokia:0:switching) die 2 "an image switch is pending (committed_image=$(getenv committed_image) next_active=$(getenv next_active)). Keep image 0 first: $IMAGE0_FIRST — nothing was written" ;;
 		nokia:0:restoring) die 2 "the way back is half done (its first stage ran): finish it with sh $0 restore — nothing was written" ;;
 		nokia:0:converted)
 			if [ "$(getenv committed_image)" = 1 ]; then say "the conversion is written, our firmware is in image1: reboot now (reboot) — our firmware starts"
@@ -1169,12 +1189,18 @@ if [ "$CMD" = convert ]; then
 			say "this stick is converted, but its slot choice lost the boot counter's reset: putting it back (select_image, one U-Boot setting)"
 			acc_plan E "The boot setting select_image: the two-image choice with the boot counter reset."
 			pp_facts ""
-			pp_plan repair "[]" "[$(echo "select_image $SELECT_CONVERTED" | pp_kv)]" "[]" "$(acc_slot)" "" "[]" none ""
+			# the choice put back reads the valid flags, which the community firmware's does not: both are set, as convert does
+			repair_env() {
+				echo "select_image $SELECT_CONVERTED"
+				if [ "$SCHEME" = community ]; then echo "image0_is_valid 1"; echo "image1_is_valid 1"; fi
+			}
+			_nb=$(acc_slot); if [ "$SCHEME" = community ]; then _nb=$(getenv committed_image); fi
+			pp_plan repair "[]" "[$(repair_env | pp_kv)]" "[]" "$_nb" "" "[]" none ""
 			if [ "$DRY" = 1 ]; then ACC_DRY=1; fi
 			if [ "$DRY" = 1 ]; then say "DRY RUN — nothing was written. To repair it: sh $0 convert"; exit 0; fi
 			ACC_STEP="writing select_image"
 			mkdir -p "$DIR"
-			echo "select_image $SELECT_CONVERTED" > "$DIR/repair.env"
+			repair_env > "$DIR/repair.env"
 			pp_step E start
 			setenv_script "$DIR/repair.env"
 			acc_done E
@@ -1221,7 +1247,8 @@ if [ "$CMD" = convert ]; then
 	[ -z "$CHAIN_WHY" ] || die 2 "the boot loader's start commands are not the G-010S-A's (${CHAIN_WHY# }): the conversion starts the module through them — nothing was written. Send the maintainer: fw_printenv bootcmd flash_flash boot_image boot_image0 boot_image1"
 	# until step 2 the stick starts as it does today: Nokia's select_image reads commit / next_active (a pending switch would start
 	# the half-erased old image1); a bootcmd that starts image0 directly reads neither (the boot counter only writes them)
-	if [ "$BOOT" = select ]; then
+	# (the community firmware's own select_image: PHASE said already that image0 keeps starting)
+	if [ "$BOOT:$SCHEME" = select:nokia ]; then
 		[ "$(getenv commit)" = 0 ] && [ "$(getenv next_active)" = 0 ] || die 2 "an image switch is pending (commit=$(getenv commit) next_active=$(getenv next_active)): restart the module once, then run it again — nothing was written"
 	fi
 	[ -n "$(getenv goi_config)" ] || die 2 "this module has no laser calibration (goi_config) in its U-Boot settings: refusing — nothing was written"

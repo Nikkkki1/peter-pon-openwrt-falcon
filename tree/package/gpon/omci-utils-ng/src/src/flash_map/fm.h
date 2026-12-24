@@ -6,6 +6,8 @@
 #include "str/str.h"
 #include "mtd/mtd.h"
 #include "omng_flash_refuse.h"
+#include "omng_jffs2.h"
+#include "omng_bootjob.h"
 
 #define FM_VERSION            "1"
 #define FM_FLASH_SIZE         0x01000000u
@@ -28,8 +30,18 @@
 #define FM_FT_LOCK_PATH       "/var/lock/omng_flash_test.lock"           /* flash_test's (ft.h FT_LOCK_PATH) */
 #define FM_WORK_DIR           "/tmp/omci-ng/flash_map"                   /* the settings archive while a job runs */
 #define FM_LAYOUT_FILE        "/.pp_layout/settings.tgz"                 /* the shrink's archive in the overlay (until preinit) */
-#define FM_MARKER             "pp_layout"                                /* the shrink's env marker */
-#define FM_RESET_MARKER       "pp_reset"                                 /* unit_env's (ue.h UE_RESET_MARKER) */
+#define FM_MARKER             OMNG_BOOTJOB_LAYOUT                                /* the shrink's env marker */
+#define FM_RESET_MARKER       OMNG_BOOTJOB_RESET                                 /* unit_env's (ue.h UE_RESET_MARKER) */
+#define FM_START_MARKER       "pp_start"                                 /* the slot whose firmware is whole and whose settings are being
+									  * written (start --settings today), beside its valid flag 0 */
+#define FM_START_REQ          FM_WORK_DIR "/start"                       /* a restart into the other slot is under way: RAM, so that
+									  * no power cut or other restart carries it out */
+#define FM_START_NOTE         "/etc/flash_start.last"                    /* why the last one did not happen (in no backup) */
+#define FM_SPEED_PATH         "/etc/omci-ng/flash_speed"                 /* what the last whole write of a slot took */
+#define FM_TRIAL_PATH         "/etc/omci-ng/agent/open.json"             /* an open settings trial (the agent API's journal) */
+#define FM_FINISH_REDO_MS     15000u               /* finish: a new settings archive must be ready this long after the restart was asked: the
+						    * reset is forced 20 s after the shutdown began (omng_reboot.h) */
+#define FM_FINISH_STALE_MS    60000u               /* finish: a request older than this belongs to a restart that never came */
 #define FM_EOF_MAGIC          0xdeadc0deu                                /* fstools' / mtd's JFFS2 end marker */
 #define FM_STASH_MAGIC        0x50504c53u                                /* "PPLS" */
 
@@ -39,6 +51,7 @@ struct fm_layout {
 	u8 kind;
 	u32 b;                                     /* image1's flash offset (two); FM_FLASH_SIZE (single) */
 	u32 mks;                                   /* max_kernel_size (bytes) */
+	u8 direct;                                 /* bootcmd starts one slot directly (omng_boot_direct): that slot + 1; 0 select_image chooses */
 	const char *why;                           /* FM_L_UNSUPPORTED: the first variable not in the known form (a fixed code) */
 };
 typedef const char *(*fm_get_fn)(const void *ctx, const char *name);
@@ -67,10 +80,12 @@ struct fm_facts {
 	char mtdparts[256];                        /* the command line's mtdparts= value ("" absent) */
 	bool root_flash;                           /* /proc/mounts: /dev/root on /rom */
 	bool env_read;
+	bool env_one_left;                         /* two copies, only one good (omng_envdoc.h) */
 	char env_why[160];
 	struct fm_layout lay;
 	s32 committed, valid[2];
 	bool marker, reset_marker;                 /* pp_layout / pp_reset present */
+	s32 start_marker;                          /* pp_start's slot, -1 none */
 	char marker_v[96];
 	bool flash_bad[2];                         /* flash_bad names the slot (retired) */
 	/* from the program */
@@ -96,14 +111,42 @@ s32 fm_running(const struct fm_facts *f);
 /* ============================================================================================== the decisions */
 /* the refusals are the flash tools' ONE table (src/common/omng_flash_refuse.h: OMNG_FR_* bits, codes, texts, the start-setting and
  * running-valid rules) */
-u32 fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
-u32 fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
+omng_fr fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
+omng_fr fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
 #define FM_RESTORE_FACTOR 2u
 u32 fm_jffs2_resv_blocks(u32 blocks);
 u32 fm_overlay_need(u32 alen, u32 blocks);
 static inline bool fm_overlay_fits(u32 alen, u32 bytes) { return bytes / FM_BLOCK >= fm_overlay_need(alen, bytes / FM_BLOCK); }
 /* copy: target = 1 - running. alen = the settings archive's length (0 = without settings; a plan, before the archive exists: 1) */
-u32 fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target);
+omng_fr fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target);
+/* the same for a firmware of `span` bytes (whole erase blocks) from anywhere */
+omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 alen, s32 *target);
+/* start: target = 1 - running, by the facts alone; what the slot holds is the program's to look at (OMNG_FR_TARGET_BAD).
+ * today: the settings are written anew, so a slot whose settings a cut left unfinished (pp_start) may be started too */
+omng_fr fm_start_decide(const struct fm_facts *f, bool today, s32 *target);
+/* what a uImage name says: "Peter-Pon r<digits> …" -> true and the revision "r<digits>" */
+bool fm_name_ours(const char *name, char *rev, u32 cap);
+static inline u32 fm_blocks_up(u32 n) { return (n + FM_BLOCK - 1) & ~(FM_BLOCK - 1); }
+
+/* what writing takes: ms per erased block, per written block (with its reading back and the final comparison), per settings archive.
+ * known: 'm' measured here on this flash part · 'p' measured on another module with the same part · 0 not known */
+struct fm_speed { u32 erase_ms, prog_ms, arch_ms; char known; };
+void fm_speed_part(const char *part, struct fm_speed *s);
+int fm_speed_parse(const char *text, const char *part, struct fm_speed *s);
+/* the job's estimate in seconds: a slot of `blocks` erased, `span` blocks written, the settings archive made twice */
+u32 fm_speed_s(const struct fm_speed *s, u32 blocks, u32 span, bool settings);
+
+/* ---- an image file's end: OpenWrt's fwtool trailers. tail = the file's last n bytes (at least FM_TRAILER). Peels them from the end:
+ * *body = the firmware's length without them, *crc_end = the bytes the LAST trailer's checksum covers, *crc = that checksum,
+ * meta/mlen = the metadata text inside tail. 0, or -1 when there is no metadata trailer (a file cut short, or not such an image) */
+#define FM_TRAILER 16u
+int fm_trailers(const u8 *tail, u32 n, u32 file_len, u32 *body, u32 *crc_end, u32 *crc, const char **meta, u32 *mlen);
+/* the metadata against this module: 0 fits · 1 not for this device · 2 another major settings version · 3 another minor one (without
+ * the settings only) · 4 unreadable */
+int fm_meta_judge(const char *meta, u32 mlen, const char *device, const char *compat);
+/* max_kernel_size for a kernel of `kernel` bytes: true and the value to write (kernel + 10 %, in 64 KiB steps, in the notation
+ * the env uses) when U-Boot would read less than the kernel; false when `now` covers it (it is never lowered here) */
+bool fm_mks_raise(const char *now, u32 kernel, char *out, u32 cap);
 /* layout: single, or two with image1 at b. *op = the operation (FM_OP_*) */
 enum { FM_OP_NONE = 0, FM_OP_GROW, FM_OP_SHRINK, FM_OP_SINGLE };
 static inline const char *fm_op_name(u8 o)
@@ -112,21 +155,27 @@ static inline const char *fm_op_name(u8 o)
 }
 /* alen: the settings archive a shrink carries (fm_overlay_need; a plan, before the archive exists: 1); grow / single keep the
  * overlay in place and ignore it */
-u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op);
+omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op);
 /* the boundary range the fit allows (two slots): [*lo, *hi] in bytes, 0/0 when nothing fits or the span is unknown */
 void fm_boundary_range(u32 span, u32 *lo, u32 *hi);
 
 /* ============================================================================================== the JFFS2 settings image */
 /* What OpenWrt's `mtd -j <file> write …` puts at the first JFFS2_EOF block of an image (package/system/mtd/src/jffs2.c
- * mtd_replace_jffs2 with target_ino 1): a cleanmarker, the dirent "sysupgrade.tgz" in /, its data in inode nodes of at most
- * 4096 bytes (JFFS2_COMPR_NONE), each block padded with 0xFF, then ONE block opening with the 0xdeadc0de end marker — big-endian
- * as the unit writes it. Byte for byte mtd's output. */
+ * mtd_replace_jffs2 with target_ino 1), but for its last block: a cleanmarker, the dirent "sysupgrade.tgz" in /, its data in
+ * inode nodes of at most 4096 bytes (JFFS2_COMPR_NONE), each block padded with 0xFF — big-endian as the unit writes it.
+ * THE REST OF THE AREA is clean blocks (fm_clean_block), as JFFS2 leaves a block it has erased. mtd does the same
+ * in a partition it has just erased; else it ends with a block that opens with 0xdeadc0de, for it does not know what the blocks
+ * behind hold, and the first mount erases them all, over a second in the middle of that start. Here every one of them was erased
+ * and read back blank by the job that writes this. */
 struct fm_file { const u8 *data; u32 len; u32 mode, mtime, ctime, atime; };
-/* the image's length in bytes (a multiple of FM_BLOCK, the EOF block included) */
+/* the image's length in bytes (a multiple of FM_BLOCK) */
 u32 fm_jffs2_len(u32 file_len);
 /* the image of f into out (cap >= fm_jffs2_len); returns its length, 0 when cap is too small */
 u32 fm_jffs2_build(const struct fm_file *f, u8 *out, u32 cap);
 u32 fm_jffs2_crc(u32 crc, const void *p, u32 n);         /* JFFS2's crc32 (no pre/post inversion) */
+/* an empty erase block of a JFFS2: its cleanmarker (FM_CLEAN_LEN bytes), then 0xFF */
+#define FM_CLEAN_LEN OMNG_JFFS2_CLEAN_LEN
+void fm_clean_block(u8 blk[FM_BLOCK]);
 
 /* ============================================================================================== the settings stash (a shrink) */
 /* The archive is cut into FM_STASH_CHUNK pieces, ONE per erase block, each block self-describing so the blocks may lie anywhere

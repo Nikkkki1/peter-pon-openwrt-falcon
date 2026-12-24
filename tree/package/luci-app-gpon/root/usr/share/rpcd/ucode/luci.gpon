@@ -1206,17 +1206,30 @@ function reboot_now(confirm, reason) {
 // KEY-FORMS-BEGIN
 const KEY_FORMS_KEY_RE = /^[A-Za-z0-9_]+\.@?[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
 
-// `config_onu keys` output -> { key: FORM }, or null without the header
-function parse_key_forms(out) {
+// `config_onu keys` output -> its rows, the lines cut at their tabs, or null without the header. The three readers below take the
+// rows too: key_forms() cuts the 129 KB once for all of them
+function key_rows(out) {
 	const lines = split(out ?? '', '\n');
 	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
 		return null;
+	const rows = [];
+	for (let i = 1; i < length(lines); i++)
+		if (lines[i] != '')
+			push(rows, split(lines[i], '\t'));
+	return rows;
+}
+const rows_of = (x) => (type(x) == 'array') ? x : key_rows(x);
+const key_row = (c) => index(c[0], '.') > 0 && match(c[0], KEY_FORMS_KEY_RE);
+
+// the rows -> { key: FORM }, or null without the header
+function parse_key_forms(out) {
+	const rows = rows_of(out);
+	if (!rows)
+		return null;
 	const f = {};
-	for (let i = 1; i < length(lines); i++) {
-		const c = split(lines[i], '\t');
-		if (length(c) >= 9 && match(c[0], KEY_FORMS_KEY_RE) && c[6] != '-' && c[6] != '')
+	for (let c in rows)
+		if (length(c) >= 9 && key_row(c) && c[6] != '-' && c[6] != '')
 			f[c[0]] = c[6];
-	}
 	return f;
 }
 
@@ -1225,17 +1238,16 @@ function parse_key_forms(out) {
 function key_text_field(f) {
 	if (f == null || f == '-' || f == '')
 		return null;
-	return replace(f, /\\(.)/g, (m, c) => (c == 'n') ? '\n' : (c == 'f') ? '\f' : (c == 't') ? '\t' : (c == 'r') ? '\r' : c);
+	return (index(f, '\\') < 0) ? f : replace(f, /\\(.)/g, (m, c) => (c == 'n') ? '\n' : (c == 'f') ? '\f' : (c == 't') ? '\t' : (c == 'r') ? '\r' : c);
 }
 
 function parse_key_texts(out) {
-	const lines = split(out ?? '', '\n');
-	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+	const rows = rows_of(out);
+	if (!rows)
 		return null;
 	const texts = {}, defs = {};
-	for (let i = 1; i < length(lines); i++) {
-		const c = split(lines[i], '\t');
-		if (length(c) >= 14 && match(c[0], KEY_FORMS_KEY_RE)) {
+	for (let c in rows) {
+		if (length(c) >= 14 && key_row(c)) {
 			const d = key_text_field(c[10]);
 			if (d != null)
 				texts[c[0]] = d;
@@ -1249,13 +1261,12 @@ function parse_key_texts(out) {
 // `config_onu keys` output -> the identity's tables { groups, cells, facts }, or null without the header or with
 // a row of a kind this reader does not know
 function parse_key_profile(out) {
-	const lines = split(out ?? '', '\n');
-	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+	const rows = rows_of(out);
+	if (!rows)
 		return null;
 	const groups = [], cells = [], facts = [], by = {}, bitrows = [];
-	for (let i = 1; i < length(lines); i++) {
-		const c = split(lines[i], '\t');
-		if (lines[i] == '' || match(c[0], KEY_FORMS_KEY_RE))
+	for (let c in rows) {
+		if (key_row(c))
 			continue;
 		if (c[0] == 'group' && length(c) >= 4)
 			push(groups, { id: c[1], title: key_text_field(c[2]), lead: key_text_field(c[3]) });
@@ -1282,11 +1293,12 @@ function parse_key_profile(out) {
 	return { groups: groups, cells: cells, facts: facts };
 }
 
-// exec_argv's answer { rc, out, timed_out } -> the forms of a whole table, or null
+// exec_argv's answer { rc, out, timed_out } -> the rows of a whole table, or null; and its forms
+const key_whole_rows = (r) => (r == null || r.rc !== 0 || r.timed_out || type(r.out) != 'string' || substr(r.out, -1) != '\n') ?
+	null : key_rows(r.out);
 function key_forms_answer(r) {
-	if (r == null || r.rc !== 0 || r.timed_out || type(r.out) != 'string' || substr(r.out, -1) != '\n')
-		return null;
-	return parse_key_forms(r.out);
+	const rows = key_whole_rows(r);
+	return rows ? parse_key_forms(rows) : null;
 }
 
 // KEY-FORMS-GLUE
@@ -1295,12 +1307,11 @@ function key_forms_answer(r) {
 const KEY_FORMS_CO = BIN_CONFIG_ONU;
 function key_forms() {
 	const t = rpc_cache_text('key_forms', [ KEY_FORMS_CO ], () => {
-		const r = exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 });
-		const forms = key_forms_answer(r);
-		if (forms == null)
+		const rows = key_whole_rows(exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 }));
+		if (rows == null)
 			return null;
-		const x = parse_key_texts(r.out);
-		return sprintf('%J', { forms: forms, texts: x ? x.texts : null, defs: x ? x.defs : null, profile: parse_key_profile(r.out) });
+		const x = parse_key_texts(rows);
+		return sprintf('%J', { forms: parse_key_forms(rows), texts: x.texts, defs: x.defs, profile: parse_key_profile(rows) });
 	});
 	return jparse(t) ?? { forms: null, texts: null, defs: null, profile: null };
 }
@@ -2541,7 +2552,10 @@ function mib_refresh() {
 // (templates carry no value of this unit): kept by the RPC-CACHE block under their identities; the saved option and the template
 // in use are read at every call. Every pattern is compiled once, here (a regular expression written inside a function is
 // compiled again at each evaluation: once per line), and only a line's first four tokens are split off.
+// The list of the image's own files is made when the image is built (gpon-stack-config's mib_templates.uc runs this block) and
+// read as it is while the unit has changed none of them: MIB_CHANGED is where the overlay holds what it changed
 const MIB_DIR = '/etc/mibs/';
+const MIB_BUILT = '/usr/share/omci-ng/mib_templates.json', MIB_CHANGED = '/overlay/upper/etc/mibs';
 const MIB_AUTO = { 'data_1g_8q_us1280_ds512.ini': 'pptp', 'data_1v_8q.ini': 'veip' };
 const MIB_TPL_INI_RE = /\.ini$/, MIB_TPL_WS_RE = /[ \t]+/, MIB_TPL_HEX_RE = /^0[xX][0-9a-fA-F]+$/, MIB_TPL_DEC_RE = /^[0-9]+$/;
 const MIB_TPL_SP_RE = /\\s/g, MIB_TPL_QUOTE_RE = /^["']|["']$/g, MIB_TPL_NULS_RE = /(\\0)+$/, MIB_TPL_NUL_RE = /\\0/g;
@@ -2594,8 +2608,9 @@ function mib_tpl_parse(file, text) {
 }
 
 function mib_templates() {
-	const names = sort(filter(lsdir(MIB_DIR) ?? [], (n) => match(n, MIB_TPL_INI_RE)));
-	const t = rpc_cache_text('mib_templates', [ MIB_DIR, ...map(names, (n) => MIB_DIR + n) ], () => {
+	const built = !lstat(MIB_CHANGED) ? readfile(MIB_BUILT) : null;
+	const names = built ? [] : sort(filter(lsdir(MIB_DIR) ?? [], (n) => match(n, MIB_TPL_INI_RE)));
+	const t = built ?? rpc_cache_text('mib_templates', [ MIB_DIR, ...map(names, (n) => MIB_DIR + n) ], () => {
 		const list = [];
 		for (let n in names) {
 			const x = readfile(MIB_DIR + n);
@@ -2745,11 +2760,23 @@ function flash_map(...a) {
 function flash_part(...a) {
 	return tools_call('flash_part', a);
 }
+function flash_start(...a) {
+	return tools_call('flash_start', a);
+}
+function flash_start_plan(...a) {
+	return tools_call('flash_start_plan', a);
+}
 function flash_test_call(...a) {
 	return tools_call('flash_test_call', a);
 }
 function flash_test_status(...a) {
 	return tools_call('flash_test_status', a);
+}
+function flash_upgrade_plan(...a) {
+	return tools_call('flash_upgrade_plan', a);
+}
+function flash_upgrade_start(...a) {
+	return tools_call('flash_upgrade_start', a);
 }
 function goi_decode(...a) {
 	return tools_call('goi_decode', a);
@@ -3011,20 +3038,15 @@ const methods = {
 			// a permanent commit carries its confirm word like every other erase / commit method
 			if ((req.args ?? {}).confirm !== 'switch')
 				return { ok: false, error: 'confirm must be "switch"' };
-			const s = slot_state();
-			if (!s.flash)
-				return { ok: false, error: 'running from RAM, not from a flash partition' };
-			if (s.single)
-				return { ok: false, error: 'this module has one flash slot (the single-slot layout)' };
-			if (!s.other_ok)
-				return { ok: false, error: sprintf('%s is not a bootable image (%s)', s.other ?? 'the other partition', s.other_reason ?? s.other_kind) };
-			// config_onu switch refuses (rc 1) while a copy, a layout change or a flash test holds the slots
-			const sw = exec_argv(BIN_CONFIG_ONU, [ 'switch' ], { secs: 15 });
-			if (sw.rc == 1)
-				return { ok: false, error: 'a flash job (a copy, a slot size change or a flash test) is running; try again when it has finished' };
-			const env = envmap(exec_argv('/usr/sbin/fw_printenv', [ 'committed_image' ], { secs: 5 }).out);
-			const committed = (env.committed_image != null) ? 'image' + env.committed_image : null;
-			return (committed == s.other) ? { ok: true, committed: committed } : { ok: false, error: sprintf('the switch did not take effect: %s still starts', committed ?? 'the same partition') };
+			// flash_map judges the other slot (marked valid, a firmware that can start, no flash job, nothing waiting for a restart),
+			// writes the boot setting and reads it back
+			const r = omng_doc(BIN_OMNG, [ 'flash_map', 'start', 'run', '--go', '--settings', 'own', '--json' ], 'flash_map', 30);
+			const job = r.d?.flash_map?.job;
+			if (type(job) != 'object')
+				return { ok: false, error: r.timed_out ? 'the module did not answer in time' : 'the change could not be made' };
+			if (r.rc != 0)
+				return { ok: false, error: job.refused?.[0]?.text ?? job.error ?? 'the change could not be made' };
+			return { ok: true, committed: 'image' + job.target };
 		}
 	},
 
@@ -3374,6 +3396,22 @@ const methods = {
 	flash_layout_start: {
 		args: { boundary_kib: 0, factory: false, single: false, confirm: 'confirm' },
 		call: function(req) { return flash_layout_start(req.args ?? {}); }
+	},
+	flash_upgrade_plan: {
+		args: { settings: true, replace_other: false },
+		call: function(req) { return flash_upgrade_plan(req.args ?? {}); }
+	},
+	flash_upgrade_start: {
+		args: { confirm: 'confirm', settings: true, replace_other: false },
+		call: function(req) { return flash_upgrade_start(req.args ?? {}); }
+	},
+	flash_start_plan: {
+		args: { settings: 'today' },
+		call: function(req) { return flash_start_plan((req.args ?? {}).settings); }
+	},
+	flash_start: {
+		args: { confirm: 'confirm', settings: 'today' },
+		call: function(req) { const a = req.args ?? {}; return flash_start(a.confirm, a.settings); }
 	},
 	flash_job_status: { call: function() { return flash_job_status(); } },
 	flash_backup_plan: { call: function() { return flash_backup_plan(); } },

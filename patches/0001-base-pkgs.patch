@@ -50,12 +50,87 @@ index 19451a6a7e5b9f44d9f6c8259e18afaf09a08a9e..cb488d02bcc9ff03cc27ce00b3ba919f
  
  	rm -f $(1)/etc/uci-defaults/13_fix-group-user
  	rm -f $(1)/sbin/pkg_check
+diff --git a/package/base-files/files/etc/board.d/99-default_network b/package/base-files/files/etc/board.d/99-default_network
+index 49d2a3b3544b07ea044097516d32235c7872b24a..68e6f7cc58f0ec30a7d942b44ddd5ea529570d52 100644
+--- a/package/base-files/files/etc/board.d/99-default_network
++++ b/package/base-files/files/etc/board.d/99-default_network
+@@ -2,6 +2,9 @@
+ # Copyright (C) 2013-2015 OpenWrt.org
+ #
+ 
++# a script before this one has set the network up
++grep -qs '^	"network": {' "$CFG" && exit 0
++
+ . /lib/functions/uci-defaults.sh
+ 
+ board_config_update
 diff --git a/package/base-files/files/etc/init.d/boot b/package/base-files/files/etc/init.d/boot
-index ec52b495b4a0564f72bf6651ee42a096747dde37..121b01e5b92263161fc4e74112671f4a2d2013a1 100755
+index ec52b495b4a0564f72bf6651ee42a096747dde37..64d9f6d8f20999e9ce6494c00225a63b3472d288 100755
 --- a/package/base-files/files/etc/init.d/boot
 +++ b/package/base-files/files/etc/init.d/boot
-@@ -44,10 +44,9 @@ boot() {
- 	[ "$FAILSAFE" = "true" ] && touch /tmp/.failsafe
+@@ -2,56 +2,50 @@
+ # Copyright (C) 2006-2011 OpenWrt.org
+ 
+ START=10
+-STOP=90
+-
+-uci_apply_defaults() {
+-	. /lib/functions/system.sh
+-
+-	cd /etc/uci-defaults || return 0
+-	files="$(ls)"
+-	[ -z "$files" ] && return 0
+-	applied=""
+-	for file in $files; do
+-		( . "./$(basename $file)" ) && applied="$applied $file"
+-	done
+-	uci commit
+-	sync
+-	rm -f $applied
+-}
+ 
+ boot() {
+ 	[ -f /proc/mounts ] || /sbin/mount_root
+ 
+-	mkdir -p /var/lock
++	# one program for several paths, and the shell itself where it can: each program costs the start about ten milliseconds
++	local nodev fs known=" "
++	mkdir -p /var/lock /var/log /var/run /var/state /var/tmp /tmp/.uci /tmp/resolv.conf.d
+ 	chmod 1777 /var/lock
+-	mkdir -p /var/log
+-	mkdir -p /var/run
+-	ln -s /var/run /run
+-	ln -s /var/lock /run/lock
+-	mkdir -p /var/state
+-	mkdir -p /var/tmp
+-	mkdir -p /tmp/.uci
+ 	chmod 0700 /tmp/.uci
+-	touch /var/log/wtmp
+-	touch /var/log/lastlog
+-	mkdir -p /tmp/resolv.conf.d
+-	touch /tmp/resolv.conf.d/resolv.conf.auto
++	[ -L /run ] || ln -s /var/run /run
++	ln -s /var/lock /run/lock
++	: >> /var/log/wtmp
++	: >> /var/log/lastlog
++	: >> /tmp/resolv.conf.d/resolv.conf.auto
+ 	ln -sf resolv.conf.auto /tmp/resolv.conf.d/resolv.conf
+ 	ln -sf /tmp/resolv.conf.d/resolv.conf /tmp/resolv.conf
+-	grep -q debugfs /proc/filesystems && /bin/mount -o nosuid,nodev,noexec,noatime -t debugfs debugfs /sys/kernel/debug
+-	grep -q bpf /proc/filesystems && /bin/mount -o nosuid,nodev,noexec,noatime,mode=0700 -t bpf bpffs /sys/fs/bpf
+-	grep -q pstore /proc/filesystems && /bin/mount -o nosuid,nodev,noexec,noatime -t pstore pstore /sys/fs/pstore
+-	[ "$FAILSAFE" = "true" ] && touch /tmp/.failsafe
++	while read -r nodev fs; do
++		known="$known${fs:-$nodev} "
++	done < /proc/filesystems
++	# (what a script before this one has mounted already is left alone)
++	while read -r nodev fs nodev; do
++		case "$fs" in /sys/kernel/debug) known="${known/ debugfs / }";; esac
++	done < /proc/mounts
++	case "$known" in *" debugfs "*) /bin/mount -o nosuid,nodev,noexec,noatime -t debugfs debugfs /sys/kernel/debug;; esac
++	case "$known" in *" bpf "*) /bin/mount -o nosuid,nodev,noexec,noatime,mode=0700 -t bpf bpffs /sys/fs/bpf;; esac
++	case "$known" in *" pstore "*) /bin/mount -o nosuid,nodev,noexec,noatime -t pstore pstore /sys/fs/pstore;; esac
++	[ "$FAILSAFE" = "true" ] && : >> /tmp/.failsafe
  
  	# update wifi config before additional ieee80211 hotplug events
 -	# get executed because of '/sbin/kmodloader' kmod loading.
@@ -64,8 +139,48 @@ index ec52b495b4a0564f72bf6651ee42a096747dde37..121b01e5b92263161fc4e74112671f4a
 -	/sbin/kmodloader
 +	# no kmodloader: the kernel has no loadable-module support (every driver is linked in)
  
- 	uci_apply_defaults
+-	uci_apply_defaults
++	# the first start of an image: its one-time scripts, the part the PON line needs (the rest: /etc/init.d/system)
++	set -- /etc/uci-defaults/*
++	if [ -e "$1" ]; then
++		. /lib/functions/boot_once.sh
++		boot_once early
++		# without the system service nothing would run the rest (10_disable_services has just carried over what the owner disabled)
++		set -- /etc/rc.d/S??system
++		[ -e "$1" ] || boot_once later
++	fi
  	sync
+ 
+-	# temporary hack until configd exists
+-	/sbin/reload_config
++	# the state of the settings that reload_config compares with is written after the start's own changes to them
++	# (/etc/init.d/gpon_lct, or done)
+ }
+diff --git a/package/base-files/files/etc/init.d/done b/package/base-files/files/etc/init.d/done
+index 77d2721f7d853faff80ad000648396b5da37c52b..f8cff6c686ac9e36f6d72388333c781228d536ba 100755
+--- a/package/base-files/files/etc/init.d/done
++++ b/package/base-files/files/etc/init.d/done
+@@ -7,6 +7,8 @@ boot() {
+ 	rm -f /sysupgrade.tgz && sync
+ 	rm -f /tmp/sysupgrade.tar && sync
+ 
++	[ -f /var/run/config.md5 ] || /sbin/reload_config
++
+ 	# process user commands
+ 	[ -f /etc/rc.local ] && {
+ 		sh /etc/rc.local
+diff --git a/package/base-files/files/etc/init.d/gpio_switch b/package/base-files/files/etc/init.d/gpio_switch
+index 24d790b065c1656bbd03ca34d963b4dda1990d63..549c51eb174364924d3096262670ebc6aa11cc36 100755
+--- a/package/base-files/files/etc/init.d/gpio_switch
++++ b/package/base-files/files/etc/init.d/gpio_switch
+@@ -2,7 +2,6 @@
+ # Copyright (C) 2015 OpenWrt.org
+ 
+ START=94
+-STOP=10
+ USE_PROCD=1
+ 
+ 
 diff --git a/package/base-files/files/etc/init.d/sysctl b/package/base-files/files/etc/init.d/sysctl
 index 4db56444c7c6e1ee9b6e92f8afab41b082799107..637b863e0477a672f445c313c349aaeaf4bc8a48 100755
 --- a/package/base-files/files/etc/init.d/sysctl
@@ -81,6 +196,82 @@ index 4db56444c7c6e1ee9b6e92f8afab41b082799107..637b863e0477a672f445c313c349aaea
  
  apply_defaults() {
  	local mem="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+diff --git a/package/base-files/files/etc/init.d/sysfixtime b/package/base-files/files/etc/init.d/sysfixtime
+index 93f792266aac2248ddb6fe54ccca7ca332f2d53a..ad33ea07f9bb4fbc99c7fe49a17f29505b39f355 100755
+--- a/package/base-files/files/etc/init.d/sysfixtime
++++ b/package/base-files/files/etc/init.d/sysfixtime
+@@ -2,7 +2,6 @@
+ # Copyright (C) 2013-2014 OpenWrt.org
+ 
+ START=00
+-STOP=90
+ 
+ RTC_DEV=/dev/rtc0
+ HWCLOCK=/sbin/hwclock
+@@ -34,10 +33,13 @@ hwclock_save(){
+ 		logger -t sysfixtime "saved '$(date)' to $RTC_DEV"
+ }
+ 
++# the newest file of /etc: every file of the image has one date, the image's own, so one of them stands for all, and beside it
++# only the files this unit wrote (the overlay's) are looked at
+ find_max_time() {
+-	local file newest
++	local file newest dirs="/etc"
+ 
+-	for file in $( find /etc -type f ) ; do
++	[ -d /overlay/upper/etc ] && dirs="/etc/init.d/sysfixtime /overlay/upper/etc"
++	for file in $( find $dirs -type f ) ; do
+ 		[ -z "$newest" -o "$newest" -ot "$file" ] && newest=$file
+ 	done
+ 	[ "$newest" ] && date -r "$newest" +%s
+diff --git a/package/base-files/files/etc/init.d/system b/package/base-files/files/etc/init.d/system
+index cff2d87072f4c5ce959eedfb9cf7607741c644a0..0cd59340e9addf1c9e6ee0cb03914078d4739185 100755
+--- a/package/base-files/files/etc/init.d/system
++++ b/package/base-files/files/etc/init.d/system
+@@ -1,7 +1,10 @@
+ #!/bin/sh /etc/rc.common
+ # Copyright (C) 2014 OpenWrt.org
+ 
+-START=10
++# right after omcid.sh (14, by its name), before the log daemon (15): the PON line does not wait for the host name and the time
++# zone, and nothing that starts earlier reads either. For the same reason most of an image's one-time scripts run here: still before
++# the network and the services that read what they write
++START=14
+ USE_PROCD=1
+ 
+ validate_system_section() {
+@@ -43,3 +46,13 @@ service_triggers() {
+ start_service() {
+ 	reload_service
+ }
++
++boot() {
++	start "$@"
++	# the first start of an image: the one-time scripts the PON line did not wait for
++	set -- /etc/uci-defaults/*
++	if [ -e "$1" ]; then
++		. /lib/functions/boot_once.sh
++		boot_once later
++	fi
++}
+diff --git a/package/base-files/files/etc/init.d/umount b/package/base-files/files/etc/init.d/umount
+index b764ae15829a0b45722de251f0ccd3a098f88c1a..90a14b3534d08009b45ff0b9ab1475fffdc9f86e 100755
+--- a/package/base-files/files/etc/init.d/umount
++++ b/package/base-files/files/etc/init.d/umount
+@@ -8,6 +8,13 @@ restart() {
+ }
+ 
+ stop() {
++	# a restart into the other firmware slot (omng flash_map start): its last act, while the file systems are still there and
++	# every service has been told to stop. This stays the last stop script
++	[ -f /tmp/omci-ng/flash_map/start ] && /usr/sbin/omng flash_map finish
++	# procd ends the programs next. omcid, told so by this note (the uptime, in RAM), leaves the PON line and its services as they
++	# are, and the traffic runs until the driver says goodbye to the OLT, right before the reset
++	read -r up rest < /proc/uptime
++	echo "${up%%.*}" 2>/dev/null > /var/run/omci-ng/upgrade_begins
+ 	sync
+ 	/bin/umount -a -d -r
+ }
 diff --git a/package/base-files/files/etc/profile b/package/base-files/files/etc/profile
 index c4b13fc4287fb5c9cb2c8bb1e69496fbe3d052d2..f87046fb0d84ea0b2f5bf3fc77b10b1236409a0d 100644
 --- a/package/base-files/files/etc/profile
@@ -97,7 +288,7 @@ index c4b13fc4287fb5c9cb2c8bb1e69496fbe3d052d2..f87046fb0d84ea0b2f5bf3fc77b10b12
  
  if grep -Fsq '/ overlay ro,' /proc/mounts ; then
 diff --git a/package/base-files/files/etc/rc.common b/package/base-files/files/etc/rc.common
-index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138ad976fe6 100755
+index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..a77509694e6c0772275f7eb9ac8137f411cb824c 100755
 --- a/package/base-files/files/etc/rc.common
 +++ b/package/base-files/files/etc/rc.common
 @@ -1,12 +1,49 @@
@@ -195,7 +386,13 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  }
  
  ${INIT_TRACE:+set -x}
-@@ -129,7 +166,7 @@ extra_command "enabled" "Check if service is started on boot"
+@@ -125,11 +162,12 @@ extra_command "enabled" "Check if service is started on boot"
+ 	extra_command "info" "Dump procd service info"
+ 
+ 	. $IPKG_INSTROOT/lib/functions/procd.sh
+-	basescript=$(readlink "$initscript")
++	_procd_script_name
++	basescript="$_PROCD_SCRIPT_NAME"
  	rc_procd() {
  		local method="set"
  		[ -n "$2" ] && method="add"
@@ -204,7 +401,7 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  		"$@"
  		procd_close_service "$method"
  	}
-@@ -148,7 +185,7 @@ extra_command "enabled" "Check if service is started on boot"
+@@ -148,7 +186,7 @@ extra_command "enabled" "Check if service is started on boot"
  
  	info() {
  		json_init
@@ -213,7 +410,7 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  		json_add_boolean verbose "1"
  		_procd_ubus_call list
  	}
-@@ -156,7 +193,7 @@ extra_command "enabled" "Check if service is started on boot"
+@@ -156,7 +194,7 @@ extra_command "enabled" "Check if service is started on boot"
  	stop() {
  		procd_lock
  		stop_service "$@"
@@ -222,7 +419,7 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  		if eval "type service_stopped" 2>/dev/null >/dev/null; then
  			service_stopped
  		fi
-@@ -179,7 +216,7 @@ extra_command "enabled" "Check if service is started on boot"
+@@ -179,7 +217,7 @@ extra_command "enabled" "Check if service is started on boot"
  		if eval "type status_service" 2>/dev/null >/dev/null; then
  			status_service "$@"
  		else
@@ -231,6 +428,98 @@ index abf72ea3372fe80b920d0c9a03b3e7d30b1a5ff9..f48cd9dbc53dee7ce387ada307f4c138
  		fi
  	}
  }
+diff --git a/package/base-files/files/etc/uci-defaults/10_migrate-shadow b/package/base-files/files/etc/uci-defaults/10_migrate-shadow
+deleted file mode 100644
+index 481444f35eb6530074de872fd51ee38ab1036cf8..0000000000000000000000000000000000000000
+--- a/package/base-files/files/etc/uci-defaults/10_migrate-shadow
++++ /dev/null
+@@ -1,10 +0,0 @@
+-ppwd="$(sed -ne '/^root:/s/^root:\([^:]*\):.*$/\1/p' /etc/passwd)"
+-spwd="$(sed -ne '/^root:/s/^root:\([^:]*\):.*$/\1/p' /etc/shadow)"
+-
+-if [ -n "${ppwd#[\!x]}" ] && [ -z "${spwd#[\!x]}" ]; then
+-	logger -t migrate-shadow "Moving root password hash into shadow database"
+-	sed -i -e "s:^root\:[^\:]*\::root\:x\::"     /etc/passwd
+-	sed -i -e "s:^root\:[^\:]*\::root\:$ppwd\::" /etc/shadow
+-fi
+-
+-exit 0
+diff --git a/package/base-files/files/etc/uci-defaults/11_network-migrate-bridges b/package/base-files/files/etc/uci-defaults/11_network-migrate-bridges
+deleted file mode 100644
+index 9584c02526bfb0c4ff6506c1415303093896b355..0000000000000000000000000000000000000000
+--- a/package/base-files/files/etc/uci-defaults/11_network-migrate-bridges
++++ /dev/null
+@@ -1,58 +0,0 @@
+-. /lib/functions.sh
+-
+-migrate_ports() {
+-	local config="$1"
+-	local type ports ifname
+-
+-	config_get type "$config" type
+-	[ "$type" != "bridge" ] && return
+-
+-	config_get ports "$config" ports
+-	[ -n "$ports" ] && return
+-
+-	config_get ifname "$config" ifname
+-	[ -z "$ifname" ] && return
+-
+-	for port in $ifname; do
+-		uci add_list network.$config.ports="$port"
+-	done
+-	uci delete network.$config.ifname
+-}
+-
+-migrate_bridge() {
+-	local config="$1"
+-	local type ifname device
+-
+-	config_get type "$config" type
+-	[ "$type" != "bridge" ] && return
+-
+-	config_get ifname "$config" ifname
+-	config_get device "$config" device
+-
+-	# netifd uses the "device" option and ignores the bridge created
+-	# for "type bridge", unless "device" names that bridge itself.
+-	# Creating a bridge without ports would detach the interface.
+-	if [ -z "$ifname" ] && [ -n "$device" ] && [ "$device" != "br-$config" ]; then
+-		uci -q delete network.$config.type
+-		return
+-	fi
+-
+-	uci -q batch <<-EOF
+-		add network device
+-		set network.@device[-1].name='br-$config'
+-		set network.@device[-1].type='bridge'
+-	EOF
+-	for port in $ifname; do
+-		uci add_list network.@device[-1].ports="$port"
+-	done
+-
+-	uci -q batch <<-EOF
+-		delete network.$config.type
+-		delete network.$config.ifname
+-		set network.$config.device='br-$config'
+-	EOF
+-}
+-
+-config_load network
+-config_foreach migrate_ports device
+-config_foreach migrate_bridge interface
+diff --git a/package/base-files/files/etc/uci-defaults/15_migrate-time-zonename b/package/base-files/files/etc/uci-defaults/15_migrate-time-zonename
+deleted file mode 100644
+index 1ac93ea552021eb5430c7d66789ee22cb16e151d..0000000000000000000000000000000000000000
+--- a/package/base-files/files/etc/uci-defaults/15_migrate-time-zonename
++++ /dev/null
+@@ -1,6 +0,0 @@
+-zonename="$(uci -q get system.@system[0].zonename)"
+-case "$zonename" in
+-        *[[:space:]]*) uci set system.@system[0].zonename="${zonename// /_}" ;;
+-esac
+-
+-exit 0
 diff --git a/package/base-files/files/etc/uci-defaults/16_migrate-profile-d b/package/base-files/files/etc/uci-defaults/16_migrate-profile-d
 index b9a184b660d0ff7c0019a0fb8a3252207cbfa59d..ced4e283ac3d8ddc9d92bf02cb80a902f8401763 100644
 --- a/package/base-files/files/etc/uci-defaults/16_migrate-profile-d
@@ -243,6 +532,16 @@ index b9a184b660d0ff7c0019a0fb8a3252207cbfa59d..ced4e283ac3d8ddc9d92bf02cb80a902
  
  [ -f /etc/profile-opkg.backup ] && {
  	mv -f /etc/profile /etc/profile.apk-new
+diff --git a/package/base-files/files/etc/uci-defaults/50-root-passwd b/package/base-files/files/etc/uci-defaults/50-root-passwd
+index f0bb519aece4f488c8c24310ede6d9ec338f8617..a5822bc15aa8950f90a00c779a939ea146ba4a06 100644
+--- a/package/base-files/files/etc/uci-defaults/50-root-passwd
++++ b/package/base-files/files/etc/uci-defaults/50-root-passwd
+@@ -1,3 +1,5 @@
++grep -qs '"credentials"' /etc/board.json || exit 0
++
+ . /usr/share/libubox/jshn.sh
+ 
+ json_init
 diff --git a/package/base-files/files/lib/functions.sh b/package/base-files/files/lib/functions.sh
 index 8ea716bc0fb889299d890f8cf8f433ee64dfcddd..862dc8127bfb7e3c14d9ec13db27e2c3c4c28dec 100644
 --- a/package/base-files/files/lib/functions.sh
@@ -287,6 +586,182 @@ index 8ea716bc0fb889299d890f8cf8f433ee64dfcddd..862dc8127bfb7e3c14d9ec13db27e2c3
  			;;
  		esac
  	fi
+diff --git a/package/base-files/files/lib/preinit/80_mount_root b/package/base-files/files/lib/preinit/80_mount_root
+index 0a819a4c2a1a579c2248e899940497e9888e1fc5..701109b04667523d39cc67150e8b8b678a94c45f 100644
+--- a/package/base-files/files/lib/preinit/80_mount_root
++++ b/package/base-files/files/lib/preinit/80_mount_root
+@@ -1,17 +1,19 @@
+ # Copyright (C) 2006 OpenWrt.org
+ # Copyright (C) 2010 Vertical Communications
+ 
++# the lines of FILE1 whose name, the text before the first colon, FILE2 does not have
+ missing_lines() {
+-	local file1 file2 line
+-	file1="$1"
+-	file2="$2"
+-	oIFS="$IFS"
+-	IFS=":"
+-	while read line; do
+-		set -- $line
+-		grep -q "^$1:" "$file2" || echo "$line"
+-	done < "$file1"
+-	IFS="$oIFS"
++	local name rest names=:
++
++	while IFS=: read -r name rest || [ -n "$name" ]; do
++		names="$names$name:"
++	done < "$2"
++	while IFS= read -r rest; do
++		case "$names" in
++		*":${rest%%:*}:"*) ;;
++		*) echo "$rest" ;;
++		esac
++	done < "$1"
+ }
+ 
+ # Rootfs mount options can be passed by declaring in the kernel
+diff --git a/package/base-files/files/lib/upgrade/common.sh b/package/base-files/files/lib/upgrade/common.sh
+index e88c3c11d11494a0f55d840e15e64bd460effe31..ac94447c7be9ae00fe34fe85d84d64f03b7fc15e 100644
+--- a/package/base-files/files/lib/upgrade/common.sh
++++ b/package/base-files/files/lib/upgrade/common.sh
+@@ -5,34 +5,100 @@ export BACKUP_FILE=sysupgrade.tgz	# file extracted by preinit
+ [ -x /usr/bin/ldd ] || ldd() { LD_TRACE_LOADED_OBJECTS=1 $*; }
+ libs() { ldd $* 2>/dev/null | sed -E 's/(.* => )?(.*) .*/\2/'; }
+ 
++# Copy files into one directory of the ramdisk, with one program for all of them.
++ramfs_copy() { # <directory/> <cp option or ""> [ <file> ... ]
++	local file opt="$2" dir="$RAM_ROOT$1"
++
++	shift 2
++	[ $# -gt 0 ] || return 0
++	[ -d "$dir" ] || mkdir -p "$dir"
++	cp $opt "$@" "$dir" && return 0
++	for file in "$@"; do rm -f "$dir${file##*/}"; done
++	ramfs_failed=1
++}
++
++# Directory by directory: a few programs started for each file made this the
++# longest part of an upgrade's preparation (some 400 of them).
+ install_file() { # <file> [ <file> ... ]
+-	local target dest dir
+-	for file in "$@"; do
+-		if [ -L "$file" ]; then
+-			target="$(readlink -f "$file")"
+-			dest="$RAM_ROOT/$file"
+-			[ ! -f "$dest" ] && {
+-				dir="$(dirname "$dest")"
+-				mkdir -p "$dir"
+-				ln -s "$target" "$dest"
+-			}
+-			file="$target"
+-		fi
+-		dest="$RAM_ROOT/$file"
+-		[ -f "$file" -a ! -f "$dest" ] && {
+-			dir="$(dirname "$dest")"
+-			mkdir -p "$dir"
+-			cp "$file" "$dest"
+-		}
++	local file target dir copy links rest="$*"
++
++	while [ -n "$rest" ]; do
++		set -- $rest
++		dir= rest= copy= links=
++		for file in "$@"; do
++			case "$file" in /*) ;; *) continue ;; esac
++			[ -n "$dir" ] || dir="${file%/*}/"
++			[ "$dir${file##*/}" = "$file" ] || { rest="$rest $file" ; continue ; }
++			[ -L "$RAM_ROOT$file" ] || [ -e "$RAM_ROOT$file" ] && continue
++			if [ ! -L "$file" ]; then
++				[ ! -f "$file" ] || copy="$copy $file"
++			elif [ "$file" -ef /bin/busybox ]; then
++				links="$links $file"
++			else
++				target="$(readlink -f "$file")"
++				mkdir -p "$RAM_ROOT$dir"
++				ln -s "$target" "$RAM_ROOT$file" || ramfs_failed=1
++				rest="$rest $target"
++			fi
++		done
++		ramfs_copy "$dir" "" $copy
++		[ -z "$links" ] || [ -e "$RAM_ROOT/bin/busybox" ] || ramfs_copy /bin/ "" /bin/busybox
++		ramfs_copy "$dir" -P $links
++		for file in $links; do
++			# not by way of another link, which would be missing
++			[ "$RAM_ROOT$file" -ef "$RAM_ROOT/bin/busybox" ] ||
++				ln -sf /bin/busybox "$RAM_ROOT$file" || ramfs_failed=1
++		done
+ 	done
+ }
+ 
+-install_bin() {
+-	local src files
+-	src=$1
+-	files=$1
+-	[ -x "$src" ] && files="$src $(libs $src)"
+-	install_file $files
++install_bin() { # <program> [ <program> ... ]
++	local file bins=
++
++	for file in "$@"; do
++		# busybox itself is always among the programs
++		[ -x "$file" ] && ! { [ -L "$file" ] && [ "$file" -ef /bin/busybox ] ; } && bins="$bins $file"
++	done
++	install_file "$@" $(for file in $bins; do libs "$file"; done)
++}
++
++# Copy what the upgrade runs from once the root file system is gone: sysupgrade
++# does it while the system still runs, and stage2 again only when that failed.
++ramfs_install() {
++	local binary dir bins=
++	local PATH=/usr/sbin:/usr/bin:/sbin:/bin	# not the caller's: a program not found is not copied
++
++	RAMFS_COPY_LOSETUP="$(command -v /usr/sbin/losetup)"
++	RAMFS_COPY_LVM="$(command -v lvm)"
++	[ -e "$RAM_ROOT/.complete" ] && return 0
++	ramfs_failed=
++
++	for binary in \
++		/bin/busybox /bin/ash /bin/sh /bin/mount /bin/umount	\
++		pivot_root mount_root reboot sync kill sleep		\
++		md5sum hexdump cat zcat dd tar gzip			\
++		ls basename find cp mv rm mkdir rmdir mknod touch chmod \
++		'[' printf wc grep awk sed cut sort tail		\
++		mtd partx losetup mkfs.ext4 nandwrite flash_erase	\
++		ubiupdatevol ubiattach ubiblock ubiformat		\
++		ubidetach ubirsvol ubirmvol ubimkvol			\
++		snapshot snapshot_tool date logger			\
++		/usr/sbin/fw_printenv /usr/bin/fwtool			\
++		$RAMFS_COPY_LOSETUP $RAMFS_COPY_LVM			\
++		$RAMFS_COPY_BIN
++	do
++		case "$binary" in /*) bins="$bins $binary" ; continue ;; esac
++		for dir in /usr/sbin /usr/bin /sbin /bin; do
++			[ -x "$dir/$binary" ] && { bins="$bins $dir/$binary" ; break ; }
++		done
++	done
++	install_bin $bins
++	install_file /etc/resolv.conf /lib/*.sh /lib/functions/*.sh	\
++		/lib/upgrade/*.sh /lib/upgrade/do_stage2 		\
++		/usr/share/libubox/jshn.sh /usr/sbin/fw_setenv		\
++		/etc/fw_env.config $RAMFS_COPY_DATA
++
++	[ -n "$ramfs_failed" ] || touch "$RAM_ROOT/.complete"
+ }
+ 
+ run_hooks() {
+diff --git a/package/base-files/files/lib/upgrade/do_stage2 b/package/base-files/files/lib/upgrade/do_stage2
+index 0e3244574353c8a5c25415ccb3a7a0b3530caca6..12c76cff59cbe63757bd6bf2093887eb999e7f2b 100755
+--- a/package/base-files/files/lib/upgrade/do_stage2
++++ b/package/base-files/files/lib/upgrade/do_stage2
+@@ -16,8 +16,6 @@ if [ -n "$UPGRADE_BACKUP" ] && type 'platform_copy_config' >/dev/null 2>/dev/nul
+ fi
+ 
+ v "Upgrade completed"
+-sleep 1
+-
+ v "Rebooting system..."
+ umount -a
+ reboot -f
 diff --git a/package/base-files/files/lib/upgrade/keep.d/base-files-essential b/package/base-files/files/lib/upgrade/keep.d/base-files-essential
 index 76abf070c6011e633c636cf1693c6b44511e623e..769cadcdc4f8629ba285227d3b2a3836081a14f8 100644
 --- a/package/base-files/files/lib/upgrade/keep.d/base-files-essential
@@ -301,6 +776,400 @@ index 76abf070c6011e633c636cf1693c6b44511e623e..769cadcdc4f8629ba285227d3b2a3836
  /etc/group
  /etc/passwd
  /etc/shadow
+diff --git a/package/base-files/files/lib/upgrade/stage2 b/package/base-files/files/lib/upgrade/stage2
+index 5ce0b3549cf68d523bab774e01841044fd558c19..7f44f5a592023638d8005d961fd3a58192dbab0b 100755
+--- a/package/base-files/files/lib/upgrade/stage2
++++ b/package/base-files/files/lib/upgrade/stage2
+@@ -33,31 +33,7 @@ supivot() { # <new_root> <old_root>
+ }
+ 
+ switch_to_ramfs() {
+-	RAMFS_COPY_LOSETUP="$(command -v /usr/sbin/losetup)"
+-	RAMFS_COPY_LVM="$(command -v lvm)"
+-
+-	for binary in \
+-		/bin/busybox /bin/ash /bin/sh /bin/mount /bin/umount	\
+-		pivot_root mount_root reboot sync kill sleep		\
+-		md5sum hexdump cat zcat dd tar gzip			\
+-		ls basename find cp mv rm mkdir rmdir mknod touch chmod \
+-		'[' printf wc grep awk sed cut sort tail		\
+-		mtd partx losetup mkfs.ext4 nandwrite flash_erase	\
+-		ubiupdatevol ubiattach ubiblock ubiformat		\
+-		ubidetach ubirsvol ubirmvol ubimkvol			\
+-		snapshot snapshot_tool date logger			\
+-		/usr/sbin/fw_printenv /usr/bin/fwtool			\
+-		$RAMFS_COPY_LOSETUP $RAMFS_COPY_LVM			\
+-		$RAMFS_COPY_BIN
+-	do
+-		local file="$(command -v "$binary" 2>/dev/null)"
+-		[ -n "$file" ] && install_bin "$file"
+-	done
+-	install_file /etc/resolv.conf /lib/*.sh /lib/functions/*.sh	\
+-		/lib/upgrade/*.sh /lib/upgrade/do_stage2 		\
+-		/usr/share/libubox/jshn.sh /usr/sbin/fw_setenv		\
+-		/etc/fw_env.config $RAMFS_COPY_DATA
+-
++	ramfs_install
+ 	mkdir -p $RAM_ROOT/var/lock
+ 
+ 	[ -L "/lib64" ] && ln -s /lib $RAM_ROOT/lib64
+@@ -86,81 +62,125 @@ switch_to_ramfs() {
+ 	}
+ }
+ 
+-kill_remaining() { # [ <signal> [ <loop> ] ]
+-	local loop_limit=10
++# Sets $remaining to the processes that could still be at work: all but PID 1,
++# our parent, ourself, our children and the kernel's own threads.
++# A process inside a flash erase or write does not exit before that call has
++# returned, whatever signal it got. A zombie has exited: its files are closed and
++# its calls returned. With more than one thread only its first one has, and
++# another may still be inside a write. What cannot be read counts as remaining,
++# and so does a list of processes that this one is not on.
++find_remaining() {
++	local stat pid rest listed=
+ 
+-	local sig="${1:-TERM}"
+-	local loop="${2:-0}"
+-	local run=true
+-	local stat
+-	local proc_ppid=$(cut -d' ' -f4  /proc/$$/stat)
++	remaining=
++	for stat in /proc/[0-9]*/stat; do
++		pid="${stat#/proc/}" ; pid="${pid%/stat}"
++		case "$pid" in
++			$$) listed=1 ; continue ;;
++			1|$PPID|*[!0-9]*) continue ;;
++		esac
+ 
+-	v "Sending $sig to remaining processes ..."
+-
+-	while $run; do
+-		run=false
+-		for stat in /proc/[0-9]*/stat; do
+-			[ -f "$stat" ] || continue
+-
+-			local pid name state ppid rest
+-			read pid rest < $stat
+-			name="${rest#\(}" ; rest="${name##*\) }" ; name="${name%\)*}"
+-			set -- $rest ; state="$1" ; ppid="$2"
+-
+-			# Skip PID1, our parent, ourself and our children
+-			[ $pid -ne 1 -a $pid -ne $proc_ppid -a $pid -ne $$ -a $ppid -ne $$ ] || continue
+-
+-			[ -f "/proc/$pid/cmdline" ] || continue
+-
+-			local cmdline
+-			read cmdline < /proc/$pid/cmdline
+-
+-			# Skip kernel threads
+-			[ -n "$cmdline" ] || continue
+-
+-			v "Sending signal $sig to $name ($pid)"
+-			kill -$sig $pid 2>/dev/null
+-
+-			[ $loop -eq 1 ] && sleep 2 && run=true
+-		done
+-
+-		let loop_limit--
+-		[ $loop_limit -eq 0 ] && {
+-			v "Failed to kill all processes."
+-			exit 1
++		rest=
++		read -r rest 2>/dev/null < "$stat"
++		[ -n "$rest" ] || {
++			[ -e "$stat" ] && remaining="$remaining $pid"
++			continue
+ 		}
++
++		# "pid (name) state ppid ...": the name may hold spaces and parentheses
++		set -- ${rest##*\) }
++		# $1 state, $2 parent, $7 flags (0x200000: a kernel thread), $18 threads
++		[ $# -ge 18 ] && {
++			[ $2 -ne $$ ] || continue
++			[ $(($7 & 0x200000)) -eq 0 ] || continue
++			case "$1" in [ZX]) [ ${18} -gt 1 ] || continue ;; esac
++		}
++		remaining="$remaining $pid"
++	done
++	[ -n "$listed" ] || remaining="$remaining unknown"
++}
++
++# Go on as soon as no process remains; fail when one still does after <seconds>.
++wait_remaining() { # <seconds>
++	local start now _r
++
++	read -r start _r < /proc/uptime
++	while find_remaining; [ -n "$remaining" ]; do
++		read -r now _r < /proc/uptime
++		[ $((${now%.*}${now#*.} - ${start%.*}${start#*.})) -lt $(($1 * 100)) ] || return 1
++		sleep 0.1
++	done
++}
++
++# A write of the boot loader's environment is a row of calls: erase, program, the
++# checksum last. A signal that ends the writer between two of them leaves the copy
++# it was writing invalid, and a board that keeps a single copy without any. Every
++# writer holds this lock for all of the write, so the signals are sent while we
++# hold it. A write takes a few seconds at most: after ten the holder hangs, and we
++# go on without the lock, for good.
++env_lock() {
++	local start now _r lock=/var/lock/fw_printenv.lock
++
++	mkdir -p "${lock%/*}"
++	# without the file no program can hold the lock
++	true 2>/dev/null >> "$lock" || return 0
++	exec 8>> "$lock"
++
++	read -r start _r < /proc/uptime
++	while ! flock -n 8; do
++		[ -z "$env_lock_given_up" ] || return 0
++		read -r now _r < /proc/uptime
++		[ $((${now%.*}${now#*.} - ${start%.*}${start#*.})) -lt 1000 ] || {
++			v "$lock is still held, going on without it."
++			env_lock_given_up=1
++		}
++		sleep 0.1
++	done
++}
++
++env_unlock() {
++	exec 8>&-
++}
++
++kill_remaining() { # <signal>
++	local pid name
++
++	v "Sending $1 to remaining processes ..."
++
++	find_remaining
++	for pid in $remaining; do
++		name=
++		read -r name 2>/dev/null < /proc/$pid/comm
++		v "Sending signal $1 to $name ($pid)"
++		kill -$1 $pid 2>/dev/null
+ 	done
+ }
+ 
+ indicate_upgrade
+ 
+-while read -r a b c; do
+-	case "$a" in
+-		MemT*) mem="$b" ;; esac
+-done < /proc/meminfo
+-
+-[ "$mem" -gt 32768 ] && \
+-	skip_services="dnsmasq log network"
+-for service in /etc/init.d/*; do
+-	service=${service##*/}
+-
+-	case " $skip_services " in
+-		*" $service "*) continue ;; esac
+-
+-	ubus call service delete '{ "name": "'"$service"'" }' 2>/dev/null
+-done
+-
++env_lock
+ killall -9 telnetd 2>/dev/null
+ killall -9 dropbear 2>/dev/null
+ killall -9 ash 2>/dev/null
++killall -9 ntpd 2>/dev/null	# deaf to SIGTERM while it looks a server's name up; it stores nothing
+ 
++# The flash is written next, so nothing may be left that could be inside a write
++# of its own. Each wait ends when that is so, and otherwise lasts as long as given.
+ kill_remaining TERM
+-sleep 4
+-kill_remaining KILL 1
+-
+-sleep 6
+-
+-echo 3 > /proc/sys/vm/drop_caches
++# a program that stores something when it is told to stop still can
++env_unlock
++wait_remaining 4 || {
++	for loop in 1 2 3 4 5 6 7 8 9 10; do
++		env_lock
++		kill_remaining KILL
++		env_unlock
++		wait_remaining 2 && break
++	done
++	[ -z "$remaining" ] || {
++		v "Failed to kill all processes."
++		exit 1
++	}
++}
+ 
+ if [ -n "$IMAGE" ] && type 'platform_pre_upgrade' >/dev/null 2>/dev/null; then
+ 	platform_pre_upgrade "$IMAGE"
+diff --git a/package/base-files/files/sbin/sysupgrade b/package/base-files/files/sbin/sysupgrade
+index d435ad28917e1f216152c2e2e16f467bbafa7d62..a6c7dbbd6a97f29799eefa22aa078af5299b7a07 100755
+--- a/package/base-files/files/sbin/sysupgrade
++++ b/package/base-files/files/sbin/sysupgrade
+@@ -19,6 +19,7 @@ SAVE_INSTALLED_PKGS=0
+ SKIP_UNCHANGED=0
+ CONF_IMAGE=
+ CONF_BACKUP_LIST=0
++BACKUP_WEB_KEY=0
+ CONF_BACKUP=
+ CONF_RESTORE=
+ USE_CURR_PART=0
+@@ -51,6 +52,7 @@ while [ -n "$1" ]; do
+ 		-k) SAVE_INSTALLED_PKGS=1;;
+ 		-u) SKIP_UNCHANGED=1;;
+ 		-b|--create-backup) CONF_BACKUP="$2" NEED_IMAGE=1; shift;;
++		--with-web-key) BACKUP_WEB_KEY=1;;
+ 		-r|--restore-backup) CONF_RESTORE="$2" NEED_IMAGE=1; shift;;
+ 		-l|--list-backup) CONF_BACKUP_LIST=1;;
+ 		-f) CONF_IMAGE="$2"; shift;;
+@@ -106,6 +108,10 @@ backup-command:
+ 	             create .tar.gz of files specified in sysupgrade.conf
+ 	             then exit. Does not flash an image. If file is '-',
+ 	             i.e. stdout, verbosity is set to 0 (i.e. quiet).
++	             The web server's private key is left out: the archive may
++	             leave this device or go to another one.
++	--with-web-key
++	             with -b: the key too (for this device's other firmware)
+ 	-r | --restore-backup <file>
+ 	             restore a .tar.gz created with sysupgrade -b
+ 	             then exit. Does not flash an image. If file is '-',
+@@ -150,21 +156,63 @@ list_conffiles() {
+ 			conffiles == 1 { print }
+ 		' /usr/lib/opkg/status
+ 	elif [ -d /lib/apk/packages ]; then
+-		conffiles=""
+-		for file in $(find /lib/apk/packages -name "*.conffiles_static" -type f); do
+-			conffiles="$(echo -e "$(cat $file)\n$conffiles")"
+-		done
+-		echo "$conffiles"
++		find /lib/apk/packages -name "*.conffiles_static" -type f -exec awk 1 {} +
+ 	fi
+ }
+ 
++# The init scripts that are not enabled, one name per line. A script says where its
++# links are with START= and STOP=; the usual form, a number at the start of a line,
++# is read here for all of them at once. Any other script is asked.
++list_disabled_services() {
++	awk '
++		FNR == 1 { name[++n] = FILENAME }
++		FNR == 1 && !/^#! *\/bin\/sh  *\/etc\/rc\.common *$/ { ask[n] = 1 }
++		/^[ \t]*#/ { next }
++		/^(\.|source)[ \t]/ || /^[^ \t].*[ \t;&|](\.|source)[ \t]+["$\/]/ { ask[n] = 1 }
++		/(^|[^a-zA-Z0-9_])enabled[ \t]*\(/ { ask[n] = 1 }
++		/(^|[^a-zA-Z0-9_])(START|STOP)=/ {
++			if (!match($0, /^(START|STOP)=[0-9]+[ \t]*$/)) { ask[n] = 1; next }
++			split($0, v, /[= \t]/)
++			if (v[1] == "START") start[n] = v[2]; else stop[n] = v[2]
++		}
++		END {
++			for (i = 1; i <= n; i++)
++				print name[i], ask[i] ? "ask" : "links", start[i] == "" ? "-" : start[i], stop[i] == "" ? "-" : stop[i]
++		}
++	' /etc/init.d/* | while read -r service how start stop; do
++		if [ "$how" = links ] && [ -x "$service" ]; then
++			{ [ "$start" = - ] || [ -L "/etc/rc.d/S$start${service##*/}" ]; } &&
++			{ [ "$stop" = - ] || [ -L "/etc/rc.d/K$stop${service##*/}" ]; } && continue
++		else
++			$service enabled >/dev/null 2>&1 </dev/null && continue
++		fi
++		echo "$service"
++	done
++}
++
+ list_changed_conffiles() {
+ 	# Cannot handle spaces in filenames - but opkg cannot either...
+-	list_conffiles | while read file csum; do
+-		[ -r "$file" ] || continue
++	local list="$(list_conffiles | while read file csum; do
++		[ -r "$file" ] && echo "$file $csum"
++	done)"
++	[ -n "$list" ] || return 0
+ 
+-		echo "${csum}  ${file}" | busybox sha256sum -sc - || echo "$file"
+-	done
++	# One checksum run for all files. Those without the recorded checksum are
++	# listed, and so is what has none, like a directory.
++	{
++		echo "$list"
++		echo
++		busybox sha256sum $(echo "$list" | cut -d ' ' -f 1) 2>/dev/null
++	} | awk '
++		!sums && !NF { sums = 1; next }
++		!sums { file[n++] = $1; want[n - 1] = $2; next }
++		{ have[$2] = $1 }
++		END {
++			for (i = 0; i < n; i++)
++				if (want[i] == "" || have[file[i]] != want[i])
++					print file[i]
++		}
++	'
+ }
+ 
+ list_static_conffiles() {
+@@ -277,6 +325,8 @@ create_backup_archive() {
+ 		return 0
+ 	}
+ 	run_hooks "$CONFFILES" $sysupgrade_init_conffiles
++	# an upgrade keeps the web server's key; an archive that may leave this device does not carry it
++	[ -z "$CONF_BACKUP" -o "$BACKUP_WEB_KEY" = 1 ] || sed -i -e '\,^/etc/uhttpd\.\(key\|crt\)$,d' "$CONFFILES"
+ 	ask_bool 0 "Edit config file list" && vi "$CONFFILES"
+ 
+ 	[ "$conf_tar" != "-" ] || conf_tar=""
+@@ -289,10 +339,8 @@ create_backup_archive() {
+ 		local ret=0
+ 
+ 		if [ $ret -eq 0 ]; then
+-			for service in /etc/init.d/*; do
+-				if ! $service enabled >/dev/null 2>&1; then
++			for service in $(list_disabled_services); do
+ 				disabled="$disabled$service disable\n"
+-				fi
+ 			done
+ 			disabled="$disabled\nexit 0"
+ 			tar_print_member "/etc/uci-defaults/10_disable_services" "$(echo -e $disabled)" "$(date -r /etc/rc.d "+%s")" || ret=1
+@@ -332,7 +380,11 @@ create_backup_archive() {
+ 			awk '{ sub("/+$", ""); while (sub("/[^/]*$", "") && $0 != "") print }' "$CONFFILES" |
+ 				sort -u | while IFS= read -r dir; do
+ 					[ -L "/$dir" ] && continue
+-					printf '%s/*\n' "$(printf '%s' "$dir" | sed 's/[][*?\\]/\\&/g')" |
++					case "$dir" in
++						*[][*?\\]*) pattern="$(printf '%s' "$dir" | sed 's/[][*?\\]/\\&/g')" ;;
++						*) pattern="$dir" ;;
++					esac
++					printf '%s/*\n' "$pattern" |
+ 						busybox tar c -X - -C / "$dir" | head -c -1024 || exit 1
+ 				done || ret=1
+ 		fi
+@@ -457,6 +509,7 @@ if [ $TEST -eq 1 ]; then
+ fi
+ 
+ install_bin /sbin/upgraded
++ramfs_install
+ v "Commencing upgrade. Closing all shell sessions."
+ 
+ if [ -n "$FAILSAFE" ]; then
+@@ -475,11 +528,20 @@ else
+ 	[ $USE_CURR_PART -eq 1 ] && json_add_boolean use_curr_part 1
+ 	json_close_object
+ 
+-	ubus -S call system sysupgrade "$(json_dump)"
++	# procd stops the services next. omcid, told so by this note (the uptime, in RAM), leaves the PON line and its services
++	# as they are, and the traffic runs until the restart
++	request="$(json_dump)"
++	note=/var/run/omci-ng/upgrade_begins
++	read -r up rest < /proc/uptime
++	echo "${up%%.*}" 2>/dev/null > $note
++	ubus -S call system sysupgrade "$request"
+ 	rc=$?
+ 	# procd execs the stage2 upgrader without replying, so a dropped
+ 	# connection (UBUS_STATUS_CONNECTION_FAILED) means the handoff succeeded.
+ 	[ $rc -eq 10 ] && rc=0
+-	[ $rc -ne 0 ] && echo "Firmware upgrade request failed (ubus status $rc)." >&2
++	[ $rc -ne 0 ] && {
++		rm -f $note
++		echo "Firmware upgrade request failed (ubus status $rc)." >&2
++	}
+ 	exit $rc
+ fi
 diff --git a/package/boot/uboot-tools/Makefile b/package/boot/uboot-tools/Makefile
 index a094e279fc47e9d42875b1bc8f998a4743abbab1..01ce571383e791a8227f2952c547ff6b90d8e622 100644
 --- a/package/boot/uboot-tools/Makefile
@@ -315,10 +1184,17 @@ index a094e279fc47e9d42875b1bc8f998a4743abbab1..01ce571383e791a8227f2952c547ff6b
  PKG_SOURCE:=$(PKG_DISTNAME)-$(PKG_VERSION).tar.bz2
  PKG_SOURCE_URL:= \
 diff --git a/package/boot/uboot-tools/uboot-envtools/files/fw_defaults b/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
-index 42558aaa88395494e7a4fdd7b7c8b82df8814c77..e852fbf2377f62a4da64d53c7fafd5160fc9011b 100644
+index 42558aaa88395494e7a4fdd7b7c8b82df8814c77..43d29e53441be6f0099ba721e46288dbe99794bd 100644
 --- a/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
 +++ b/package/boot/uboot-tools/uboot-envtools/files/fw_defaults
-@@ -14,4 +14,10 @@ board_config_update
+@@ -1,3 +1,6 @@
++# no such variable, as on nearly every device: no copy of the whole environment and no pass over the board file
++fw_printenv 2>/dev/null | grep -q '^owrt_' || exit 0
++
+ . /lib/functions/uci-defaults.sh
+ 
+ fw_loadenv
+@@ -14,4 +17,10 @@ board_config_update
  
  board_config_flush
  
@@ -563,7 +1439,7 @@ index 16bda3951300e0d3c7bc76dbb486a2eb8860d427..c6f76a8ca9bef4d00539843130ca45c9
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git
 diff --git a/package/network/config/firewall4/Makefile b/package/network/config/firewall4/Makefile
-index 0987281714b3f53743215436550decfffc5c2a2f..8ea7f76f8ac9b9b2a5faac62dfe1ae4370dc484d 100644
+index 0987281714b3f53743215436550decfffc5c2a2f..72c99388e07d3155a06ae2c74e5561582d35d6ff 100644
 --- a/package/network/config/firewall4/Makefile
 +++ b/package/network/config/firewall4/Makefile
 @@ -5,7 +5,7 @@
@@ -571,23 +1447,202 @@ index 0987281714b3f53743215436550decfffc5c2a2f..8ea7f76f8ac9b9b2a5faac62dfe1ae43
  
  PKG_NAME:=firewall4
 -PKG_RELEASE:=1
-+PKG_RELEASE:=5
++PKG_RELEASE:=6
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index 6848b5f64a1d9fa608b6cc21593d2b7854e0f128..b5c3ab775fbca9bbc9e45719d6f973cf02030300 100644
+index 6848b5f64a1d9fa608b6cc21593d2b7854e0f128..0f7c08ca59fab315a126e33d0e53b88d935c58f4 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
-@@ -1,7 +1,7 @@
+@@ -1,7 +1,9 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=netifd
 -PKG_RELEASE:=1
-+PKG_RELEASE:=3
++PKG_RELEASE:=5
++# the host's jshn, for scripts/netifd-proto-dump.sh
++PKG_BUILD_DEPENDS:=libubox/host
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
+@@ -39,6 +41,12 @@ CMAKE_OPTIONS += \
+ 	-DLIBNL_LIBS=-lnl-tiny \
+ 	-DDEBUG=1
+ 
++# netifd's helpers of the shell handlers, for the packages that install one (scripts/netifd-proto-dump.sh)
++define Build/InstallDev
++	$(INSTALL_DIR) $(1)/usr/share/netifd
++	$(CP) $(PKG_BUILD_DIR)/scripts/utils.sh $(PKG_BUILD_DIR)/scripts/netifd-proto.sh $(1)/usr/share/netifd/
++endef
++
+ define Package/netifd/install
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/netifd $(1)/sbin/
+@@ -48,6 +56,8 @@ define Package/netifd/install
+ 		$(PKG_BUILD_DIR)/scripts/utils.sh \
+ 		$(PKG_BUILD_DIR)/scripts/netifd-proto.sh \
+ 		$(1)/lib/netifd/
++	PATH="$(STAGING_DIR_HOST)/bin:$$$$PATH" $(SCRIPT_DIR)/netifd-proto-dump.sh $(1)/lib/netifd/proto/dhcp.sh $(PKG_BUILD_DIR)/scripts \
++		$(STAGING_DIR)/usr/share/libubox/jshn.sh > $(1)/lib/netifd/proto/dhcp.sh.dump
+ endef
+ 
+ $(eval $(call BuildPackage,netifd))
+diff --git a/package/network/config/netifd/files/etc/hotplug.d/iface/00-netstate b/package/network/config/netifd/files/etc/hotplug.d/iface/00-netstate
+index 71ccb01915aa55a3cce7f865da970dd91799af75..1905a4a280343dba632d5ccd7b96938c650d7a71 100644
+--- a/package/network/config/netifd/files/etc/hotplug.d/iface/00-netstate
++++ b/package/network/config/netifd/files/etc/hotplug.d/iface/00-netstate
+@@ -1,6 +1,11 @@
++# (one program for the four changes uci_toggle_state would start one each for)
+ [ ifup = "$ACTION" ] && {
+-	uci_toggle_state network "$INTERFACE" up 1
+-	[ -n "$DEVICE" ] && {
+-		uci_toggle_state network "$INTERFACE" ifname "$DEVICE"
+-	}
++	{
++		echo "revert network.$INTERFACE.up"
++		echo "set network.$INTERFACE.up=1"
++		[ -n "$DEVICE" ] && {
++			echo "revert network.$INTERFACE.ifname"
++			echo "set network.$INTERFACE.ifname=$DEVICE"
++		}
++	} | /sbin/uci -q ${UCI_CONFIG_DIR:+-c $UCI_CONFIG_DIR} -P /var/state batch
+ }
+diff --git a/package/network/config/netifd/files/etc/init.d/network b/package/network/config/netifd/files/etc/init.d/network
+index 77aee2908dafbe0119ec6465650b99f5470671ab..a5ad2e83edcc95242c7f7fb85c1c8e73f1ab2605 100755
+--- a/package/network/config/netifd/files/etc/init.d/network
++++ b/package/network/config/netifd/files/etc/init.d/network
+@@ -36,10 +36,21 @@ reload_service() {
+ 	return $rv
+ }
+ 
++# A protocol that says goodbye (a PPPoE session, a DHCP lease) does it from a program that netifd started and
++# that ends when it is done: wait until none is left, for a second at most
++wait_for_protocols() {
++	local pid="$(pidof netifd)" i
++
++	for i in 1 2 3 4 5 6 7 8 9 10; do
++		pgrep -P "${pid%% *}" >/dev/null 2>&1 || break
++		sleep 0.1
++	done
++}
++
+ stop_service() {
+ 	[ -x /sbin/wifi ] && /sbin/wifi down
+ 	ifdown -a
+-	sleep 1
++	wait_for_protocols
+ }
+ 
+ validate_netifd_loglevel()
+@@ -48,106 +59,13 @@ validate_netifd_loglevel()
+ 		'netifd_loglevel:uinteger:2'
+ }
+ 
+-validate_atm_bridge_section()
+-{
+-	uci_validate_section network "atm-bridge" "${1}" \
+-		'unit:uinteger:0' \
+-		'vci:range(32, 65535):35' \
+-		'vpi:range(0, 255):8' \
+-		'atmdev:uinteger:0' \
+-		'encaps:or("llc", "vc"):llc' \
+-		'payload:or("bridged", "routed"):bridged'
+-}
+-
+-validate_route_section()
+-{
+-	uci_validate_section network route "${1}" \
+-		'interface:string' \
+-		'target:cidr4' \
+-		'netmask:netmask4' \
+-		'gateway:ip4addr' \
+-		'metric:uinteger' \
+-		'mtu:uinteger' \
+-		'table:or(range(0,65535),string)'
+-}
+-
+-validate_route6_section()
+-{
+-	uci_validate_section network route6 "${1}" \
+-		'interface:string' \
+-		'target:cidr6' \
+-		'gateway:ip6addr' \
+-		'metric:uinteger' \
+-		'mtu:uinteger' \
+-		'table:or(range(0,65535),string)'
+-}
+-
+-validate_rule_section()
+-{
+-	uci_validate_section network rule "${1}" \
+-		'in:string' \
+-		'out:string' \
+-		'src:cidr4' \
+-		'dest:cidr4' \
+-		'tos:range(0,31)' \
+-		'mark:string' \
+-		'invert:bool' \
+-		'lookup:or(range(0,65535),string)' \
+-		'goto:range(0,65535)' \
+-		'action:or("prohibit", "unreachable", "blackhole", "throw")'
+-}
+-
+-validate_rule6_section()
+-{
+-	uci_validate_section network rule6 "${1}" \
+-		'in:string' \
+-		'out:string' \
+-		'src:cidr6' \
+-		'dest:cidr6' \
+-		'tos:range(0,31)' \
+-		'mark:string' \
+-		'invert:bool' \
+-		'lookup:or(range(0,65535),string)' \
+-		'goto:range(0,65535)' \
+-		'action:or("prohibit", "unreachable", "blackhole", "throw")'
+-}
+-
+-validate_switch_section()
+-{
+-	uci_validate_section network switch "${1}" \
+-		'name:string' \
+-		'enable:bool' \
+-		'enable_vlan:bool' \
+-		'reset:bool' \
+-		'ar8xxx_mib_poll_interval:uinteger' \
+-		'ar8xxx_mib_type:range(0,1)'
+-}
+-
+-validate_switch_vlan()
+-{
+-	uci_validate_section network switch_vlan "${1}" \
+-		'device:string' \
+-		'vlan:uinteger' \
+-		'ports:list(ports)'
+-}
+-
+ service_triggers()
+ {
+ 	procd_add_reload_trigger network wireless
+ 	procd_add_reload_data_trigger network-device network-interface bridge-vlan wifi-device wifi-iface
+-
+-	procd_open_validate
+-	validate_atm_bridge_section
+-	validate_route_section
+-	[ -e /proc/sys/net/ipv6 ] && validate_route6_section
+-	validate_rule_section
+-	[ -e /proc/sys/net/ipv6 ] && validate_rule6_section
+-	validate_switch_section
+-	validate_switch_vlan
+-	procd_close_validate
+ }
+ 
+ shutdown() {
+ 	ifdown -a
+-	sleep 1
++	wait_for_protocols
+ }
 diff --git a/package/network/config/netifd/files/etc/init.d/packet_steering b/package/network/config/netifd/files/etc/init.d/packet_steering
 index 5266a931aee6e3a42b31a5e94465e498bcbadd5d..757c2f5b66a9c3b3397aec083531615fb748d1cb 100755
 --- a/package/network/config/netifd/files/etc/init.d/packet_steering
@@ -603,6 +1658,35 @@ index 5266a931aee6e3a42b31a5e94465e498bcbadd5d..757c2f5b66a9c3b3397aec083531615f
  USE_PROCD=1
  
  start_service() {
+diff --git a/package/network/config/netifd/files/etc/uci-defaults/14_migrate-dhcp-release b/package/network/config/netifd/files/etc/uci-defaults/14_migrate-dhcp-release
+deleted file mode 100644
+index f1b384eecc9bb90233bc043bedbdfcd3350ad101..0000000000000000000000000000000000000000
+--- a/package/network/config/netifd/files/etc/uci-defaults/14_migrate-dhcp-release
++++ /dev/null
+@@ -1,23 +0,0 @@
+-. /lib/functions.sh
+-
+-migrate_release() {
+-	local config="$1"
+-	local proto
+-	local release
+-
+-	config_get proto "$config" proto
+-	config_get release "$config" release
+-
+-	[ "$proto" = "dhcp" ] && [ -n "$release" ] && {
+-		norelease="$((!$release))"
+-		uci_set network "$config" norelease "$norelease"
+-		uci_remove network "$config" release
+-	}
+-
+-}
+-
+-config_load network
+-config_foreach migrate_release interface
+-uci commit network
+-
+-exit 0
 diff --git a/package/network/config/netifd/files/lib/netifd/main.uc b/package/network/config/netifd/files/lib/netifd/main.uc
 index 56911347a75d1b85211eecf3cc33d34d93924041..aff9e0587787fa2e42fe1bf4b867d5efa30d91b9 100644
 --- a/package/network/config/netifd/files/lib/netifd/main.uc
@@ -620,6 +1704,96 @@ index 56911347a75d1b85211eecf3cc33d34d93924041..aff9e0587787fa2e42fe1bf4b867d5ef
  }
  
  const proto_module = dirname(sourcepath()) + "/proto.uc";
+diff --git a/package/network/ipv6/odhcp6c/Makefile b/package/network/ipv6/odhcp6c/Makefile
+index caa3d65b31b0c52a3bf4502b463811f788876d19..aa6ece10b4b3a8ba247e2acbd23b3e346973692b 100644
+--- a/package/network/ipv6/odhcp6c/Makefile
++++ b/package/network/ipv6/odhcp6c/Makefile
+@@ -8,7 +8,9 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=odhcp6c
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
++# netifd's helpers and the host's jshn, for scripts/netifd-proto-dump.sh
++PKG_BUILD_DEPENDS:=netifd libubox/host
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcp6c.git
+@@ -41,6 +43,8 @@ define Package/odhcp6c/install
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/odhcp6c $(1)/usr/sbin/
+ 	$(INSTALL_DIR) $(1)/lib/netifd/proto
+ 	$(INSTALL_BIN) ./files/dhcpv6.sh $(1)/lib/netifd/proto/dhcpv6.sh
++	PATH="$(STAGING_DIR_HOST)/bin:$$$$PATH" $(SCRIPT_DIR)/netifd-proto-dump.sh ./files/dhcpv6.sh $(STAGING_DIR)/usr/share/netifd \
++		$(STAGING_DIR)/usr/share/libubox/jshn.sh > $(1)/lib/netifd/proto/dhcpv6.sh.dump
+ 	$(INSTALL_BIN) ./files/dhcpv6.script $(1)/lib/netifd/
+ 	$(INSTALL_DIR) $(1)/etc/odhcp6c.user.d/
+ 	$(INSTALL_CONF) ./files/odhcp6c.user $(1)/etc/
+diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
+index bee73775eaedca91bc507ea606f042e4708ebb16..f4abbf820df94e97de1f30f0ff9b0b47341afb22 100644
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -187,9 +187,6 @@ define Package/dnsmasq/install
+ 	$(INSTALL_DATA) ./files/dnsmasq_acl.json $(1)/usr/share/acl.d/
+ 	$(INSTALL_DIR) $(1)/etc/capabilities
+ 	$(INSTALL_DATA) ./files/dnsmasq.capabilities $(1)/etc/capabilities/dnsmasq.json
+-	$(INSTALL_DIR) $(1)/etc/uci-defaults
+-	$(INSTALL_BIN) ./files/50-dnsmasq-migrate-resolv-conf-auto.sh $(1)/etc/uci-defaults
+-	$(INSTALL_BIN) ./files/50-dnsmasq-migrate-ipset.sh $(1)/etc/uci-defaults
+ endef
+ 
+ Package/dnsmasq-dhcpv6/install = $(Package/dnsmasq/install)
+diff --git a/package/network/services/dnsmasq/files/50-dnsmasq-migrate-ipset.sh b/package/network/services/dnsmasq/files/50-dnsmasq-migrate-ipset.sh
+deleted file mode 100755
+index aba73e7dd48a79c9baf5c993f18c337cd4552928..0000000000000000000000000000000000000000
+--- a/package/network/services/dnsmasq/files/50-dnsmasq-migrate-ipset.sh
++++ /dev/null
+@@ -1,32 +0,0 @@
+-#!/bin/sh
+-
+-ipsets=$(uci -q get dhcp.@dnsmasq[0].ipset)
+-[ -z "$ipsets" ] && exit 0
+-
+-for ipset in $ipsets; do
+-	names=${ipset##*/}
+-	domains=${ipset%/*}
+-
+-	[ -z "$names" ] || [ -z "$domains" ] && continue
+-
+-	uci add dhcp ipset
+-
+-	OLDIFS="$IFS"
+-
+-	IFS=","
+-	for name in $names; do
+-		uci add_list dhcp.@ipset[-1].name="$name"
+-	done
+-
+-	IFS="/"
+-	for domain in ${domains:1}; do
+-		uci add_list dhcp.@ipset[-1].domain="$domain"
+-	done
+-
+-	IFS="$OLDIFS"
+-
+-	uci del_list dhcp.@dnsmasq[0].ipset="$ipset"
+-done
+-
+-uci commit dhcp
+-exit 0
+diff --git a/package/network/services/dnsmasq/files/50-dnsmasq-migrate-resolv-conf-auto.sh b/package/network/services/dnsmasq/files/50-dnsmasq-migrate-resolv-conf-auto.sh
+deleted file mode 100755
+index 480e2df4718505e0f5152d1563878efe9d89b67b..0000000000000000000000000000000000000000
+--- a/package/network/services/dnsmasq/files/50-dnsmasq-migrate-resolv-conf-auto.sh
++++ /dev/null
+@@ -1,8 +0,0 @@
+-#!/bin/sh
+-
+-[ "$(uci get dhcp.@dnsmasq[0].resolvfile)" = "/tmp/resolv.conf.auto" ] && {
+-	uci set dhcp.@dnsmasq[0].resolvfile="/tmp/resolv.conf.d/resolv.conf.auto"
+-	uci commit dhcp
+-}
+-
+-exit 0
 diff --git a/package/network/services/dnsmasq/files/dnsmasq.init b/package/network/services/dnsmasq/files/dnsmasq.init
 index 03f0fa78189cb1445fcc8c1070204fdb620baf63..ef5ae057e3248b99f9e497253ab4c81cf5c8a723 100755
 --- a/package/network/services/dnsmasq/files/dnsmasq.init
@@ -639,8 +1813,33 @@ index 03f0fa78189cb1445fcc8c1070204fdb620baf63..ef5ae057e3248b99f9e497253ab4c81c
  
  USE_PROCD=1
  PROG=/usr/sbin/dnsmasq
+diff --git a/package/network/services/dropbear/Makefile b/package/network/services/dropbear/Makefile
+index 5b194fd67b34eb3cde312205838a1104b255b228..f80f31351cfc23d047d5fcbe55328cfc80223e13 100644
+--- a/package/network/services/dropbear/Makefile
++++ b/package/network/services/dropbear/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=dropbear
+ PKG_VERSION:=2026.95
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
+ PKG_SOURCE_URL:= \
+diff --git a/package/network/services/dropbear/files/dropbear.defaults b/package/network/services/dropbear/files/dropbear.defaults
+index e679bee5db29baa50b38e2d1ca0d382168d24afa..e7e1843e8d4c4b8f3f33ab95667192f043b025be 100644
+--- a/package/network/services/dropbear/files/dropbear.defaults
++++ b/package/network/services/dropbear/files/dropbear.defaults
+@@ -1,5 +1,7 @@
+ [ ! -s /etc/dropbear/authorized_keys ] || exit 0
+ 
++grep -qs '"credentials"' /etc/board.json || exit 0
++
+ . /usr/share/libubox/jshn.sh
+ 
+ json_init
 diff --git a/package/network/services/dropbear/files/dropbear.init b/package/network/services/dropbear/files/dropbear.init
-index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..9091e882b00764aaf0639cb29fb50a6362880cb9 100755
+index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..60f261ed6c8a86e86f2cf1abd5b8799a65df440c 100755
 --- a/package/network/services/dropbear/files/dropbear.init
 +++ b/package/network/services/dropbear/files/dropbear.init
 @@ -2,7 +2,10 @@
@@ -655,6 +1854,115 @@ index 49035adbf5cd5ee5d22f564f0b5b5a285fef7ce7..9091e882b00764aaf0639cb29fb50a63
  STOP=50
  
  USE_PROCD=1
+@@ -11,12 +14,14 @@ NAME=dropbear
+ 
+ extra_command "killclients" "Kill ${NAME} processes except servers and yourself"
+ 
+-# most of time real_stat() will be failing
+-# due to missing "stat" binary (by default)
+-real_stat() { env stat -L "$@" 2>/dev/null ; }
+-dumb_stat() { ls -Ldln "$1" | tr -s '\t ' ' ' ; }
+-stat_perm()  { real_stat -c '%A' "$1" || dumb_stat "$1" | cut -d ' ' -f 1 ; }
+-stat_owner() { real_stat -c '%u' "$1" || dumb_stat "$1" | cut -d ' ' -f 3 ; }
++# owner and permissions from one `ls`, its line split by the shell -> stat_perm, stat_owner
++file_stat()
++{
++	local links rest
++	read -r stat_perm links stat_owner rest <<-EOF
++		$(ls -Ldln "$1")
++	EOF
++}
+ 
+ db_key_quiet() { dropbearkey "$@" </dev/null >/dev/null 2>&1 ; }
+ db_key_types_int() {
+@@ -31,16 +36,21 @@ db_key_types() {
+ # $1 - file name (host key or config)
+ file_verify()
+ {
++	local stat_perm stat_owner
++
+ 	[ -f "$1" ] || return 1
++	file_stat "$1"
+ 	# checking file ownership
+-	[ "$(stat_owner "$1")" = "0" ] || {
++	[ "$stat_owner" = "0" ] || {
+ 		chown 0 "$1"
+-		[ "$(stat_owner "$1")" = "0" ] || return 2
++		file_stat "$1"
++		[ "$stat_owner" = "0" ] || return 2
+ 	}
+ 	# checking file permissions
+-	[ "$(stat_perm "$1")" = "-rw-------" ] || {
++	[ "$stat_perm" = "-rw-------" ] || {
+ 		chmod 0600 "$1"
+-		[ "$(stat_perm "$1")" = "-rw-------" ] || return 3
++		file_stat "$1"
++		[ "$stat_perm" = "-rw-------" ] || return 3
+ 	}
+ 	# file is host key or not?
+ 	# if $2 is empty string - file is "host key"
+@@ -155,7 +165,12 @@ hk_generate_as_needed()
+ # $1 - list with whitespace-separated elements
+ normalize_list()
+ {
+-	printf '%s' "$1" | tr -s ' \r\n\t' ' ' | sed -E 's/^ //;s/ $//'
++	local IFS=$' \t\r\n'
++	set -f
++	set -- $1
++	set +f
++	IFS=' '
++	echo "$*"
+ }
+ 
+ warn_multiple_interfaces()
+@@ -228,7 +243,7 @@ dropbear_instance()
+ 	fi
+ 
+ 	# handle 'DirectInterface'
+-	iface=$(echo "${DirectInterface}" | awk '{print $1}')
++	iface="${DirectInterface%% *}"
+ 	case "${DirectInterface}" in
+ 	*\ *)
+ 		warn_multiple_interfaces DirectInterface "${DirectInterface}"
+@@ -386,7 +401,7 @@ load_interfaces()
+ 	direct_iface=$(normalize_list "${direct_iface}")
+ 	# 'DirectInterface' takes precedence over 'Interface'
+ 	if [ -n "${direct_iface}" ] ; then
+-		iface=$(echo "${direct_iface}" | awk '{print $1}')
++		iface="${direct_iface%% *}"
+ 	else
+ 		config_get iface "$1" Interface
+ 		iface=$(normalize_list "${iface}")
+@@ -426,7 +441,7 @@ service_triggers()
+ 	config_load "${NAME}"
+ 	config_foreach load_interfaces "${NAME}"
+ 
+-	[ -n "${interfaces}" ] && {
++	[ -n "${interfaces// }" ] && {
+ 		local n
+ 		for n in $(printf '%s\n' ${interfaces} | sort -u) ; do
+ 			procd_add_interface_trigger "interface.*" $n /etc/init.d/dropbear reload
+@@ -440,8 +455,18 @@ service_triggers()
+ }
+ 
+ shutdown() {
+-	# close all open connections
+-	killall dropbear
++	# close all open connections. What was running in a session's terminal gets a SIGHUP then,
++	# which must not end it inside a write of the boot loader's environment: the lock such a
++	# program holds for all of the write is ours until the terminals are gone, a second at most.
++	# A write takes less than four seconds; procd has already waited longer for a holder that hangs
++	timeout 4 flock /var/lock/fw_printenv.lock sh -c '
++		killall dropbear
++		for i in 1 2 3 4 5 6 7 8 9 10; do
++			set -- /dev/pts/[0-9]*
++			[ -e "$1" ] || break
++			sleep 0.1
++		done
++	' || killall dropbear
+ }
+ 
+ killclients()
 diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
 index a7b8a80b1ba510e77072d5ff31b86058163e07ac..7872243c0da601e118c47e4ade37a9f49b916270 100644
 --- a/package/network/services/uhttpd/Makefile
@@ -668,11 +1976,49 @@ index a7b8a80b1ba510e77072d5ff31b86058163e07ac..7872243c0da601e118c47e4ade37a9f4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git
+diff --git a/package/network/services/uhttpd/files/uhttpd.config b/package/network/services/uhttpd/files/uhttpd.config
+index 5b1366bfa5b21600b25f58ead85138cdb14eb675..4eb0dec5af6807a65b370768584727fb6cb399e3 100644
+--- a/package/network/services/uhttpd/files/uhttpd.config
++++ b/package/network/services/uhttpd/files/uhttpd.config
+@@ -131,8 +131,10 @@ config uhttpd main
+ # Defaults for automatic certificate and key generation
+ config cert defaults
+ 
+-	# Validity time, 397 days is maximum allowed by CA/Browser forum
+-	option days		397
++	# Validity time. The certificate signs itself, so no browser holds it to a limit of public ones, and nothing makes a new
++	# one when it runs out: ten years. The module has no clock of its own: the certificate begins at the time known at the
++	# first start (the firmware's own date or later), never after the real one
++	option days		3650
+ 
+ 	# key type: rsa or ec
+ 	option key_type		ec
+@@ -142,8 +144,8 @@ config cert defaults
+ 
+ 	# EC curve name
+ 	# Curve names vary between px5g-{wolfssl,mbedtls} and openssl
+-	# P-256 or P-384 are guaranteed to work
+-	option ec_curve		P-384
++	# P-256 or P-384 are guaranteed to work; P-256 costs this processor half as much at every connection
++	option ec_curve		P-256
+ 
+ 	# Location
+ 	option country		ZZ
 diff --git a/package/network/services/uhttpd/files/uhttpd.init b/package/network/services/uhttpd/files/uhttpd.init
-index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..afc81b8c760e3c2f26cbee7e0be704aac240ae07 100755
+index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..1cd5d6f96a5e2c9231bd851d3f78a9fbc1d932d7 100755
 --- a/package/network/services/uhttpd/files/uhttpd.init
 +++ b/package/network/services/uhttpd/files/uhttpd.init
-@@ -49,12 +49,15 @@ generate_keys() {
+@@ -1,7 +1,8 @@
+ #!/bin/sh /etc/rc.common
+ # Copyright (C) 2010 Jo-Philipp Wich
+ 
+-START=50
++# right after rpcd (35), which every page asks: the web interface is what is waited for, before ssh, cron and the rest
++START=36
+ 
+ USE_PROCD=1
+ 
+@@ -49,12 +50,15 @@ generate_keys() {
  
  	# Prefer px5g for certificate generation (existence evaluated last)
  	local GENKEY_CMD=""
@@ -692,7 +2038,19 @@ index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..afc81b8c760e3c2f26cbee7e0be704aa
  		$GENKEY_CMD \
  			-days ${days:-397} -newkey ${KEY_OPTS} -keyout "${UHTTPD_KEY}.new" -out "${UHTTPD_CERT}.new" \
  			-subj /C="${country:-ZZ}"/ST="${state:-Somewhere}"/L="${location:-Unknown}"/O="${organization:-OpenWrt$UNIQUEID}"/CN="${commonname:-OpenWrt}" \
-@@ -170,8 +173,14 @@ start_instance()
+@@ -130,9 +134,9 @@ start_instance()
+ 
+ 	config_get config "$cfg" config
+ 	if [ -z "$config" ]; then
+-		mkdir -p /var/etc/uhttpd
++		[ -d /var/etc/uhttpd ] || mkdir -p /var/etc/uhttpd
+ 		httpdconf="/var/etc/uhttpd/httpd.${cfg}.conf"
+-		rm -f ${httpdconf}
++		[ -e "${httpdconf}" ] && rm -f ${httpdconf}
+ 		config_list_foreach "$cfg" httpauth create_httpauth
+ 		if [ "$haveauth" = "1" ]; then
+ 			procd_append_param command -c ${httpdconf}
+@@ -170,8 +174,14 @@ start_instance()
  	append_arg "$cfg" tcp_keepalive "-A"
  	append_arg "$cfg" error_page "-E"
  	append_arg "$cfg" max_requests "-n" 3
@@ -708,6 +2066,25 @@ index bce959e72869f8e31e3ab0c6eb7a5c0613d5d116..afc81b8c760e3c2f26cbee7e0be704aa
  
  	append_bool "$cfg" no_ubusauth "-a" 0
  	append_bool "$cfg" no_symlinks "-S" 0
+@@ -255,8 +265,7 @@ uhttpd_interfaces()
+ 			;;
+ 		esac
+ 	done
+-	ips="$( echo "$ips" | sort -u )"
+-	echo "$ips"
++	[ -z "$ips" ] || echo "$ips" | sort -u
+ }
+ 
+ resolve_iface()
+@@ -295,7 +304,7 @@ service_triggers()
+ 	procd_add_reload_trigger "uhttpd"
+ 	procd_add_raw_trigger acme.renew 5000 /etc/init.d/uhttpd reload
+ 
+-	config_load uhttpd
++	# (start_service, which runs first, has loaded /etc/config/uhttpd)
+ 	ips="$(config_foreach uhttpd_interfaces uhttpd)"
+ 	config_foreach uhttpd_vrf_trigger uhttpd
+ 	[ -z "$ips" ] && [ "$all" = 0 ] && return 0
 diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
 index e06d115493f1a248ec5d681ffa214abe9b5b160c..327680808ac6e980be03b742f6298d14e664d7b2 100644
 --- a/package/system/fstools/Makefile
@@ -721,70 +2098,329 @@ index e06d115493f1a248ec5d681ffa214abe9b5b160c..327680808ac6e980be03b742f6298d14
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
+diff --git a/package/system/mtd/src/jffs2.c b/package/system/mtd/src/jffs2.c
+index c78804439342c98c7152df542bdfb409ceb3f051..612dcaafcc462320a43f681836c4d11b64d3c049 100644
+--- a/package/system/mtd/src/jffs2.c
++++ b/package/system/mtd/src/jffs2.c
+@@ -48,6 +48,23 @@ static int target_ino = 0;
+ 
+ static void prep_eraseblock(void);
+ 
++/* mtd -u: the first block is kept here and written last. Until then the end marker stands in its place */
++static char *first;
++static bool update_failed;
++
++static void write_eraseblock(void)
++{
++	if (only_changes) {
++		if (!first && (first = malloc(erasesize)))
++			memcpy(first, buf, erasesize);
++		else if (!first || !mtd_update_block(outfd, mtdofs, buf, erasesize))
++			update_failed = true;
++		return;
++	}
++	mtd_erase_block(outfd, mtdofs);
++	write(outfd, buf, erasesize);
++}
++
+ static void pad(int size)
+ {
+ 	if ((ofs % size == 0) && (ofs < erasesize))
+@@ -68,8 +85,7 @@ static void pad(int size)
+ 			/* Move the file pointer along over the bad block. */
+ 			lseek(outfd, erasesize, SEEK_CUR);
+ 		}
+-		mtd_erase_block(outfd, mtdofs);
+-		write(outfd, buf, erasesize);
++		write_eraseblock();
+ 		mtdofs += erasesize;
+ 	}
+ }
+@@ -236,6 +252,38 @@ static void add_file(const char *name, int parent)
+ 	close(fd);
+ }
+ 
++/* mtd -u: clean blocks from mtdofs to the end of the partition, as jffs2 leaves a block it has erased, and then the first block. After
++ * an end marker the first mount erases every block behind it, over a second in the middle of that start; it is left only where a
++ * block does not take what it should, in front of whatever that one holds now */
++static void update_finish(int start)
++{
++	bool ok = true;
++
++	for (; ok && mtdofs < mtdsize; mtdofs += erasesize) {
++		memset(buf, 0xff, erasesize);
++		memcpy(buf, CLEANMARKER, sizeof(CLEANMARKER) - 1);
++		if (!first && (first = malloc(erasesize))) {
++			memcpy(first, buf, erasesize);
++			continue;
++		}
++		ok = first && mtd_update_block(outfd, mtdofs, buf, sizeof(CLEANMARKER) - 1);
++		if (!ok) {
++			memset(buf, 0xff, sizeof(CLEANMARKER) - 1);
++			memcpy(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
++			ok = first && mtd_update_block(outfd, mtdofs, buf, sizeof(JFFS2_EOF) - 1);
++			update_failed |= !ok;
++			break;
++		}
++	}
++	mtdofs = mtdsize;
++	if (update_failed || !first || !mtd_update_block(outfd, start, first, erasesize)) {
++		fprintf(stderr, "\nError: the settings are not kept, the next start begins with the defaults\n");
++		memset(buf, 0xff, erasesize);
++		memcpy(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
++		mtd_update_block(outfd, start, buf, sizeof(JFFS2_EOF) - 1);
++	}
++}
++
+ int mtd_replace_jffs2(const char *mtd, int fd, int ofs, const char *filename)
+ {
+ 	outfd = fd;
+@@ -249,12 +297,18 @@ int mtd_replace_jffs2(const char *mtd, int fd, int ofs, const char *filename)
+ 	target_ino = 1;
+ 	if (!last_ino)
+ 		last_ino = 1;
+-	add_file(filename, target_ino);
+-	pad(erasesize);
++	if (filename) {
++		add_file(filename, target_ino);
++		pad(erasesize);
++	}
+ 
+-	/* add eof marker, pad to eraseblock size and write the data */
+-	add_data(JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
+-	pad(erasesize);
++	if (only_changes) {
++		update_finish(ofs);
++	} else {
++		/* add eof marker, pad to eraseblock size and write the data */
++		add_data(JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
++		pad(erasesize);
++	}
+ 	free(buf);
+ 
+ 	return (mtdofs - ofs);
 diff --git a/package/system/mtd/src/mtd.c b/package/system/mtd/src/mtd.c
-index 20c417429f3bc0616b1299e95cdcffeb386788e1..8d988687276ffee68e3aeddd3849f1565c215b8b 100644
+index 20c417429f3bc0616b1299e95cdcffeb386788e1..efa8db653c0798791fc12e56876b93e892f62344 100644
 --- a/package/system/mtd/src/mtd.c
 +++ b/package/system/mtd/src/mtd.c
-@@ -90,6 +90,10 @@ static char *tpl_uboot_args_part;
+@@ -90,6 +90,14 @@ static char *tpl_uboot_args_part;
  static int buflen = 0;
  int quiet;
  int no_erase;
-+/* MA5671A: the write target was erased whole by -e just before, so the write loop does not erase each block
-+ * again (a kept-settings sysupgrade erased every written block twice: ~92 ms each on an S25FL128S). The loop still walks the
-+ * blocks — `e` is the offset the jffs2 append is placed at — it only skips the erase command. */
-+int pre_erased;
++/* -u: the device ends up holding the image, the jffs2 data and, behind them, clean jffs2 blocks. A block that holds what it is to
++ * hold is left alone, every other one is erased, written and read back: between two releases a few blocks are the same, and the
++ * free ones behind the settings nearly always are clean already.
++ * THE ORDER, for a power cut at any point: the image but for its last block; the jffs2 end marker in the first block behind it; the
++ * image's last block; the jffs2 data (jffs2.c), its first block at the very end. So a slot whose image is whole never holds jffs2
++ * data of the system before: it starts with all of the settings or, while the end marker stands, with none. */
++bool only_changes;
++static int blocks_written, blocks_kept;
  int mtdsize = 0;
  int erasesize = 0;
  int jffs2_skip_bytes=0;
-@@ -330,7 +334,7 @@ mtd_unlock(const char *mtd)
- static int
- mtd_erase(const char *mtd)
- {
--	int fd;
-+	int fd, failed = 0;
- 	struct erase_info_user mtdEraseInfo;
+@@ -181,6 +189,71 @@ int mtd_erase_block(int fd, int offset)
+ 	return 0;
+ }
  
- 	if (quiet < 2)
-@@ -352,12 +356,16 @@ mtd_erase(const char *mtd)
- 				fprintf(stderr, "\nSkipping bad block at 0x%x   ", mtdEraseInfo.start);
- 		} else {
- 			ioctl(fd, MEMUNLOCK, &mtdEraseInfo);
--			if(ioctl(fd, MEMERASE, &mtdEraseInfo))
-+			if(ioctl(fd, MEMERASE, &mtdEraseInfo)) {
- 				fprintf(stderr, "Failed to erase block on %s at 0x%x\n", mtd, mtdEraseInfo.start);
-+				failed = 1;
-+			}
++static bool block_holds(int fd, int offset, const char *data)
++{
++	static char part[4096];
++	int i;
++
++	for (i = 0; i < erasesize; i += sizeof(part))
++		if (pread(fd, part, sizeof(part), offset + i) != sizeof(part) || memcmp(part, data + i, sizeof(part)))
++			return false;
++	return true;
++}
++
++/* Makes the erase block at offset hold data, a whole block of which the bytes from len on are 0xff. A block that only looks erased is
++ * erased as well: its erase may have been cut short. The caller sees to it that a clean one carries the jffs2 marker, which is
++ * written after the erase. The first page comes last: in it stands what makes the block count, the kernel's header, or jffs2's
++ * marker and the name of the settings' archive. */
++bool mtd_update_block(int fd, int offset, const char *data, int len)
++{
++	int page = len > 256 ? 256 : len;
++	int try;
++
++	if (block_holds(fd, offset, data)) {
++		blocks_kept++;
++		return true;
++	}
++	for (try = 0; try < 2; try++) {
++		if (mtd_erase_block(fd, offset) == 0 && pwrite(fd, data + page, len - page, offset + page) == len - page &&
++		    pwrite(fd, data, page, offset) == page && block_holds(fd, offset, data)) {
++			blocks_written++;
++			return true;
++		}
++		fprintf(stderr, "\nError: the block at 0x%08x does not hold what was written to it\n", offset);
++	}
++	return false;
++}
++
++/* one block of the image is held back until it is known what follows it */
++static char *held;
++static int held_at = -1;
++
++static void write_held(int fd)
++{
++	if (held_at >= 0 && !mtd_update_block(fd, held_at, held, erasesize))
++		exit(1);
++	held_at = -1;
++}
++
++/* the image ends at offset: what comes behind it, in the order above */
++static int update_rest(const char *mtd, int fd, int offset)
++{
++	char *mark;
++
++	if (offset < mtdsize) {
++		mark = malloc(erasesize);
++		if (!mark)
++			exit(1);
++		memset(mark, 0xff, erasesize);
++		memcpy(mark, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
++		if (!mtd_update_block(fd, offset, mark, sizeof(JFFS2_EOF) - 1))
++			exit(1);
++		free(mark);
++	}
++	write_held(fd);
++	return offset < mtdsize ? mtd_replace_jffs2(mtd, fd, offset, jffs2file) : 0;
++}
++
+ int mtd_write_buffer(int fd, const char *buf, int offset, int length)
+ {
+ 	if (lseek(fd, offset, SEEK_SET) != offset) {
+@@ -574,6 +647,14 @@ resume:
+ 		fprintf(stderr, "Could not open mtd device: %s\n", mtd);
+ 		exit(1);
+ 	}
++	if (only_changes) {
++		struct mtd_info_user info;
++
++		if (part_offset || next || no_erase || ioctl(fd, MEMGETINFO, &info) || info.type != MTD_NORFLASH || info.writesize != 1) {
++			fprintf(stderr, "-u writes one whole device, a NOR flash that is written byte by byte\n");
++			exit(1);
++		}
++	}
+ 	if (part_offset > 0) {
+ 		fprintf(stderr, "Seeking on mtd device '%s' to: %zu\n", mtd, part_offset);
+ 		lseek(fd, part_offset, SEEK_SET);
+@@ -634,14 +715,14 @@ resume:
+ 			continue;
  		}
+ 
+-		if (jffs2file && w >= jffs2_skip_bytes) {
++		if ((jffs2file || only_changes) && w >= jffs2_skip_bytes) {
+ 			if (memcmp(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1) == 0) {
+ 				if (!quiet)
+ 					fprintf(stderr, "\b\b\b   ");
+-				if (quiet < 2)
++				if (quiet < 2 && jffs2file)
+ 					fprintf(stderr, "\nAppending jffs2 data from %s to %s..\n.", jffs2file, mtd);
+ 				/* got an EOF marker - this is the place to add some jffs2 data */
+-				skip = mtd_replace_jffs2(mtd, fd, e, jffs2file);
++				skip = only_changes ? update_rest(mtd, fd, e) : mtd_replace_jffs2(mtd, fd, e, jffs2file);
+ 				jffs2_replaced = 1;
+ 
+ 				/* don't add it again */
+@@ -649,6 +730,8 @@ resume:
+ 
+ 				w += skip;
+ 				e += skip;
++				if (only_changes)	/* the device is complete: the rest of the image is read and dropped */
++					skip = INT_MAX;
+ 				skip -= buflen;
+ 				buflen_raw = 0;
+ 				buflen = 0;
+@@ -660,6 +743,20 @@ resume:
+ 			mtd_parse_jffs2data(buf, jffs2dir);
+ 		}
+ 
++		if (only_changes) {
++			write_held(fd);
++			if (!held && !(held = malloc(erasesize)))
++				exit(1);
++			memcpy(held, buf, erasesize);
++			held_at = e;
++			w += erasesize;
++			e += erasesize;
++			buflen_raw = 0;
++			buflen = 0;
++			offset = 0;
++			continue;
++		}
++
+ 		/* need to erase the next block before writing data to it */
+ 		if(!no_erase)
+ 		{
+@@ -731,6 +828,9 @@ resume:
+ 		offset = 0;
  	}
  
- 	close(fd);
-+	if (failed)
-+		return -1;
- 	return 0;
++	if (only_changes && !jffs2_replaced)	/* an image without an end marker of its own */
++		update_rest(mtd, fd, e);
++
+ 	if (jffs2_replaced) {
+ 		switch (imageformat) {
+ 		case MTD_IMAGE_FORMAT_TRX:
+@@ -759,6 +859,8 @@ resume:
  
- }
-@@ -679,7 +687,7 @@ resume:
- 					continue;
- 				}
+ 	if (quiet < 2)
+ 		fprintf(stderr, "\n");
++	if (quiet < 2 && only_changes)
++		fprintf(stderr, "%d blocks written, %d left as they were\n", blocks_written, blocks_kept);
  
--				if (mtd_erase_block(fd, e + part_offset) < 0) {
-+				if (!pre_erased && mtd_erase_block(fd, e + part_offset) < 0) {
- 					if (next) {
- 						if (w < e) {
- 							write(fd, buf + offset, e - w);
-@@ -1067,7 +1075,9 @@ int main (int argc, char **argv)
- 	unlocked = 0;
- 	while (erase[i] != NULL) {
- 		mtd_unlock(erase[i]);
--		mtd_erase(erase[i]);
-+		/* pre_erased only for a write to exactly that partition (no "a:b" list, no offset) whose every block erased */
-+		if (mtd_erase(erase[i]) == 0 && strcmp(erase[i], device) == 0 && cmd == CMD_WRITE && part_offset == 0)
-+			pre_erased = 1;
- 		if (strcmp(erase[i], device) == 0)
- 			unlocked = 1;
- 		i++;
+ #ifdef FIS_SUPPORT
+ 	if (fis_layout) {
+@@ -820,6 +922,7 @@ static void usage(void)
+ 	"        -q                      quiet mode (once: no [w] on writing,\n"
+ 	"                                           twice: no status messages)\n"
+ 	"        -n                      write without first erasing the blocks\n"
++	"        -u                      write only the blocks that change, and leave clean jffs2 blocks behind the image\n"
+ 	"        -r                      reboot after successful command\n"
+ 	"        -f                      force write without trx checks\n"
+ 	"        -e <device>             erase <device> before executing the command\n"
+@@ -902,7 +1005,7 @@ int main (int argc, char **argv)
+ #ifdef FIS_SUPPORT
+ 			"F:"
+ #endif
+-			"frnqe:d:s:j:p:o:c:t:l:M:")) != -1)
++			"frnuqe:d:s:j:p:o:c:t:l:M:")) != -1)
+ 		switch (ch) {
+ 			case 'f':
+ 				force = 1;
+@@ -913,6 +1016,9 @@ int main (int argc, char **argv)
+ 			case 'n':
+ 				no_erase = 1;
+ 				break;
++			case 'u':
++				only_changes = true;
++				break;
+ 			case 'j':
+ 				jffs2file = optarg;
+ 				break;
+diff --git a/package/system/mtd/src/mtd.h b/package/system/mtd/src/mtd.h
+index d34e94fdec4d1cbf4401c672c24e2fd568383219..4b7b69b34ff9fd2b549a4a499d09f5b4f2b0daee 100644
+--- a/package/system/mtd/src/mtd.h
++++ b/package/system/mtd/src/mtd.h
+@@ -11,6 +11,7 @@
+ #define JFFS2_EOF "\xde\xad\xc0\xde"
+ 
+ extern int quiet;
++extern bool only_changes;
+ extern int mtdsize;
+ extern int erasesize;
+ extern uint32_t opt_trxmagic;
+@@ -19,6 +20,7 @@ extern int mtd_open(const char *mtd, bool block, bool write_mode);
+ extern int mtd_check_open(const char *mtd, bool write_mode);
+ extern int mtd_block_is_bad(int fd, int offset);
+ extern int mtd_erase_block(int fd, int offset);
++extern bool mtd_update_block(int fd, int offset, const char *data, int len);
+ extern int mtd_write_buffer(int fd, const char *buf, int offset, int length);
+ extern int mtd_write_jffs2(const char *mtd, const char *filename, const char *dir);
+ extern int mtd_replace_jffs2(const char *mtd, int fd, int ofs, const char *filename);
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 894cca781282cca6e4df44dee5725634bd404d40..c664a572b9e16e379be5430320e8923430a7dc5a 100644
+index 894cca781282cca6e4df44dee5725634bd404d40..be0124fcabbfbdac8e45d34d00b96a86e55f4ebc 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
@@ -792,64 +2428,165 @@ index 894cca781282cca6e4df44dee5725634bd404d40..c664a572b9e16e379be5430320e89234
  
  PKG_NAME:=procd
 -PKG_RELEASE:=1
-+PKG_RELEASE:=5
++PKG_RELEASE:=9
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
 diff --git a/package/system/procd/files/procd.sh b/package/system/procd/files/procd.sh
-index 59c841d5d6956480143f550ee0a8d970921640b0..d8fedd736e929953784a500e28d0775c07130c54 100644
+index 59c841d5d6956480143f550ee0a8d970921640b0..d746d8d0dd6bd79361527794b8a9603e5a1fc2b7 100644
 --- a/package/system/procd/files/procd.sh
 +++ b/package/system/procd/files/procd.sh
-@@ -49,9 +49,9 @@ _PROCD_SERVICE=
+@@ -47,11 +47,32 @@
+ PROCD_RELOAD_DELAY=1000
+ _PROCD_SERVICE=
  
- procd_lock() {
- 	local basescript=$(readlink "$initscript")
+-procd_lock() {
+-	local basescript=$(readlink "$initscript")
 -	local service_name="$(basename ${basescript:-$initscript})"
-+	local service_name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${basescript:-$initscript} || true; service_name="$__rc_bn"; else service_name="$(basename ${basescript:-$initscript})"; fi
++# the name of $initscript in /etc/init.d -> _PROCD_SCRIPT_NAME. Every start asks several times: a link of /etc/rc.d that
++# leads to the script its own name says needs no program, and the answer is kept
++_procd_script_name() {
++	local link
  
 -	flock -n 1000 &> /dev/null
++	[ -n "$initscript" ] && [ "$initscript" = "$_PROCD_SCRIPT_OF" ] && return
++	case "$initscript" in
++	*/rc.d/[SK][0-9][0-9]?*)
++		link="${initscript##*/}"
++		link="${initscript%/rc.d/*}/init.d/${link#???}"
++		[ "$initscript" -ef "$link" ] || link="$(readlink "$initscript")"
++		;;
++	*)
++		[ -L "$initscript" ] && link="$(readlink "$initscript")"
++		;;
++	esac
++	link="${link:-$initscript}"
++	_PROCD_SCRIPT_OF="$initscript"
++	_PROCD_SCRIPT_NAME="${link##*/}"
++}
++
++procd_lock() {
++	_procd_script_name
++	local service_name="$_PROCD_SCRIPT_NAME"
++
 +	if { true >&1000; } 2>/dev/null; then flock -n 1000 &> /dev/null; else false; fi
  	if [ "$?" != "0" ]; then
  		exec 1000>"$IPKG_INSTROOT/var/lock/procd_${service_name}.lock"
  		flock 1000
-@@ -304,7 +304,7 @@ _procd_add_interface_trigger() {
+@@ -303,8 +324,8 @@ _procd_add_interface_trigger() {
+ }
  
  _procd_add_reload_interface_trigger() {
- 	local script=$(readlink "$initscript")
+-	local script=$(readlink "$initscript")
 -	local name=$(basename ${script:-$initscript})
-+	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
++	_procd_script_name
++	local name="$_PROCD_SCRIPT_NAME"
  
  	_procd_open_trigger
  	_procd_add_interface_trigger "interface.*" $1 /etc/init.d/$name reload
-@@ -334,7 +334,7 @@ _procd_add_data_trigger() {
+@@ -333,8 +354,8 @@ _procd_add_data_trigger() {
+ }
  
  _procd_add_reload_data_trigger() {
- 	local script=$(readlink "$initscript")
+-	local script=$(readlink "$initscript")
 -	local name=$(basename ${script:-$initscript})
-+	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
++	_procd_script_name
++	local name="$_PROCD_SCRIPT_NAME"
  
  	_procd_open_trigger
  	for t in "$@"; do
-@@ -405,7 +405,7 @@ _procd_add_action_mount_trigger() {
+@@ -404,8 +425,8 @@ _procd_add_action_mount_trigger() {
+ 	shift
  	local mountpoints="$(procd_get_mountpoints "$@")"
  	[ "${mountpoints//[[:space:]]}" ] || return 0
- 	local script=$(readlink "$initscript")
+-	local script=$(readlink "$initscript")
 -	local name=$(basename ${script:-$initscript})
-+	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
++	_procd_script_name
++	local name="$_PROCD_SCRIPT_NAME"
  
  	_procd_open_trigger
  	_procd_add_mount_trigger mount.add $action "$mountpoints"
-@@ -504,7 +504,7 @@ _procd_add_raw_trigger() {
+@@ -503,8 +524,8 @@ _procd_add_raw_trigger() {
+ }
  
  _procd_add_reload_trigger() {
- 	local script=$(readlink "$initscript")
+-	local script=$(readlink "$initscript")
 -	local name=$(basename ${script:-$initscript})
-+	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
++	_procd_script_name
++	local name="$_PROCD_SCRIPT_NAME"
  	local file
  
  	_procd_open_trigger
+@@ -514,10 +535,10 @@ _procd_add_reload_trigger() {
+ 	_procd_close_trigger
+ }
+ 
++# procd would keep a service's option types for whoever asks `ubus call service validate`: nothing in this firmware does,
++# and each costs its start a program. A script checks its own settings with uci_validate_section as before
+ _procd_add_validation() {
+-	_procd_open_validate
+-	$@
+-	_procd_close_validate
++	return 0
+ }
+ 
+ _procd_append_param() {
+@@ -543,15 +564,30 @@ _procd_append_param() {
+ 	json_select ..
+ }
+ 
++# does /etc/config/system (or a change to it not committed yet) name a respawn option at all? Read by the shell: three programs
++# asked for it at every service's start
++_procd_respawn_set() {
++	local line
++
++	[ -s /tmp/.uci/system ] && return 0
++	while read -r line || [ -n "$line" ]; do
++		case "$line" in *respawn_*) return 0 ;; esac
++	done 2>/dev/null < "${UCI_CONFIG_DIR:-/etc/config}/system"
++	return 1
++}
++
+ _procd_close_instance() {
+ 	local respawn_vals
+ 	_json_no_warning=1
+ 	if json_select respawn ; then
+ 		json_get_values respawn_vals
+ 		if [ -z "$respawn_vals" ]; then
+-			local respawn_threshold=$(uci_get system.@service[0].respawn_threshold)
+-			local respawn_timeout=$(uci_get system.@service[0].respawn_timeout)
+-			local respawn_retry=$(uci_get system.@service[0].respawn_retry)
++			local respawn_threshold respawn_timeout respawn_retry
++			if _procd_respawn_set; then
++				respawn_threshold=$(uci_get system.@service[0].respawn_threshold)
++				respawn_timeout=$(uci_get system.@service[0].respawn_timeout)
++				respawn_retry=$(uci_get system.@service[0].respawn_retry)
++			fi
+ 			_procd_add_array_data ${respawn_threshold:-3600} ${respawn_timeout:-5} ${respawn_retry:-5}
+ 		fi
+ 		json_select ..
+diff --git a/package/system/procd/files/reload_config b/package/system/procd/files/reload_config
+index 4d1729e7e4d6191536c53f20c7daedb95542ee00..942645c4b5b967d0f5913b8007a4a5ca7d5b7c34 100644
+--- a/package/system/procd/files/reload_config
++++ b/package/system/procd/files/reload_config
+@@ -1,10 +1,12 @@
+ #!/bin/sh
++# the settings as they are now: the files themselves, in one program; `uci show` only for a package that has more than its file,
++# a part in /var/run/uci or changes not committed yet
+ rm -rf /var/run/config.check
+ mkdir -p /var/run/config.check
+-for config in /var/run/uci/* /etc/config/*; do
+-	[ -f "$config" ] || continue
++cp /etc/config/* /var/run/config.check/ 2>/dev/null
++for config in /var/run/uci/* /tmp/.uci/*; do
++	[ -f "$config" ] && [ -s "$config" ] || continue
+ 	file=${config##*/}
+-	[ -f "/var/run/config.check/$file" ] && continue
+ 	uci show "$file" > /var/run/config.check/$file 2>/dev/null
+ done
+ MD5FILE=/var/run/config.md5
 diff --git a/package/system/rpcd/Makefile b/package/system/rpcd/Makefile
-index 165ba09e3c3c7b03950cc513849e1743c2b44c6e..3fcf32844612957fce76e14c01cb4af184f33b3e 100644
+index 165ba09e3c3c7b03950cc513849e1743c2b44c6e..2a5f081c4b20da93149105ad46198dfc9c664241 100644
 --- a/package/system/rpcd/Makefile
 +++ b/package/system/rpcd/Makefile
 @@ -8,7 +8,7 @@
@@ -861,6 +2598,29 @@ index 165ba09e3c3c7b03950cc513849e1743c2b44c6e..3fcf32844612957fce76e14c01cb4af1
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/rpcd.git
+@@ -62,8 +62,6 @@ define Package/rpcd/install
+ 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/unauthenticated.json $(1)/usr/share/rpcd/acl.d/unauthenticated.json
+ 	$(INSTALL_DIR) $(1)/etc/config
+ 	$(INSTALL_CONF) ./files/rpcd.config $(1)/etc/config/rpcd
+-	$(INSTALL_DIR) $(1)/etc/uci-defaults
+-	$(INSTALL_BIN) ./files/50-migrate-rpcd-ubus-sock.sh $(1)/etc/uci-defaults
+ endef
+ 
+ 
+diff --git a/package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh b/package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh
+deleted file mode 100755
+index 609b0f98353de541860c6f5589b66d134583b28e..0000000000000000000000000000000000000000
+--- a/package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh
++++ /dev/null
+@@ -1,8 +0,0 @@
+-#!/bin/sh
+-
+-[ "$(uci get rpcd.@rpcd[0].socket)" = "/var/run/ubus.sock" ] || exit 0
+-
+-uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock'
+-uci commit rpcd
+-
+-exit 0
 diff --git a/package/system/rpcd/files/rpcd.init b/package/system/rpcd/files/rpcd.init
 index f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f..7850fe349b0546e41733c91650e6149761db9518 100755
 --- a/package/system/rpcd/files/rpcd.init
@@ -877,7 +2637,7 @@ index f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f..7850fe349b0546e41733c91650e61497
  USE_PROCD=1
  NAME=rpcd
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..75091d09312ac5953c8ad0c544996f1100bf5136 100644
+index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..255555d3b2c27851697f0668775ad0cc70c2f176 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@
@@ -885,7 +2645,7 @@ index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..75091d09312ac5953c8ad0c544996f11
  
  PKG_NAME:=ubox
 -PKG_RELEASE:=1
-+PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
@@ -921,6 +2681,23 @@ index 6f41ebf7b6334f617deb8c50b51cae9a41ed96a2..75091d09312ac5953c8ad0c544996f11
  endef
  
  define Package/logd/install
+diff --git a/package/system/ubox/files/log.init b/package/system/ubox/files/log.init
+index e02cc273daf563f9a2b46f733755f39a82285fd6..361e118ef99d82eaffad48858b8f90072ddff39f 100644
+--- a/package/system/ubox/files/log.init
++++ b/package/system/ubox/files/log.init
+@@ -1,9 +1,9 @@
+ #!/bin/sh /etc/rc.common
+ # Copyright (C) 2013 OpenWrt.org
+ 
+-# start after and stop before networking
+-START=12
+-STOP=89
++# start before networking, behind the hardware set-up and omcid (13, 14): the PON line does not wait for the log. What is
++# written before goes to the kernel log, which logd reads from its start
++START=15
+ PIDCOUNT=0
+ 
+ USE_PROCD=1
 diff --git a/package/utils/ucode/Makefile b/package/utils/ucode/Makefile
 index 69a7c6de058fb5a49ddf88a87837be29aee7751f..9159158343f1bbf270b2076a3dc1e453765f1559 100644
 --- a/package/utils/ucode/Makefile

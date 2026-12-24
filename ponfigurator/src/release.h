@@ -47,6 +47,7 @@ struct release {
 	char label[32], image[160], image_md5[40], kernel[48], built[40];
 	uint64_t image_size;
 	struct buf sha256sums;      /* images/SHA256SUMS */
+	struct buf lang_sums;       /* images/lang/SHA256SUMS: the language packages' own list (empty: the release has none) */
 	/* the image as slot_inspect read it */
 	char uimage_name[40], revision[32];
 	char image_sha256[65];
@@ -62,7 +63,9 @@ enum {
 /* open and prove the release: RC_OK, or RC_REFUSED with the reason in err (not a release, a member missing or not proven, not
  * Peter-Pon's), or RC_FAIL (the file cannot be read) */
 int release_open(const char *path, struct release *r, char *err, size_t errlen);
-/* a member of images/ (e.g. "install.sh"), proven against SHA256SUMS: REL_OK and its bytes in out, else REL_* (err says it) */
+/* does the release's checksum list name this member of images/ */
+bool release_lists(const struct release *r, const char *name);
+/* a member of images/ (e.g. "install.sh"; "lang/…" by that folder's own list), proven against SHA256SUMS: REL_OK and its bytes in out, else REL_* (err says it) */
 int release_get(struct release *r, const char *name, struct buf *out, char *err, size_t errlen);
 /* the release's document: kind, root, label, image (name, size, md5, sha256, kernel name, revision), and each script's state */
 void release_json(struct release *r, struct buf *out);

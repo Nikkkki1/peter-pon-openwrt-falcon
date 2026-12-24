@@ -1,0 +1,79 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] handler: read a protocol handler's description from a file made with its package
+
+netifd asks every shell handler for its options at each start (`./dhcp.sh '' dump`): a shell, four libraries and a JSON program
+each, one after the other, before the first interface is set up. On a MIPS module with two handlers that was most of the 1.2 s
+between netifd's start and the first interface. The answer is a constant of the script: the packages write it at build time with
+the script itself (scripts/netifd-proto-dump.sh), and it is used while the script and its helpers are not newer.
+
+--- a/handler.c
++++ b/handler.c
+@@ -16,6 +16,7 @@
+ #include <glob.h>
+ #include <fcntl.h>
+ #include <stdio.h>
++#include <sys/stat.h>
+ 
+ #include "netifd.h"
+ #include "system.h"
+@@ -137,6 +138,29 @@
+ 			       "missing field '%s'\n", config_file, err_missing);
+ }
+ 
++/*
++ * What "<script> '' dump" prints is a constant of the script. The package that installs a handler may install that text beside it
++ * as <script>.dump, and the handler's shell is not started. The text is read only while neither the script nor the helpers it
++ * is written with were changed after it: a script edited on the device is asked as ever.
++ */
++static FILE *
++netifd_open_script_dump(const char *name)
++{
++	const char *const parts[] = { name, "../netifd-proto.sh", "../utils.sh" };
++	struct stat st, part;
++	char path[256];
++
++	if ((size_t)snprintf(path, sizeof(path), "%s.dump", name) >= sizeof(path) ||
++	    stat(path, &st))
++		return NULL;
++
++	for (size_t i = 0; i < ARRAY_SIZE(parts); i++)
++		if (stat(parts[i], &part) || part.st_mtime > st.st_mtime)
++			return NULL;
++
++	return fopen(path, "re");
++}
++
+ static void
+ netifd_parse_script_handler(const char *name, script_dump_cb cb)
+ {
+@@ -144,7 +168,7 @@
+ 	json_object *obj;
+ 	static char buf[512];
+ 	char *start, *cmd;
+-	FILE *f;
++	FILE *f, *dump;
+ 	int len;
+ 
+ #define DUMP_SUFFIX	" '' dump"
+@@ -152,7 +176,8 @@
+ 	cmd = alloca(strlen(name) + 1 + sizeof(DUMP_SUFFIX));
+ 	sprintf(cmd, "%s" DUMP_SUFFIX, name);
+ 
+-	f = popen(cmd, "r");
++	dump = netifd_open_script_dump(name);
++	f = dump ? dump : popen(cmd, "r");
+ 	if (!f)
+ 		return;
+ 
+@@ -183,7 +208,10 @@
+ 	if (tok)
+ 		json_tokener_free(tok);
+ 
+-	pclose(f);
++	if (dump)
++		fclose(dump);
++	else
++		pclose(f);
+ }
+ 
+ static void

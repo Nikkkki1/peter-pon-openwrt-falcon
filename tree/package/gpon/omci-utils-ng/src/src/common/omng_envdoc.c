@@ -37,6 +37,40 @@ static void last_put(strbuf *sb, const struct uenv *e, int r, bool written, u32 
 	sb_puts(sb, "}");
 }
 
+/* the state's one judgement: the copies, and how this start's newest write ended (last_ok / last_resync) */
+static const char *state_of(const struct uenv *e, bool last_ok, bool last_resync)
+{
+	bool red = e && e->redundant, none = !e || (!e->info.crc_ok[0] && !(red && e->info.crc_ok[1]));
+	bool bad = red && !(e->info.crc_ok[0] && e->info.crc_ok[1]);
+	return none ? "unreadable" : !last_ok && !last_resync ? "write_failed" : bad || !last_ok ? "copy_bad" : "ok";
+}
+
+/* `last` of the document d, when it has one: how that write ended */
+static bool last_of(struct jv d, struct jv *last, bool *ok, bool *resync)
+{
+	struct jv b;
+	if (!d.n || !jv_get(d, "uboot_env.last", last)) return false;
+	if (jv_get(*last, "written", &b)) (void)jv_bool(b, ok);
+	if (jv_get(*last, "resync", &b)) (void)jv_bool(b, resync);
+	return true;
+}
+
+const char *omng_envdoc_state(const struct omng_uenv *x, const char *path)
+{
+	char t[DOC_CAP];
+	bool ok = true, resync = false;
+	struct jv last;
+	long n = io_read_file(path, t, sizeof t);
+	if (n > 0) (void)last_of(jv_at(t, t + n), &last, &ok, &resync);
+	return state_of(&x->e, ok, resync);
+}
+
+bool omng_envdoc_one_left(const struct omng_uenv *x, const char *path)
+{
+	const char *s = omng_envdoc_state(x, path);
+	return x->e.redundant && (!strcmp(s, "copy_bad") || !strcmp(s, "write_failed"));
+}
+
 void omng_envdoc_note(const struct omng_uenv *x, int r, bool written)
 {
 	static char buf[DOC_CAP], old[DOC_CAP];
@@ -46,20 +80,16 @@ void omng_envdoc_note(const struct omng_uenv *x, int r, bool written)
 	strbuf sb;
 	/* what an earlier program of this start left (tmpfs: this start's alone) */
 	long n = io_read_file(OMNG_ENVDOC_PATH, old, sizeof old);
-	struct jv d = n > 0 ? jv_at(old, old + n) : (struct jv){ NULL, 0 }, last = { NULL, 0 }, b;
+	struct jv d = n > 0 ? jv_at(old, old + n) : (struct jv){ NULL, 0 }, last = { NULL, 0 };
 	u32 writes = d.n ? (u32)jv_get_s64(d, "uboot_env.writes", 0) : 0, failed = d.n ? (u32)jv_get_s64(d, "uboot_env.failed", 0) : 0;
 	if (wrote) {
 		last_ok = written;
 		last_resync = e->resync;
 		if (written) writes++;
 		else failed++;
-	} else if (d.n && jv_get(d, "uboot_env.last", &last)) {
-		if (jv_get(last, "written", &b)) (void)jv_bool(b, &last_ok);
-		if (jv_get(last, "resync", &b)) (void)jv_bool(b, &last_resync);
-	}
-	bool none = !e || (!e->info.crc_ok[0] && !(red && e->info.crc_ok[1]));
+	} else (void)last_of(d, &last, &last_ok, &last_resync);
 	bool bad = red && !(e->info.crc_ok[0] && e->info.crc_ok[1]);
-	const char *state = none ? "unreadable" : !last_ok && !last_resync ? "write_failed" : bad || !last_ok ? "copy_bad" : "ok";
+	const char *state = state_of(e, last_ok, last_resync);
 	sb_init(&sb, buf, sizeof buf);
 	omng_env_open(&sb, "uboot_env", "omci-utils-ng uboot_env 1", (s32)getpid());
 	sb_printf(&sb, ",\"uboot_env\":{\"state\":\"%s\",\"copies\":[", state);

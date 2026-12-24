@@ -30,7 +30,7 @@ struct job {
 	char err[2400];
 	char *address, *login, *password, *folder, *release;
 	bool dry_run;
-	char where[8], start[8], switch_to[16];   /* the install's choices; switch_to: the switch alone */
+	char where[8], start[8], lang[12], switch_to[16];   /* the install's choices; switch_to: the switch alone */
 	bool no_carry;
 	struct su_values v;
 	bool with_values, show;
@@ -110,7 +110,7 @@ static void run(void *arg)
 		rc = engine_setup(j->address, j->login, j->password, j->with_values ? &j->v : NULL, j->show, &p, &res, err, sizeof err);
 	else if (j->kind == JOB_INSTALL_PLAN) {
 		struct install_opts o = { j->release, j->folder, j->dry_run, j->where[0] ? j->where : NULL, j->start[0] ? j->start : NULL,
-					  j->no_carry, j->switch_to[0] ? j->switch_to : NULL };
+					  j->no_carry, j->lang[0] ? j->lang : NULL, j->switch_to[0] ? j->switch_to : NULL };
 		rc = install_plan(&g_inst, j->address, j->login, j->password, &o, &p, &res, err, sizeof err);
 		mutex_lock(&g_mu);
 		if (rc || j->dry_run)
@@ -176,7 +176,8 @@ static bool job_thread(struct job *j)
 }
 
 int jobs_install_plan(const char *address, const char *login, const char *password, const char *release, const char *backup,
-		      bool dry_run, const char *where, const char *start, bool no_carry, const char *switch_to)
+		      bool dry_run, const char *where, const char *start, bool no_carry, const char *lang,
+		      const char *switch_to)
 {
 	init();
 	mutex_lock(&g_mu);
@@ -197,6 +198,7 @@ int jobs_install_plan(const char *address, const char *login, const char *passwo
 	j->dry_run = dry_run;
 	snprintf(j->where, sizeof j->where, "%s", where ? where : "");
 	snprintf(j->start, sizeof j->start, "%s", start ? start : "");
+	snprintf(j->lang, sizeof j->lang, "%s", lang ? lang : "");
 	snprintf(j->switch_to, sizeof j->switch_to, "%s", switch_to ? switch_to : "");
 	j->no_carry = no_carry;
 	int id = j->id;

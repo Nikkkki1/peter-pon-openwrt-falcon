@@ -9,7 +9,7 @@
 'require tools.gpon_svg as gsvg';
 'require tools.pp_flash as ppf';
 'require tools.pp_slots as pps';
-'require tools.pp_flash_words as ppfw';
+'require tools.pp_slotjob as ppj';
 
 
 const callMap = rpc.declare({ object: 'luci.gpon', method: 'flash_map' });
@@ -44,9 +44,7 @@ function btn(cls, icon, label, fn, disabledWhy) {
 
 /* a refusal in words: the flash tools' one table (omci-utils-ng src/common/omng_flash_refuse.h), its page words generated into
  * tools/pp_flash_words.js; a code that table does not have shows the backend's own (English) text */
-function refusalText(r) {
-	return ppfw.text(r && r.code, r && r.text);
-}
+const refusalText = ppj.refusalText;
 
 /* the first refusal's text for an action (map.refused.<action>), or null = allowed now */
 function refusal(map, action) {
@@ -111,8 +109,6 @@ function injectStyle() {
 			'border:1px solid var(--gpa-c, currentColor) }',
 		'#view .gfm :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gfm .gfm-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.6em 0 }',
-		'.gfm .gfm-bar { height:10px; border-radius:5px; background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
-		'.gfm .gfm-bar > span { display:block; height:100%; background:var(--primary-color-high, #1976d2) }',
 		'.gfm .gfm-size { display:flex; gap:1em; flex-wrap:wrap; align-items:center; margin:.4em 0 }',
 		'.gfm .gfm-size input[type="range"] { flex:1 1 16em; min-width:12em }',
 		'.gfm .gfm-sub { opacity:.85 }'
@@ -220,11 +216,14 @@ return view.extend({
 			kids.push(P(_('Read from the kernel\'s partition table: the boot loader uses a layout this page does not know, so it offers no changes here.'), 'gfm-sub'));
 		if (other && writes) {
 			const acts = [];
-			if (p.valid === 1 && !p.committed && !p.retired && !this.jobRunning)
-				acts.push(btn('cbi-button-action', 'refresh', _('Set as default boot image'), ui.createHandlerFn(this, 'startThis', p)));
+			const s1 = refusal(m, 'start_today'), s2 = refusal(m, 'start_own');
+			if (!p.committed && !p.retired && !this.jobRunning)
+				acts.push(btn('cbi-button-action', 'refresh', _('Start this firmware…'), ui.createHandlerFn(this, 'startThis'), s1 && s2));
 			const why = refusal(m, 'copy');
 			acts.push(btn('cbi-button-action', 'copy', _('Copy the running firmware here'), ui.createHandlerFn(this, 'copyHere', p), why));
 			kids.push(E('div', { 'class': 'gfm-row' }, acts));
+			if (s1 && s2 && !p.retired && s2 !== why)
+				kids.push(P(s2, 'gfm-sub'));
 			if (why)
 				kids.push(P(why, 'gfm-sub'));
 		}
@@ -236,24 +235,9 @@ return view.extend({
 	},
 
 	/* ---------------------------------------------------------------- actions */
-	startThis: function(p) {
+	startThis: function() {
 		const self = this;
-		return new Promise(function(resolve) {
-			gpon.dialog({ title: _('Set %s as the default boot image?').format(p.name), onClose: function() { resolve(); },
-				body: P(_('The module starts this firmware at every boot from now on. The running firmware stays in its slot.')),
-				actions: [ { label: _('Cancel'), cancel: true }, { label: _('Set as default boot image'), cls: 'cbi-button-action important', fn: function(d) {
-						d.close();
-						resolve(gpon.callSlotSwitch('switch').then(function(r) {
-							if (!r || r.ok === false) {
-								gpon.notify(false, _('The change was not made: %s').format((r && r.error) || _('unknown error')));
-								return self.reload();
-							}
-							return self.reload().then(function() {
-								return gpon.rebootDialog(_('Restart now?'), _('The module starts %s at the next boot.').format(p.name), 'partition');
-							});
-						}));
-					} } ] });
-		});
+		return ppj.startDialog({ map: this.map }).then(function(gone) { return gone ? gone : self.reload(); });
 	},
 
 	copyHere: function(p) {
@@ -388,13 +372,11 @@ return view.extend({
 
 	watch: function() {
 		const self = this;
-		return L.resolveDefault(callJob(), null).then(function(r) {
-			const doc = (r && r.doc && r.doc.flash_map && r.doc.flash_map.job) || (r && r.doc && r.doc.job) || {};
-			self.paintJob(r ? r.state : 'none', doc);
-			if (r && r.state === 'running')
-				return new Promise(function(res) { window.setTimeout(res, 1500); }).then(L.bind(self.watch, self));
+		return ppj.watch(function(state, job) { self.paintJob(state, job); }).then(function(e) {
 			self.jobRunning = false;
-			if (doc.state === 'restart_needed')
+			if (e.job && e.job.state === 'restarting')
+				return ppj.restarting();
+			if (e.job && e.job.state === 'restart_needed')
 				return self.reload().then(function() {
 					return gpon.rebootDialog(_('Restart to use the new sizes'), _('The new slot sizes take effect after a restart.'), 'partition');
 				});
@@ -409,19 +391,18 @@ return view.extend({
 			ppt.content(this.jobBox, '');
 			return;
 		}
-		const pr = job.progress || {}, pct = (pr.total > 0) ? Math.round(100 * pr.done / pr.total) : null;
-		const phase = { invalidate: _('marking the slot not valid'), erase: _('erasing'), copy: _('copying'), settings: _('adding the settings'),
-			verify: _('checking the copy'), validate: _('marking the slot valid'), marker: _('saving the settings'), layout: _('writing the new sizes'),
-			done: _('done') }[job.phase] || job.phase || '';
-		let kind = 'info', title = this.jobWhat || _('Flash job');
-		if (state === 'running')
-			title += ' — ' + phase;
+		let kind = 'info', title = this.jobWhat || (job.verb === 'upgrade' ? _('Writing the new firmware') : _('Flash job'));
+		if (state === 'running' || job.state === 'restarting')
+			title += ' — ' + ppj.phaseText(job.phase);
 		else if (job.state === 'done' || job.state === 'restart_needed') { kind = 'ok'; title += ' — ' + _('done'); }
-		else { kind = 'err'; title += ' — ' + (job.error || _('it did not finish')); }
-		ppt.content(this.jobBox, gpon.notice(kind, [
-			E('strong', {}, [ title ]),
-			(state === 'running' && pct != null) ? E('div', { 'class': 'gfm-bar' }, [ E('span', { 'style': 'width:' + pct + '%' }) ]) : ''
-		]));
+		else { kind = 'err'; title += ' — ' + ppj.jobError(job); }
+		ppt.content(this.jobBox, gpon.notice(kind, [ E('strong', {}, [ title ]), state === 'running' ? ppj.bar(job) : '' ]));
+	},
+
+	/* the last restart into the other slot that did not happen, and why */
+	lastStart: function() {
+		const l = (this.map || {}).last_start;
+		return l ? gpon.notice('warn', P(_('image%d was not started at the last restart: %s').format(l.target, l.error || _('unknown error')))) : '';
 	},
 
 	reload: function() {
@@ -473,6 +454,7 @@ return view.extend({
 					gpon.tipBadge(_('One file with every part of the flash. The boot settings come first: they hold this module\'s optical calibration and identity, which exist nowhere else.'))
 				])
 			], { icon: 'shield' }),
+			this.lastStart(),
 			this.jobBox,
 			mapBox,
 			this.panelBox,

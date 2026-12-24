@@ -215,6 +215,8 @@ define Package/omci-utils-ng/install
 	# loader settings in one transaction, erases rootfs_data and removes the marker; without one it returns at once
 	$(INSTALL_DIR) $(1)/lib/preinit
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/unit_env/files/unit_env-preinit.sh $(1)/lib/preinit/79_unit_env_reset
+	# asked before both: does a job wait at all? Then omng is not started
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/boot_readahead/files/boot_jobs-preinit.sh $(1)/lib/preinit/78_boot_jobs
 	# the image0 / image1 boundary's shrink, second half — `omng flash_map preinit` before 80_mount_root (and before
 	# 79_unit_env_reset: "79_f" sorts first): with a pending pp_layout marker it carries the settings into the new layout's overlay;
 	# without one it returns after one read of the env

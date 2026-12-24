@@ -9,6 +9,10 @@ PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)
+# the list the pages offer of the MIB templates is made here, by the page backend's own code (mib_templates.uc)
+MIB_LIST_SRC:=$(TOPDIR)/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
+PKG_FILE_DEPENDS:=$(MIB_LIST_SRC)
+PKG_BUILD_DEPENDS:=ucode/host
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -26,10 +30,10 @@ define Package/gpon-stack-config
 endef
 
 define Package/gpon-stack-config/description
-  The module's boot-time configuration: the GPON bring-up service /etc/init.d/gpon (S13; its early half gpon_early, S11, ends with the laser's set-up —
+  The module's boot-time configuration: the GPON bring-up service /etc/init.d/gpon (S13; its early half gpon_early, S00, ends with the laser's set-up —
   the code is omci-utils-ng's `config_onu boot`), omcid.sh (14), config_onu's procd service
   (S21 / K15: one transaction per Save & Apply on a /etc/config/gpon, network or sfp_pins change), the LCT address gpon_lct (21) and
-  load_ocal.sh (34), the OMCI MIB tables omcid selects between, the gpon optic hotplug handler, the GPON uci-defaults, and
+  load_ocal.sh (37), the OMCI MIB tables omcid selects between, the gpon optic hotplug handler, the GPON uci-defaults, and
   the GPON UCI files. gpon's instance `eeprom` is the EEPROM monitor (reloaded on an /etc/config/sfp_eeprom change);
   gpon_early makes the emulated EEPROM readable right after the driver loads. The UCI files are conffiles, so a
   provisioned identity or a recovered goi_config survives sysupgrade.
@@ -58,12 +62,15 @@ define Build/Configure
 endef
 
 define Build/Compile
+	$(STAGING_DIR_HOSTPKG)/bin/ucode ./mib_templates.uc $(MIB_LIST_SRC) ./files/etc/mibs > $(PKG_BUILD_DIR)/mib_templates.json
 endef
 
 define Package/gpon-stack-config/install
 	$(INSTALL_DIR) $(1)/etc
 	$(CP) ./files/etc/init.d $(1)/etc/
 	$(CP) ./files/etc/mibs $(1)/etc/
+	$(INSTALL_DIR) $(1)/usr/share/omci-ng
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mib_templates.json $(1)/usr/share/omci-ng/
 	$(CP) ./files/etc/config $(1)/etc/
 	$(CP) ./files/etc/optic $(1)/etc/
 	# /etc/goiupgrade.conf (the vendor's bytes): the list goi_store_uboot.sh packs into U-Boot's goi_config. Without it the

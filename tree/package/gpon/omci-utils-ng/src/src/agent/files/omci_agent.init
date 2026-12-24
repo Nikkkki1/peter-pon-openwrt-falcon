@@ -1,13 +1,21 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# START=24: after omcid's start, which does not need it, and after config_onu (21), whose trigger applies the settings a trial's
-# end puts back (an event with no trigger registered is lost).
+# START=37: after omcid's start, which does not need it, and after config_onu (21), whose trigger applies the settings a trial's
+# end puts back (an event with no trigger registered is lost), and after the web server (36), which every page waits for.
 
-START=24
+START=37
 USE_PROCD=1
 
 PROG=/usr/sbin/omng
 JOURNAL=/etc/omci-ng/agent/open.json
+HISTORY=/etc/omci-ng/agent/history.jsonl
+
+boot() {
+	# what the start did not do before the hardware set-up, where only an open trial is looked at (gpon_early); without a history
+	# there is nothing
+	[ -f "$HISTORY" ] && "$PROG" agent boot rest >/dev/null 2>&1
+	start "$@"
+}
 
 start_service() {
 	local en idle

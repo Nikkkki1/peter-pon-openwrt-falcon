@@ -226,6 +226,20 @@ static void mods_stop(void)
 	if (r == -ETIMEDOUT) ngd_log(LOG_ERR, "%s did not stop within %u s", mods[MOD_SFP].name, NGD_MOD_STOP_MS / 1000u);
 }
 
+/* the last act: ocal writes the boot loader's environment (its calibration status) on threads of this process and has no stop
+ * of its own, and the end of the process would cut such a write between two of its steps. Its writers hold this lock for all of
+ * the write: it is taken here, for good, inside what is left of the stop's time (the init script's term_timeout is 12 s) */
+static void mods_env_done(u64 t0)
+{
+#ifdef NGD_MODULES
+	int fd = open("/var/lock/fw_printenv.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+	u64 past = mono_ms() - t0;
+	if (fd >= 0) (void)io_flock_timeout(fd, LOCK_EX, past < NGD_MOD_STOP_MS + 1000u ? (u32)(NGD_MOD_STOP_MS + 1000u - past) : 0);
+#else
+	(void)t0;
+#endif
+}
+
 /* ================================================================================== files */
 static int ensure_dir(const char *path)
 {
@@ -1355,6 +1369,7 @@ static int run(void)
 		wake_phase("live");
 		wake_end();
 	}
+	u64 stop_t0 = mono_ms();
 	mods_stop();                                      /* first — the EEPROM monitor's pending env saves */
 	if (st_dirty || st_lazy) state_write();
 	json_publish(false);
@@ -1362,6 +1377,7 @@ static int run(void)
 	drops_publish(true);                              /* the store keeps the records; the document says so too */
 	guard_kill();
 	for (int d = 0; d < 2; d++) ngd_drv_close(dev_fd[d]);
+	mods_env_done(stop_t0);
 	ngd_log(LOG_INFO, "exiting");
 	return rc;
 }

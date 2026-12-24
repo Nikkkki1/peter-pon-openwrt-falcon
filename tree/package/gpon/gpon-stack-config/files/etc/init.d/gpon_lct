@@ -9,6 +9,8 @@ START=21
 # `1000>&-` as in /etc/init.d/gpon: a child never holds the lock procd's scripts take
 boot() {
 	config_onu boot lct --at-boot 1000>&-
+	# the start's own changes to the settings end here: what they are now is what reload_config (Save & Apply) compares with
+	/sbin/reload_config 1000>&-
 }
 
 start() {

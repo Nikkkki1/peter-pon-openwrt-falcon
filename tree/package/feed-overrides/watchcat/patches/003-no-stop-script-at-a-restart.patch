@@ -1,0 +1,16 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] watchcat: no stop script at a restart
+
+A stop script costs a third of a second at every restart, and without a rule this one stops nothing. With one, procd ends watchcat
+together with everything else a moment later.
+
+--- a/watchcat.init
++++ b/watchcat.init
+@@ -7,7 +7,6 @@
+ USE_PROCD=1
+ 
+ START=97
+-STOP=01
+ 
+ # shellcheck source=/dev/null
+ . /lib/functions/watchcat.sh

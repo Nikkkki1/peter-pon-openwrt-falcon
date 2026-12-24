@@ -42,6 +42,13 @@ return baseclass.extend({
 		case 'kernel_size': return _('The boot loader\'s kernel read size would not fit a slot.');
 		case 'one_slot': return _('This module has one firmware slot: there is nothing to copy, switch or test.');
 		case 'part_limits': return _('Erase and write time limits are unknown for this flash chip, so testing is disabled.');
+		case 'target_invalid': return _('That slot is not marked valid: it is empty, or writing it did not finish. Write a firmware into it first.');
+		case 'target_bad': return _('That slot does not hold a firmware the boot loader can start.');
+		case 'image': return _('The image file cannot be installed on this module.');
+		case 'other_firmware': return _('That slot holds another firmware. Confirm that it may be replaced.');
+		case 'trial_open': return _('A settings trial is open. Keep or revert it first.');
+		case 'not_ours': return _('That firmware is not ours: it cannot use these settings. Start it with its own.');
+		case 'env_copy': return _('Only one of the two copies of the boot loader settings is good, and this would write them several times. To upgrade, install over the running version.');
 		}
 		return String(fallback || code || '');
 	}

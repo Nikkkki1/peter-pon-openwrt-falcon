@@ -1,11 +1,18 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#define _GNU_SOURCE
 #include "fm.h"
+#include "fm_models.h"
 #include "co_uboot.h"
 #include "omng_status.h"
 #include "omng_env.h"
+#include "omng_envdoc.h"
 #include "omng_envguard.h"
 #include "omng_flashbad.h"
 #include "omng_unitsnap.h"
+#include "omng_board.h"
+#include "omng_reboot.h"
+#include "ucf/ucf.h"
+#include "arena/arena.h"
 #include "str/str.h"
 #include "parse/parse.h"
 #include "io/io.h"
@@ -29,6 +36,9 @@
 #include <sys/wait.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/resource.h>
+#include <sched.h>
+#include <ftw.h>
 #include <sys/sysmacros.h>
 
 #ifdef FM_SANDBOX
@@ -59,23 +69,38 @@ static bool g_json, g_preinit;
 static int g_lockfd = -1, g_ftfd = -1;
 
 /* ============================================================================================== the job */
-enum { J_IDLE = 0, J_RUNNING, J_DONE, J_REFUSED, J_FAILED, J_INTERRUPTED, J_RESTART };
-static const char *const JSTATE[] = { "idle", "running", "done", "refused", "failed", "interrupted", "restart_needed" };
+enum { J_IDLE = 0, J_RUNNING, J_DONE, J_REFUSED, J_FAILED, J_INTERRUPTED, J_RESTART, J_RESTARTING };
+static const char *const JSTATE[] = { "idle", "running", "done", "refused", "failed", "interrupted", "restart_needed",
+					 "restarting" };
 static struct job {
-	const char *verb, *mode, *op;              /* "copy" / "layout" / "preinit"; "plan" / "run"; grow / shrink / single */
+	const char *verb, *mode, *op;              /* "copy" / "upgrade" / "start" / "finish" / "layout" / "preinit"; "plan" / "run"; own / today / grow / … */
 	u8 state;
 	const char *phase;
-	u32 refuse;
-	s32 target;                                /* copy: the slot written */
+	omng_fr refuse;
+	s32 target;                                /* copy: the slot written; start: the slot to start */
 	u32 boundary;                              /* layout: the boundary asked (FM_FLASH_SIZE: single) */
 	u32 done, total;                           /* progress (blocks) */
 	u32 settings_len, settings_blocks;
-	bool settings;                             /* copy: with this unit's settings */
+	bool settings;                             /* copy, upgrade: with this unit's settings */
 	bool invalidated, validated, env_layout, marker_set;
 	char err[200];
 	char sha_src[65], sha_dst[65];
 	u64 t0;
 } J;
+/* what the job consists of, in milliseconds by phase (fm_speed): its percentage */
+static struct { const char *phase; u32 ms; } W[6];
+static u32 n_w;
+static struct fm_speed SP;
+
+/* the firmware a job writes: the running slot's (fd < 0) or an image file's; span: whole erase blocks */
+static struct { int fd; u32 off, size, span; } S = { .fd = -1 };
+/* the image file of an upgrade: why it is refused (code "" = accepted), what it says of itself */
+static struct { bool looked; const char *code, *text; char name[33], rev[16], sha[65]; u32 kernel, bytes; } I;
+/* what the other slot holds */
+enum { H_UNKNOWN = 0, H_NONE, H_OURS, H_OTHER };
+static struct { u8 holds; bool ok; char name[33], rev[16]; } O;
+/* start --settings today: the model the settings use, when the other firmware lacks it */
+static struct { bool looked, known; char missing[48]; } M;
 
 static void set_err(const char *fmt, ...) ATTR_PRINTF(1, 2);
 static void set_err(const char *fmt, ...)
@@ -181,7 +206,7 @@ static const char *cget(const void *ctx, const char *n) { return uenv_getvar(&((
 static void env_facts(struct fm_facts *f)
 {
 	struct omng_uenv x = { .mem = NULL };
-	f->committed = f->valid[0] = f->valid[1] = -1;
+	f->committed = f->valid[0] = f->valid[1] = f->start_marker = -1;
 	int r = env_open(&x, false);
 	if (r) {
 		snprintf(f->env_why, sizeof f->env_why, "the boot loader settings cannot be read (error %d)", r);
@@ -192,8 +217,7 @@ static void env_facts(struct fm_facts *f)
 	if (omng_uenv_safety(&x, why, sizeof why) != OMNG_ENVSAFE_OK) {
 		strlcpy(f->env_why, why, sizeof f->env_why);
 	} else {
-		const char *c = uget(&x, "committed_image");
-		f->committed = str_eq(c, "0") ? 0 : str_eq(c, "1") ? 1 : -1;
+		f->committed = omng_boot_slot(uget(&x, "bootcmd"), uget(&x, "committed_image"));
 		for (int s = 0; s < 2; s++) {
 			const char *v = uget(&x, s ? "image1_is_valid" : "image0_is_valid");
 			f->valid[s] = str_eq(v, "0") ? 0 : str_eq(v, "1") ? 1 : -1;
@@ -202,9 +226,12 @@ static void env_facts(struct fm_facts *f)
 		const char *m = uget(&x, FM_MARKER);
 		f->marker = m && m[0];
 		if (f->marker) strlcpy(f->marker_v, m, sizeof f->marker_v);
+		const char *sm = uget(&x, FM_START_MARKER);
+		f->start_marker = str_eq(sm, "0") ? 0 : str_eq(sm, "1") ? 1 : -1;
 		const char *rm = uget(&x, FM_RESET_MARKER);
 		f->reset_marker = rm && rm[0];
 		fm_layout_parse(uget, &x, &f->lay);
+		f->env_one_left = omng_envdoc_one_left(&x, FM_ROOT OMNG_ENVDOC_PATH);
 		f->env_read = true;
 	}
 	omng_uenv_release(&x);
@@ -213,7 +240,8 @@ static void env_facts(struct fm_facts *f)
 static bool own_var(const char *n)
 {
 	static const char *const OWN[] = { "image0_is_valid", "image1_is_valid", "committed_image", "addmtdparts0", "addmtdparts1",
-					   "kernel1_offs", "image1_addr", FM_MARKER };
+					   "kernel1_offs", "image1_addr", FM_MARKER, FM_START_MARKER, "next_active",
+					   "max_kernel_size", "bootcmd" };
 	for (u32 i = 0; i < ARRAY_LEN(OWN); i++)
 		if (str_eq(n, OWN[i])) return true;
 	return false;
@@ -539,6 +567,46 @@ static void gather(void)
 	gather_rest();
 }
 
+static long slot_rd(void *ctx, u32 off, void *buf, u32 n)
+{
+	u32 base = (u32)(uintptr_t)ctx;
+	return fl_read(base + off, buf, n) ? -1 : (long)n;
+}
+
+/* what the other slot holds: a firmware of ours by the name its build gave it, another one, or none (erased, or no kernel header
+ * there); ok = the boot loader could start it */
+static void look_other(struct cu_slotfact *sfo)
+{
+	struct cu_slotfact sf;
+	memset(&O, 0, sizeof O);
+	memset(&sf, 0, sizeof sf);
+	sf.reason = "unreadable";
+	s32 t = F.running >= 0 && F.lay.kind == FM_L_TWO ? 1 - F.running : -1;
+	if (t >= 0) {
+		cu_slot_check(slot_rd, (void *)(uintptr_t)fm_slot_off(&F.lay, t), fm_slot_size(&F.lay, t), &sf);
+		O.ok = sf.ok;
+		strlcpy(O.name, sf.name, sizeof O.name);
+		if (fm_name_ours(sf.name, O.rev, sizeof O.rev)) O.holds = H_OURS;
+		else if (str_eq(sf.reason, "empty") || str_eq(sf.reason, "no_uimage") || str_eq(sf.reason, "header_crc")) O.holds = H_NONE;
+		else O.holds = str_eq(sf.reason, "unreadable") ? H_UNKNOWN : H_OTHER;
+	}
+	if (sfo) *sfo = sf;
+}
+
+static long slot_pread(void *ctx, void *buf, u32 n, u64 off)
+{
+	u32 base = (u32)(uintptr_t)ctx;
+	return fl_read(base + (u32)off, buf, n) ? -EIO : (long)n;
+}
+
+static bool trial_open(void) { return access(FM_ROOT FM_TRIAL_PATH, F_OK) == 0; }
+
+/* what stands against starting the other slot, the slot check apart (after look_other) */
+static omng_fr start_refusals(bool today, s32 *t)
+{
+	return fm_start_decide(&F, today, t) | (trial_open() ? OMNG_FR_TRIAL : 0) | (today && O.holds == H_OTHER ? OMNG_FR_NOT_OURS : 0);
+}
+
 /* take this job's lock and flash_test's: refusing OMNG_FR_BUSY when either is held */
 static bool take_locks(void)
 {
@@ -606,15 +674,52 @@ static void map_json_one(strbuf *sb)
 	else sb_puts(sb, "null");
 	sb_printf(sb, ",\"overlay_min_blocks\":%u,\"boundary_min\":null,\"boundary_max\":null,\"factory_boundary\":%u,"
 		  "\"settings_max\":%u}", FM_OVERLAY_MIN_BLOCKS, FM_FACTORY_B, FM_ARCHIVE_MAX);
-	sb_puts(sb, ",\"refused\":{\"copy\":");
-	omng_fr_json(sb, OMNG_FR_ONE_SLOT, true);
-	sb_puts(sb, ",\"single\":");
-	omng_fr_json(sb, OMNG_FR_ONE_SLOT, true);
-	sb_puts(sb, ",\"factory\":");
-	omng_fr_json(sb, OMNG_FR_ONE_SLOT, true);
-	sb_puts(sb, ",\"boundary\":");
-	omng_fr_json(sb, OMNG_FR_ONE_SLOT, true);
-	sb_puts(sb, "}}");
+	static const char *const jobs[] = { "copy", "single", "factory", "boundary", "upgrade", "start_own", "start_today" };
+	sb_puts(sb, ",\"refused\":{");
+	for (u32 i = 0; i < sizeof jobs / sizeof *jobs; i++) {
+		sb_printf(sb, "%s\"%s\":", i ? "," : "", jobs[i]);
+		omng_fr_json(sb, OMNG_FR_ONE_SLOT, true);
+	}
+	sb_puts(sb, "},\"other\":null,\"last_start\":null}");
+}
+
+static void str_or_null(strbuf *sb, const char *v)
+{
+	if (v && v[0]) omng_json_str(sb, v);
+	else sb_puts(sb, "null");
+}
+
+static void other_json(strbuf *sb)
+{
+	static const char *const H[] = { NULL, "none", "ours", "other" };
+	if (F.running < 0 || F.lay.kind != FM_L_TWO) {
+		sb_puts(sb, "null");
+		return;
+	}
+	sb_printf(sb, "{\"slot\":%d,\"holds\":", (int)(1 - F.running));
+	str_or_null(sb, H[O.holds]);
+	sb_puts(sb, ",\"revision\":");
+	str_or_null(sb, O.rev);
+	sb_puts(sb, ",\"name\":");
+	str_or_null(sb, O.name);
+	sb_puts(sb, ",\"settings_unfinished\":");
+	omng_json_bool(sb, F.start_marker == 1 - F.running);
+	sb_putc(sb, '}');
+}
+
+/* why the last restart into the other slot did not happen: "<slot> <reason>\n" */
+static void last_start_json(strbuf *sb)
+{
+	char t[256];
+	long n = io_read_file(FM_ROOT FM_START_NOTE, t, sizeof t);
+	if (n < 4 || (t[0] != '0' && t[0] != '1') || t[1] != ' ') {
+		sb_puts(sb, "null");
+		return;
+	}
+	if (t[n - 1] == '\n') t[n - 1] = 0;
+	sb_printf(sb, "{\"target\":%c,\"error\":", t[0]);
+	omng_json_str(sb, t + 2);
+	sb_putc(sb, '}');
 }
 
 static void map_json(strbuf *sb)
@@ -714,7 +819,40 @@ static void map_json(strbuf *sb)
 	omng_fr_json(sb, fm_layout_decide(&F, false, FM_FACTORY_B, 1, &op), true);
 	sb_puts(sb, ",\"boundary\":");
 	omng_fr_json(sb, fm_refusals_layout(&F), true);
-	sb_puts(sb, "}}");
+	/* upgrade: before an image is known; the other firmware's consent is the job's to ask (other.holds) */
+	sb_puts(sb, ",\"upgrade\":");
+	omng_fr_json(sb, fm_write_decide(&F, 0, 1, &t) | (trial_open() ? OMNG_FR_TRIAL : 0), true);
+	for (int today = 0; today < 2; today++) {
+		omng_fr q = start_refusals(today, &t);
+		if (!q && !O.ok) q = OMNG_FR_TARGET_BAD;
+		sb_puts(sb, today ? ",\"start_today\":" : ",\"start_own\":");
+		omng_fr_json(sb, q, true);
+	}
+	sb_puts(sb, "},\"other\":");
+	other_json(sb);
+	sb_puts(sb, ",\"last_start\":");
+	last_start_json(sb);
+	sb_putc(sb, '}');
+}
+
+/* how much of the job is done, by the time its phases take; without that, the phase's own count. It never goes back: a phase without
+ * a time of its own (the slot marked invalid, then valid) leaves it where it was */
+static s32 percent(void)
+{
+	static u32 reached;
+	u32 all = 0, before = 0, now = 0;
+	bool found = false;
+	if (J.state == J_DONE || J.state == J_RESTART || J.state == J_RESTARTING) return 100;
+	if (J.state != J_RUNNING) return -1;
+	for (u32 i = 0; i < n_w; i++) {
+		all += W[i].ms;
+		if (str_eq(W[i].phase, J.phase)) found = true, now = W[i].ms;
+		else if (!found) before += W[i].ms;
+	}
+	if (!all) return J.total ? (s32)(100ull * J.done / J.total) : 0;
+	u32 p = found ? (u32)((before + (J.total ? (u64)now * J.done / J.total : 0)) * 100 / all) : 0;
+	if (p > reached) reached = p > 99 ? 99 : p;
+	return (s32)reached;
 }
 
 static void job_json(strbuf *sb)
@@ -738,7 +876,16 @@ static void job_json(strbuf *sb)
 	sb_puts(sb, ",\"boundary\":");
 	if (J.boundary) sb_putu(sb, J.boundary);
 	else sb_puts(sb, "null");
-	sb_printf(sb, ",\"progress\":{\"done\":%u,\"total\":%u},\"settings\":{\"included\":", J.done, J.total);
+	sb_printf(sb, ",\"progress\":{\"done\":%u,\"total\":%u},\"percent\":", J.done, J.total);
+	ival(sb, percent());
+	u32 all = 0;
+	for (u32 i = 0; i < n_w; i++) all += W[i].ms;
+	sb_puts(sb, ",\"seconds\":");
+	if (SP.known && n_w) sb_putu(sb, (all + 999) / 1000);
+	else sb_puts(sb, "null");
+	sb_puts(sb, ",\"seconds_from\":");
+	str_or_null(sb, !n_w ? NULL : SP.known == 'm' ? "measured" : SP.known == 'p' ? "part" : NULL);
+	sb_puts(sb, ",\"settings\":{\"included\":");
 	omng_json_bool(sb, J.settings);
 	sb_printf(sb, ",\"bytes\":%u,\"blocks\":%u}", J.settings_len, J.settings_blocks);
 	sb_puts(sb, ",\"env\":{\"invalidated\":");
@@ -755,7 +902,32 @@ static void job_json(strbuf *sb)
 	sb_puts(sb, ",\"target_sha256\":");
 	if (J.sha_dst[0]) omng_json_str(sb, J.sha_dst);
 	else sb_puts(sb, "null");
-	sb_puts(sb, "},\"error\":");
+	sb_puts(sb, "},\"image\":");
+	if (!I.looked) sb_puts(sb, "null");
+	else {
+		sb_printf(sb, "{\"bytes\":%u,\"revision\":", I.bytes);
+		str_or_null(sb, I.rev);
+		sb_puts(sb, ",\"name\":");
+		str_or_null(sb, I.name);
+		sb_puts(sb, ",\"code\":");
+		str_or_null(sb, I.code);
+		sb_puts(sb, ",\"text\":");
+		str_or_null(sb, I.text);
+		sb_putc(sb, '}');
+	}
+	sb_puts(sb, ",\"other\":");
+	other_json(sb);
+	/* the models of today's settings the other firmware does not have (read: its library could be read) */
+	sb_puts(sb, ",\"models\":");
+	if (!M.looked) sb_puts(sb, "null");
+	else {
+		sb_puts(sb, "{\"read\":");
+		omng_json_bool(sb, M.known);
+		sb_puts(sb, ",\"missing\":[");
+		if (M.missing[0]) omng_json_str(sb, M.missing);
+		sb_puts(sb, "]}");
+	}
+	sb_puts(sb, ",\"error\":");
 	if (J.err[0]) omng_json_str(sb, J.err);
 	else sb_puts(sb, "null");
 	sb_printf(sb, ",\"elapsed_ms\":%llu}", (unsigned long long)(J.t0 ? mono_ms() - J.t0 : 0));
@@ -790,9 +962,9 @@ static void text_out(void)
 	int n = snprintf(b, sizeof b, "flash_map %s %s: %s%s%s\n", J.verb ? J.verb : "show", J.mode ? J.mode : "", JSTATE[J.state],
 			 J.err[0] ? " — " : "", J.err);
 	io_write_all(1, b, (size_t)n);
-	for (u32 bit = 1; bit; bit <<= 1)
-		if (J.refuse & bit) {
-			n = snprintf(b, sizeof b, "  refused: %s\n", omng_fr_text(bit));
+	for (u32 i = 0; i < OMNG_FR_N; i++)
+		if (J.refuse & omng_fr_at(i)->bit) {
+			n = snprintf(b, sizeof b, "  refused: %s\n", omng_fr_at(i)->text);
 			io_write_all(1, b, (size_t)n);
 		}
 }
@@ -820,9 +992,11 @@ static void progress(const char *phase, u32 done, u32 total)
 }
 
 /* ============================================================================================== the settings archive */
-/* `sysupgrade -b FILE` (OpenWrt's own configuration backup: what sysupgrade's keep-settings carries) into g_arch */
-static int make_archive(u32 *len, struct stat *st)
+/* `sysupgrade -b FILE` (OpenWrt's own configuration backup: what sysupgrade's keep-settings carries, the web
+ * server's key and certificate too: the archive stays on this module) into g_arch */
+static int make_archive(u32 *len, int timeout_ms)
 {
+	struct stat sb, *st = &sb;
 	char dir[96], file[128];
 	snprintf(dir, sizeof dir, FM_ROOT FM_WORK_DIR);
 	mkdir(FM_ROOT "/tmp", 0755);
@@ -830,11 +1004,11 @@ static int make_archive(u32 *len, struct stat *st)
 	mkdir(dir, 0700);
 	snprintf(file, sizeof file, "%s/sysupgrade.tgz", dir);
 	unlink(file);
-	const char *argv[] = { FM_ROOT "/sbin/sysupgrade", "-b", file, NULL };
+	const char *argv[] = { FM_ROOT "/sbin/sysupgrade", "--with-web-key", "-b", file, NULL };
 	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
 	int p = proc_spawn(argv, NULL, &io, NULL);
 	if (p < 0) return p;
-	int status = proc_wait(p, 120000);
+	int status = proc_wait(p, timeout_ms);
 	if (status == -ETIMEDOUT) { unlink(file); return -ETIMEDOUT; }
 	if (status < 0) return -ECHILD;
 	int fd = open(file, O_RDONLY | O_CLOEXEC);
@@ -852,20 +1026,45 @@ static int make_archive(u32 *len, struct stat *st)
 	return r;
 }
 
-/* the JFFS2 image of the archive (or, without settings, one end-marker block) into g_jimg; its length */
-static u32 jffs2_image(bool with, u32 len, const struct stat *st, u32 mtime)
+/* the JFFS2 image of the archive into g_jimg; its length, 0 when it does not fit there. The file's times are 0: the same settings
+ * give the same bytes, which is how `start` knows a slot has them already */
+static u32 jffs2_image(u32 len)
 {
-	if (!with) {
-		memset(g_jimg, 0xff, FM_BLOCK);
-		g_jimg[0] = 0xde, g_jimg[1] = 0xad, g_jimg[2] = 0xc0, g_jimg[3] = 0xde;
-		return FM_BLOCK;
-	}
-	struct fm_file f = { g_arch, len, st ? (u32)st->st_mode : 0100644u, st ? (u32)st->st_mtime : mtime,
-			     st ? (u32)st->st_ctime : mtime, st ? (u32)st->st_atime : mtime };
+	struct fm_file f = { g_arch, len, 0100600u, 0, 0, 0 };
 	return fm_jffs2_build(&f, g_jimg, sizeof g_jimg);
 }
 
-/* ============================================================================================== copy */
+/* A settings area as every job here writes it: the image g_jimg[0, jlen) (0 = no settings), then clean blocks to its end. Its block
+ * at `at` */
+static const u8 *area_block(u32 at, u32 jlen)
+{
+	static u8 clean[FM_BLOCK];
+	if (at < jlen) return g_jimg + at;
+	fm_clean_block(clean);
+	return clean;
+}
+
+/* ... into the erased (or clean) block at abs. The whole block is read back: the first start erases none of them again */
+static int area_write(u32 abs, u32 at, u32 jlen)
+{
+	const u8 *k = area_block(at, jlen);
+	int r = fl_program(abs, k, at < jlen ? FM_BLOCK : FM_CLEAN_LEN);
+	if (r) return r;
+	if ((r = fl_read(abs, blk_b, FM_BLOCK))) return r;
+	return memcmp(k, blk_b, FM_BLOCK) ? -EIO : 0;
+}
+
+/* does the area [re, end) hold exactly that? 1 yes · 0 no · -1 it cannot be read */
+static int area_same(u32 re, u32 end, u32 jlen)
+{
+	for (u32 o = re; o < end; o += FM_BLOCK) {
+		if (fl_read(o, blk_a, FM_BLOCK)) return -1;
+		if (memcmp(blk_a, area_block(o - re, jlen), FM_BLOCK)) return 0;
+	}
+	return 1;
+}
+
+/* ============================================================================================== copy and upgrade */
 static void hex(const u8 *d, char *o)
 {
 	for (u32 i = 0; i < SHA256_LEN; i++) snprintf(o + 2 * i, 3, "%02x", d[i]);
@@ -880,6 +1079,7 @@ static int sha_range(u32 abs, u32 len, char outhex[65])
 		int r = fl_read(abs + o, blk_a, n);
 		if (r) return r;
 		sha256_update(&c, blk_a, n);
+		progress("verify", o / FM_BLOCK, len / FM_BLOCK);
 	}
 	u8 d[SHA256_LEN];
 	sha256_final(&c, d);
@@ -887,52 +1087,167 @@ static int sha_range(u32 abs, u32 len, char outhex[65])
 	return 0;
 }
 
-static long slot_rd(void *ctx, u32 off, void *buf, u32 n)
+/* block o of the firmware being written; an image file's last block is filled up with 0xFF, as an erased flash reads */
+static int start_env(const struct cu_slotfact *sf, bool start, bool written);
+static int src_read(u32 o, u8 *b)
 {
-	u32 base = (u32)(uintptr_t)ctx;
-	return fl_read(base + off, buf, n) ? -1 : (long)n;
+	if (S.fd < 0) return fl_read(S.off + o, b, FM_BLOCK);
+	u32 n = o >= S.size ? 0 : S.size - o < FM_BLOCK ? S.size - o : FM_BLOCK;
+	if (n && io_pread_full(S.fd, b, n, o) != (long)n) return -EIO;
+	memset(b + n, 0xff, FM_BLOCK - n);
+	return 0;
 }
 
-static int copy_engine(u32 jlen)
+static const char *flash_part(void)
 {
-	s32 t = J.target, s = F.running;
-	u32 src = fm_slot_off(&F.lay, s), dst = fm_slot_off(&F.lay, t), tsize = fm_slot_size(&F.lay, t), span = F.span;
-	char v[2] = { '0', 0 };
+	static char p[32];
+	long n = io_read_file(FM_ROOT "/sys/bus/spi/devices/spi0.0/spi-nor/partname", p, sizeof p);
+	while (n > 0 && (u8)p[n - 1] <= ' ') p[--n] = 0;
+	return n > 0 ? p : "";
+}
+
+static void speed_read(void)
+{
+	char t[96];
+	const char *part = flash_part();
+	fm_speed_part(part, &SP);
+	if (part[0] && io_read_file(FM_ROOT FM_SPEED_PATH, t, sizeof t) > 0) fm_speed_parse(t, part, &SP);
+}
+
+static bool near(u32 a, u32 b) { return a <= b + b / 4 && b <= a + a / 4; }
+
+/* what this write took, kept for the next one's estimate; a figure close to the stored one writes nothing */
+static void speed_store(u32 e, u32 w, u32 a)
+{
+	char t[96];
+	const char *part = flash_part();
+	if (!part[0] || !e || !w || !a || (SP.known == 'm' && near(SP.erase_ms, e) && near(SP.prog_ms, w) && near(SP.arch_ms, a))) return;
+	int n = snprintf(t, sizeof t, "%s %u %u %u\n", part, e, w, a);
+	mkdir(FM_ROOT "/etc/omci-ng", 0755);
+	io_replace_file(FM_ROOT FM_SPEED_PATH, t, (size_t)n, 0644);
+}
+
+/* the job's phases and what each takes: this module's last figures, else its flash part's, else shares of the same proportion */
+static void plan_write(u32 blocks, u32 span)
+{
+	speed_read();
+	struct fm_speed v = SP;
+	if (!v.known) v = (struct fm_speed){ 120, 150, 7000, 0 };
+	u32 a = J.settings ? v.arch_ms : 0;
+	n_w = 0;
+	if (a) W[n_w].phase = "settings_check", W[n_w++].ms = a;
+	W[n_w].phase = "erase", W[n_w++].ms = blocks * v.erase_ms;
+	W[n_w].phase = "copy", W[n_w++].ms = span * v.prog_ms * 9 / 10;
+	if (a) W[n_w].phase = "settings", W[n_w++].ms = a;
+	W[n_w].phase = "verify", W[n_w++].ms = span * v.prog_ms / 10;
+}
+
+/* today's settings into g_jimg (or none: *jlen 0), judged against the room they get: an overlay of `room` bytes. 0, else the
+ * refusal */
+static omng_fr settings_image(bool with, u32 room, int timeout_ms, u32 *jlen)
+{
+	u32 alen = 0;
+	if (with && make_archive(&alen, timeout_ms)) return OMNG_FR_ARCHIVE;
+	if (!fm_overlay_fits(alen, room)) return OMNG_FR_NO_FIT;
+	*jlen = with ? jffs2_image(alen) : 0;
+	if (with && !*jlen) return OMNG_FR_ARCHIVE;
+	J.settings_len = alen;
+	J.settings_blocks = *jlen / FM_BLOCK;
+	return 0;
+}
+
+/* a refusal found after the job was started in the background: the document says it in words too */
+static int refuse_late(omng_fr r)
+{
+	J.refuse |= r;
+	J.state = J_REFUSED;
+	for (u32 i = 0; i < OMNG_FR_N && !J.err[0]; i++)
+		if (r & omng_fr_at(i)->bit) set_err("%s", omng_fr_at(i)->text);
+	return -EPERM;
+}
+
+/* does the target hold block o of the slot already, so that it is neither erased nor written? The firmware's when the slot was valid:
+ * its writer had come to its end; behind the firmware a clean block, whose mark was written after its erase. The settings go over
+ * a clean block as over an erased one */
+static bool held_already(u32 dst, u32 o, u32 span, bool valid)
+{
+	if (o >= span) return !fl_read(dst + o, blk_b, FM_BLOCK) && !memcmp(blk_b, area_block(o - span, 0), FM_BLOCK);
+	return valid && !src_read(o, blk_a) && !fl_read(dst + o, blk_b, 4096) && !memcmp(blk_a, blk_b, 4096) &&
+	       !fl_read(dst + o, blk_b, FM_BLOCK) && !memcmp(blk_a, blk_b, FM_BLOCK);
+}
+
+static int copy_engine(void)
+{
+	static bool held[FM_FLASH_SIZE / FM_BLOCK];
+	u32 erased = 0, written = 0;
+	s32 t = J.target;
+	u32 dst = fm_slot_off(&F.lay, t), tsize = fm_slot_size(&F.lay, t), span = S.span, jlen = 0;
 	const char *vn = t ? "image1_is_valid" : "image0_is_valid";
+	u64 t0 = mono_ms();
+	/* 0. can the settings be saved, and do they fit: asked while the other slot is still whole */
+	if (J.settings) {
+		progress("settings_check", 0, 1);
+		omng_fr q = settings_image(true, tsize - span, 120000, &jlen);
+		if (q) return refuse_late(q);
+	}
+	u32 arch = (u32)(mono_ms() - t0);
+	bool valid = F.valid[t] == 1;
 	/* 1. the slot is not bootable before anything is erased */
 	progress("invalidate", 0, 1);
+	if (F.start_marker == t && env_one(FM_START_MARKER, "")) return -1;
 	if (F.valid[t] != 0 && env_one(vn, "0")) return -1;
 	J.invalidated = true;
-	/* 2. erase the whole slot, each block proven blank */
+	/* 2. erase the slot but for the blocks that hold what they are to hold, each one proven blank */
+	t0 = mono_ms();
 	for (u32 o = 0; o < tsize; o += FM_BLOCK) {
 		if (g_stop) return -EINTR;
 		progress("erase", o / FM_BLOCK, tsize / FM_BLOCK);
+		if ((held[o / FM_BLOCK] = held_already(dst, o, span, valid))) continue;
+		erased++;
 		if (erase_blank(dst + o)) { set_err("erasing block %u of image%d failed", o / FM_BLOCK, (int)t); return -1; }
 	}
+	u32 erase = erased > 16 ? (u32)(mono_ms() - t0) / erased : 0;      /* too few to tell the flash's speed: 0 */
 	/* 3. the firmware: block by block, each read back */
+	struct sha256 c;
+	u8 d[SHA256_LEN];
+	sha256_init(&c);
+	t0 = mono_ms();
 	for (u32 o = 0; o < span; o += FM_BLOCK) {
 		if (g_stop) return -EINTR;
 		progress("copy", o / FM_BLOCK, span / FM_BLOCK);
-		if (fl_read(src + o, blk_a, FM_BLOCK)) { set_err("reading block %u of the running slot failed", o / FM_BLOCK); return -1; }
+		if (src_read(o, blk_a)) {
+			set_err(S.fd < 0 ? "reading block %u of the running slot failed" : "reading block %u of the image file failed", o / FM_BLOCK);
+			return -1;
+		}
+		sha256_update(&c, blk_a, FM_BLOCK);
+		if (held[o / FM_BLOCK]) continue;
+		written++;
 		if (program_check(dst + o, blk_a, FM_BLOCK)) { set_err("writing block %u of image%d failed", o / FM_BLOCK, (int)t); return -1; }
 	}
-	/* 4. the settings (sysupgrade's keep-settings JFFS2) and the end marker */
-	for (u32 o = 0; o < jlen; o += FM_BLOCK) {
-		progress("settings", o / FM_BLOCK, jlen / FM_BLOCK);
-		if (program_check(dst + span + o, g_jimg + o, FM_BLOCK)) { set_err("writing the settings into image%d failed", (int)t); return -1; }
+	sha256_final(&c, d);
+	hex(d, J.sha_src);
+	if (S.fd >= 0 && !str_eq(J.sha_src, I.sha)) { set_err("the image file changed while it was being written"); return -1; }
+	speed_store(erase, written > 16 ? (u32)(mono_ms() - t0) / written * 10 / 9 : 0, arch);
+	/* 4. the settings (sysupgrade's keep-settings JFFS2) as they are now, so that nothing saved during the write is missing, and the
+	 * rest of their partition, erased in step 2, marked clean: the first start mounts it as it is */
+	progress("settings", 0, 1);
+	if (settings_image(J.settings, tsize - span, 120000, &jlen)) { set_err("the settings could not be saved"); return -1; }
+	for (u32 o = 0; o < tsize - span; o += FM_BLOCK) {
+		progress("settings", o / FM_BLOCK, (tsize - span) / FM_BLOCK);
+		if (o >= jlen && held[(span + o) / FM_BLOCK]) continue;
+		if (area_write(dst + span + o, o, jlen)) { set_err("writing the settings into image%d failed", (int)t); return -1; }
 	}
-	/* 5. verify: both spans read again and hashed; the slot checker accepts the copy */
+	/* 5. verify: the whole firmware read again and hashed, the settings read again; the slot checker accepts it */
 	progress("verify", 0, 1);
-	if (sha_range(src, span, J.sha_src) || sha_range(dst, span, J.sha_dst)) { set_err("the verification could not read the flash"); return -1; }
-	if (!str_eq(J.sha_src, J.sha_dst)) { set_err("the copy in image%d differs from the running firmware", (int)t); return -1; }
+	if (sha_range(dst, span, J.sha_dst)) { set_err("the verification could not read the flash"); return -1; }
+	if (!str_eq(J.sha_src, J.sha_dst)) { set_err("the firmware in image%d differs from the one written", (int)t); return -1; }
+	if (area_same(dst + span, dst + tsize, jlen) != 1) { set_err("the settings in image%d differ from the ones written", (int)t); return -1; }
 	struct cu_slotfact sf;
 	cu_slot_check(slot_rd, (void *)(uintptr_t)dst, tsize, &sf);
-	if (!sf.ok) { set_err("image%d does not hold a bootable firmware after the copy (%s)", (int)t, sf.reason); return -1; }
-	/* 6. bootable again */
+	if (!sf.ok) { set_err("image%d does not hold a bootable firmware after the write (%s)", (int)t, sf.reason); return -1; }
+	/* 6. bootable again, and read whole by the boot loader */
 	progress("validate", 0, 1);
-	v[0] = '1';
-	const char *n1[1] = { vn }, *v1[1] = { v };
-	if (env_write(n1, v1, 1, true, t, true)) return -1;
+	if (start_env(&sf, false, true)) return -1;
 	J.validated = true;
 	progress("done", 1, 1);
 	return 0;
@@ -956,52 +1271,463 @@ static bool detach(void)
 	return true;
 }
 
-static int cmd_copy(bool run, bool settings, bool bg)
+/* the line comes first: the GPON drivers and their frames live on CPU 0, so a long write and the programs it starts stay on the
+ * other one, behind everything else that wants it */
+static void step_aside(void)
 {
-	J.verb = "copy", J.mode = run ? "run" : "plan", J.settings = settings;
-	J.t0 = mono_ms();
-	gather();
-	u32 alen = 0;
-	struct stat st;
-	memset(&st, 0, sizeof st);
-	J.refuse = fm_copy_decide(&F, settings ? 1 : 0, &J.target);      /* the plan: the smallest settings archive */
-	if (!run) {
-		J.state = J.refuse ? J_REFUSED : J_IDLE;
-		if (emit(true)) return 2;
-		return J.refuse ? 3 : 0;
-	}
-	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
-	u32 jlen = 0;
-	if (!J.refuse) {
-		if (settings && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
-		jlen = J.refuse ? 0 : jffs2_image(settings, alen, &st, 0);
-		if (!J.refuse && !jlen) J.refuse |= OMNG_FR_ARCHIVE;
-		J.settings_len = alen;
-		J.settings_blocks = jlen ? jlen / FM_BLOCK - 1 : 0;
-		J.refuse |= fm_copy_decide(&F, alen, &J.target);
-	}
-	if (J.refuse) {
-		J.state = J_REFUSED;
-		emit(false);
-		say(LOG_NOTICE, "copy of the running firmware refused");
-		return 3;
-	}
-	J.state = J_RUNNING;
-	status_write();
-	say(LOG_NOTICE, "copying the running firmware (image%d) to image%d%s", (int)F.running, (int)J.target,
-	    settings ? " with its settings" : "");
-	if (bg && !detach()) return 2;
+	cpu_set_t set;
+	CPU_ZERO(&set);
+	CPU_SET(1, &set);
+	(void)sched_setaffinity(0, sizeof set, &set);
+	(void)setpriority(PRIO_PROCESS, 0, 19);
+}
+
+static void job_signals(bool bg)
+{
 	signal(SIGTERM, on_sig);
 	signal(SIGINT, on_sig);
 	signal(SIGHUP, bg ? SIG_IGN : on_sig);
-	int r = copy_engine(jlen);
-	J.state = r == 0 ? J_DONE : r == -EINTR ? J_INTERRUPTED : J_FAILED;
+}
+
+static int image_no(const char *code, const char *text)
+{
+	I.code = code, I.text = text;
+	return -1;
+}
+
+static long file_rd(void *ctx, u32 off, void *buf, u32 n)
+{
+	(void)ctx;
+	return off >= S.size ? 0 : io_pread_full(S.fd, buf, S.size - off < n ? S.size - off : n, off);
+}
+
+/* The image file, judged in ONE pass before anything is written: its end (the build's description and the checksum of the whole
+ * file), whether it is for this module, a kernel and root file system the boot loader can start, and its hash. The rules are
+ * sysupgrade's own check's (fwtool.sh, the platform's platform_check_image); the room in the slot is fm_write_decide's */
+static int image_check(const char *path, bool settings)
+{
+	static u8 tail[8192];
+	static char dev[96], compat[16];
+	static u8 sysfile[8192], arena[24576];
+	struct stat st;
+	I.looked = true;
+	S.fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (S.fd < 0 || fstat(S.fd, &st) || !S_ISREG(st.st_mode)) return image_no("unreadable", "The image file cannot be read.");
+	I.bytes = st.st_size > 0xffffffff ? 0xffffffffu : (u32)st.st_size;
+	if (st.st_size < 65536 || st.st_size > (off_t)FM_FLASH_SIZE) return image_no("not_firmware", "The file is not a firmware image.");
+	u32 len = (u32)st.st_size, tl = sizeof tail, body, ce, want, mlen;
+	const char *meta;
+	if (io_pread_full(S.fd, tail, tl, len - tl) != (long)tl) return image_no("unreadable", "The image file cannot be read.");
+	if (fm_trailers(tail, tl, len, &body, &ce, &want, &meta, &mlen))
+		return image_no("incomplete", "The file is incomplete, or not an upgrade image of this firmware.");
+	S.size = body;
+	struct cu_slotfact sf;
+	cu_slot_check(file_rd, NULL, body, &sf);
+	strlcpy(I.name, sf.name, sizeof I.name);
+	fm_name_ours(sf.name, I.rev, sizeof I.rev);
+	I.kernel = sf.kernel;
+	S.span = fm_blocks_up(sf.end);
+	/* one pass: the checksum over the file up to its last trailer, the hash over the firmware as it will lie in the flash */
+	u32 crc = 0;
+	struct sha256 c;
+	u8 d[SHA256_LEN];
+	sha256_init(&c);
+	for (u32 o = 0; o < ce || o < S.span; o += FM_BLOCK) {
+		u32 n = o >= len ? 0 : len - o < FM_BLOCK ? len - o : FM_BLOCK;
+		if (n && io_pread_full(S.fd, blk_a, n, o) != (long)n) return image_no("unreadable", "The image file cannot be read.");
+		if (o < ce) crc = crc32_ieee(crc, blk_a, ce - o < n ? ce - o : n);
+		if (o < S.span) {
+			u32 k = o >= body ? 0 : body - o < FM_BLOCK ? body - o : FM_BLOCK;
+			memset(blk_a + k, 0xff, FM_BLOCK - k);
+			sha256_update(&c, blk_a, FM_BLOCK);
+		}
+	}
+	sha256_final(&c, d);
+	hex(d, I.sha);
+	if (~crc != want) return image_no("damaged", "The file is damaged. Copy it to the module again.");
+	long n = io_read_file(FM_ROOT "/tmp/sysinfo/board_name", dev, sizeof dev);
+	while (n > 0 && (u8)dev[n - 1] <= ' ') dev[--n] = 0;
+	struct ucf_dirs dirs = { FM_ROOT "/etc/config", FM_ROOT "/tmp/.uci" };
+	struct arena ar;
+	static ucf_pkg p;
+	strbuf cb;
+	arena_init(&ar, arena, sizeof arena);
+	sb_init(&cb, compat, sizeof compat);
+	if (ucf_init(&p, &ar, "system") || ucf_load(&p, &ar, "system", &dirs, (char *)sysfile, sizeof sysfile) ||
+	    ucf_get_joined(&p, "@system[0]", "compat_version", &cb))
+		compat[0] = 0;
+	switch (fm_meta_judge(meta, mlen, n > 0 ? dev : "", compat)) {
+	case 0: break;
+	case 1: return image_no("other_device", "The image is for another device.");
+	case 2: return image_no("incompatible", "The image cannot follow the firmware that runs now.");
+	case 3:
+		if (settings) return image_no("settings_incompatible", "The image cannot use the settings of the firmware that runs now.");
+		break;
+	default: return image_no("incomplete", "The file is incomplete, or not an upgrade image of this firmware.");
+	}
+	if (!sf.ok || sf.root != sf.kernel) return image_no("not_bootable", "The boot loader could not start this image.");
+	return 0;
+}
+
+/* image NULL: the running firmware */
+static int cmd_write(const char *image, bool run, bool settings, bool replace, bool drop, bool bg)
+{
+	J.verb = image ? "upgrade" : "copy", J.mode = run ? "run" : "plan", J.settings = settings;
+	J.t0 = mono_ms();
+	gather();
+	look_other(NULL);
+	s32 r0 = F.running;
+	if (image && image_check(image, settings)) J.refuse |= OMNG_FR_IMAGE;
+	if (!image && r0 >= 0) S.off = fm_slot_off(&F.lay, r0), S.span = F.span;
+	for (int look = 0; look < 2; look++) {
+		/* the plan: the smallest settings archive; the job itself judges the real one */
+		J.refuse |= image ? fm_write_decide(&F, S.span, settings ? 1 : 0, &J.target) : fm_copy_decide(&F, settings ? 1 : 0, &J.target);
+		if (image && O.holds != H_OURS && O.holds != H_NONE && J.target >= 0 && !replace) J.refuse |= OMNG_FR_OTHER_FW;
+		if (image && trial_open()) J.refuse |= OMNG_FR_TRIAL;
+		if (J.refuse || !run || look) break;
+		/* the locks, then the boot settings again: a job may have ended since the first look */
+		if (!take_locks()) {
+			J.refuse |= OMNG_FR_BUSY;
+			break;
+		}
+		env_facts(&F);
+		look_other(NULL);
+	}
+	if (J.target >= 0 && S.span) plan_write(fm_slot_size(&F.lay, J.target) / FM_BLOCK, S.span / FM_BLOCK);
+	if (J.refuse || !run) {
+		J.state = J.refuse ? J_REFUSED : J_IDLE;
+		if (run) say(LOG_NOTICE, "%s refused", image ? "upgrade into the other slot" : "copy of the running firmware");
+		if (emit(!run)) return 2;
+		return J.refuse ? 3 : 0;
+	}
+	unlink(FM_ROOT FM_START_NOTE);
+	J.state = J_RUNNING;
+	status_write();
+	if (image) say(LOG_NOTICE, "writing the firmware %s to image%d%s", I.name, (int)J.target, settings ? " with the settings" : "");
+	else say(LOG_NOTICE, "copying the running firmware (image%d) to image%d%s", (int)F.running, (int)J.target, settings ? " with its settings" : "");
+	if (bg && !detach()) return 2;
+	job_signals(bg);
+	step_aside();
+	int r = copy_engine();
+	look_other(NULL);                                          /* the document says what the slot holds now */
+	if (J.state != J_REFUSED) J.state = r == 0 ? J_DONE : r == -EINTR ? J_INTERRUPTED : J_FAILED;
 	if (r == -EINTR) set_err("interrupted; image%d is marked not bootable", (int)J.target);
 	status_write();
-	if (r == 0) say(LOG_NOTICE, "image%d now holds a copy of the running firmware and is marked bootable", (int)J.target);
-	else say(LOG_ERR, "copy to image%d did not finish: %s", (int)J.target, J.err);
+	if (r == 0 && drop) unlink(image);                         /* it lies in RAM */
+	if (r == 0) say(LOG_NOTICE, "image%d now holds %s and is marked bootable", (int)J.target, image ? I.name : "a copy of the running firmware");
+	else say(LOG_ERR, "%s to image%d did not finish: %s", image ? "the upgrade" : "copy", (int)J.target, J.err);
 	if (!bg) emit(false);
-	return r == 0 ? 0 : (r == -EINTR || J.invalidated) ? 2 : 1;
+	return r == 0 ? 0 : J.state == J_REFUSED ? 3 : (r == -EINTR || J.invalidated) ? 2 : 1;
+}
+
+/* ============================================================================================== start */
+/* this board's U-Boot reads next_active beside committed_image; ver: the env's own version line */
+#ifndef FM_SANDBOX
+static const char *g_ver;
+static bool ver_get(const char *name, char *o, size_t cap)
+{
+	(void)name;
+	return strlcpy(o, g_ver, cap) < cap && o[0];
+}
+#endif
+
+static bool board_next_active(const char *ver)
+{
+#ifdef FM_SANDBOX
+	const struct omng_board_row *b = omng_board_match(NULL, NULL, 0, ver, NULL);
+	return b && b->env_next_active;
+#else
+	g_ver = ver;
+	return omng_board_get(ver ? ver_get : NULL, NULL)->env_next_active;
+#endif
+}
+
+/* ONE transaction for the target slot. start: it boots next. written: this job has written it and read it back, so it is marked valid;
+ * otherwise its valid flag is a condition and not touched: a job that did not finish left it 0, and then the slot holds an unfinished
+ * firmware whatever the slot check says of its first and last bytes. The boot loader is made to read the slot's whole kernel */
+static int start_env(const struct cu_slotfact *sf, bool start, bool written)
+{
+	static char ver[256], mks[24], now[64];
+	const char *names[7], *values[7];
+	char t[2] = { (char)('0' + J.target), 0 };
+	u32 n = 0;
+	struct omng_uenv x = { .mem = NULL };
+	int r = env_open(&x, false);
+	if (r) {
+		set_err("the boot loader settings cannot be read (error %d)", r);
+		omng_uenv_release(&x);
+		return -1;
+	}
+	const char *v = uget(&x, "ver"), *m = uget(&x, "max_kernel_size");
+	bool marked = uget(&x, FM_START_MARKER) != NULL;
+	strlcpy(ver, v ? v : "", sizeof ver);
+	strlcpy(now, m ? m : "", sizeof now);
+	omng_uenv_release(&x);
+	if (written) names[n] = J.target ? "image1_is_valid" : "image0_is_valid", values[n++] = "1";
+	if (written && marked) names[n] = FM_START_MARKER, values[n++] = "";
+	if (start) names[n] = "committed_image", values[n++] = t;
+	/* a bootcmd that starts one slot directly: from now on the start setting decides, and this slot stays the one to go back to */
+	if (start && F.lay.direct) {
+		names[n] = "bootcmd", values[n++] = "run flash_flash";
+		if (F.valid[1 - J.target] != 1 && !F.flash_bad[1 - J.target])
+			names[n] = J.target ? "image0_is_valid" : "image1_is_valid", values[n++] = "1";
+	}
+	if (start && board_next_active(ver[0] ? ver : NULL)) names[n] = "next_active", values[n++] = t;
+	if (fm_mks_raise(now, sf->kernel, mks, sizeof mks)) names[n] = "max_kernel_size", values[n++] = mks;
+	return env_write(names, values, n, true, (int)J.target, true) ? -1 : 0;
+}
+
+/* The settings image g_jimg[0, jlen) as the whole settings area [re, end) of the target slot (area_block). A slot that has them
+ * already, and whose firmware has not started since, is not touched. Otherwise it is marked not bootable first, with the marker that
+ * says its firmware is whole, and stays so until start_env. late: give up before anything is erased. 0 as asked · 1 too late,
+ * nothing changed · -1 */
+static int settings_into(u32 re, u32 end, u32 jlen, bool late)
+{
+	int same = area_same(re, end, jlen);
+	if (same < 0) { set_err("reading the settings in image%d failed", (int)J.target); return -1; }
+	if (same) return 0;
+	if (late) return 1;
+	char t[2] = { (char)('0' + J.target), 0 };
+	const char *names[2] = { J.target ? "image1_is_valid" : "image0_is_valid", FM_START_MARKER }, *values[2] = { "0", t };
+	if (env_write(names, values, 2, false, -1, false)) return -1;
+	J.invalidated = true;
+	for (u32 o = re; o < end; o += FM_BLOCK) {
+		u32 at = o - re;
+		progress("settings_write", at / FM_BLOCK, (end - re) / FM_BLOCK);
+		if (fl_read(o, blk_a, FM_BLOCK)) { set_err("reading the settings in image%d failed", (int)J.target); return -1; }
+		if (!memcmp(blk_a, area_block(at, jlen), FM_BLOCK)) continue;
+		/* a block that only looks blank is erased too: it may be one whose erase a power cut ended early */
+		if (erase_blank(o) || area_write(o, at, jlen)) {
+			set_err("writing the settings into image%d failed", (int)J.target);
+			return -1;
+		}
+	}
+	return 0;
+}
+
+/* a digest of everything the overlay holds: each file's name, kind, size, inode and times, added up so that the order in which a
+ * directory lists them does not matter. Any change of a stored setting changes it. 0, or -1 (then nothing can be said) */
+static u64 g_dig[4];
+static int dig_one(const char *path, const struct stat *st, int kind, struct FTW *f)
+{
+	(void)kind, (void)f;
+	struct sha256 c;
+	u8 d[SHA256_LEN];
+	u64 v[7] = { st->st_mode, st->st_ino, S_ISDIR(st->st_mode) ? 0 : (u64)st->st_size, (u64)st->st_mtim.tv_sec, (u64)st->st_mtim.tv_nsec,
+		     (u64)st->st_ctim.tv_sec, (u64)st->st_ctim.tv_nsec };
+	sha256_init(&c);
+	sha256_update(&c, path, strlen(path) + 1);
+	sha256_update(&c, v, sizeof v);
+	sha256_final(&c, d);
+	for (u32 i = 0; i < 4; i++) {
+		u64 q;
+		memcpy(&q, d + 8 * i, 8);
+		g_dig[i] += q;
+	}
+	return 0;
+}
+
+static int overlay_digest(char out_hex[65])
+{
+	memset(g_dig, 0, sizeof g_dig);
+	if (nftw(FM_ROOT "/overlay/upper", dig_one, 8, FTW_PHYS)) return -1;
+	hex((const u8 *)g_dig, out_hex);
+	return 0;
+}
+
+/* the models today's settings name, against the other firmware's library */
+static void look_models(u32 off, u32 size)
+{
+	static u8 text[49152], ar_mem[196608];
+	static ucf_pkg p;
+	struct ucf_dirs dirs = { FM_ROOT "/etc/config", FM_ROOT "/tmp/.uci" };
+	struct arena ar;
+	char per[48] = "", base[48] = "", path[96], doc[24];
+	strbuf sb;
+	M.looked = true;
+	arena_init(&ar, ar_mem, sizeof ar_mem);
+	if (ucf_init(&p, &ar, "gpon") || ucf_load(&p, &ar, "gpon", &dirs, (char *)text, sizeof text)) return;
+	sb_init(&sb, per, sizeof per);
+	if (ucf_get_joined(&p, "onu", "persona", &sb)) per[0] = 0;
+	const char *name = per;
+	if (!strncmp(per, "u_", 2)) {                              /* an own profile: the model it is based on */
+		sb_init(&sb, base, sizeof base);
+		if (ucf_get_joined(&p, per, "base", &sb)) base[0] = 0;
+		name = base;
+	}
+	if (!name[0]) {
+		M.known = true;
+		return;
+	}
+	u32 have;
+	s32 format;
+	if (fm_library_has(slot_pread, (void *)(uintptr_t)off, size, &name, 1, &have, &format)) return;
+	M.known = true;
+	bool there = have & 1;
+	if (!strncmp(name, "x_", 2)) {                             /* an installed one goes along: the other firmware must know its form */
+		snprintf(path, sizeof path, FM_ROOT "/etc/omci-ng/models/%s.json", name);
+		int fd = open(path, O_RDONLY | O_CLOEXEC);
+		long n = fd < 0 ? -1 : io_pread_full(fd, doc, sizeof doc - 1, 0);
+		if (fd >= 0) close(fd);
+		doc[n > 0 ? n : 0] = 0;
+		there = !strncmp(doc, "{\"format\":", 10) && doc[10] - '0' == format;
+	}
+	if (!there) strlcpy(M.missing, name, sizeof M.missing);
+}
+
+static void start_note(s32 slot, const char *why)
+{
+	char t[256];
+	int n = snprintf(t, sizeof t, "%d %s\n", (int)slot, why);
+	io_replace_file(FM_ROOT FM_START_NOTE, t, (size_t)n < sizeof t ? (size_t)n : sizeof t - 1, 0644);
+	sync();
+}
+
+/* the settings of now into the target, then the restart whose last act is `finish` */
+static int start_today(const struct cu_slotfact *sf)
+{
+	u32 off = fm_slot_off(&F.lay, J.target), end = off + fm_slot_size(&F.lay, J.target), re = off + fm_blocks_up(sf->end), jlen = 0;
+	char d0[65], d1[65];
+	/* saved while the archive was being made: made again. The archive's own hook may store a file, so one repeat is normal */
+	for (int i = 0;; i++) {
+		if (g_stop) return -EINTR;
+		progress("settings", (u32)i, 3);
+		if (overlay_digest(d0)) { set_err("the settings partition cannot be read"); return -1; }
+		omng_fr q = settings_image(true, end - re, 120000, &jlen);
+		if (q) return refuse_late(q);
+		if (overlay_digest(d1)) { set_err("the settings partition cannot be read"); return -1; }
+		if (str_eq(d0, d1)) break;
+		if (i == 2) { set_err("the settings keep changing"); return -1; }
+	}
+	/* the copy of the boot loader settings in the overlay is not renewed by the writes below: it would change the digest. The other
+	 * firmware's start renews its own */
+	omng_unitsnap_path = NULL;
+	if (settings_into(re, end, jlen, false)) return -1;
+	char req[160];
+	int n = snprintf(req, sizeof req, "1 %d %u %s %llu\n", (int)J.target, jlen, d1, (unsigned long long)mono_ms());
+	mkdir(FM_ROOT "/tmp/omci-ng", 0755);
+	mkdir(FM_ROOT FM_WORK_DIR, 0700);
+	if (io_replace_file(FM_ROOT FM_START_REQ, req, (size_t)n, 0600)) { set_err("the restart could not be prepared"); return -1; }
+	progress("restart", 0, 1);
+#ifdef FM_SANDBOX
+	int fd = open("rebooting", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd >= 0) close(fd);
+#else
+	char why[64];
+	snprintf(why, sizeof why, "image%d is started with today's settings", (int)J.target);
+	if (omng_reboot_start("flash_map", why, 1, 1000)) {
+		unlink(FM_ROOT FM_START_REQ);
+		set_err("the restart could not be started");
+		return -1;
+	}
+#endif
+	return 0;
+}
+
+static int cmd_start(bool run, bool today, bool bg)
+{
+	J.verb = "start", J.mode = run ? "run" : "plan", J.op = today ? "today" : "own", J.settings = today;
+	J.t0 = mono_ms();
+	gather();
+	struct cu_slotfact sf;
+	look_other(&sf);
+	for (int look = 0; look < 2; look++) {
+		J.refuse |= start_refusals(today, &J.target);
+		if (!J.refuse && !sf.ok) J.refuse |= OMNG_FR_TARGET_BAD;
+		if (!J.refuse && today && !fm_overlay_fits(1, fm_slot_size(&F.lay, J.target) - fm_blocks_up(sf.end))) J.refuse |= OMNG_FR_NO_FIT;
+		if (J.refuse || !run || look) break;
+		/* the locks, then the boot settings again: a job may have ended since the first look */
+		if (!take_locks()) {
+			J.refuse |= OMNG_FR_BUSY;
+			break;
+		}
+		env_facts(&F);
+		look_other(&sf);
+	}
+	if (J.refuse || !run) {
+		if (!J.refuse && today) look_models(fm_slot_off(&F.lay, J.target), fm_slot_size(&F.lay, J.target));
+		J.state = J.refuse ? J_REFUSED : J_IDLE;
+		if (run) say(LOG_NOTICE, "starting the other firmware slot refused");
+		if (emit(!run)) return 2;
+		return J.refuse ? 3 : 0;
+	}
+	unlink(FM_ROOT FM_START_NOTE);
+	if (!today) {
+		progress("start", 0, 1);
+		int r = start_env(&sf, true, false);
+		J.state = r ? J_FAILED : J_RESTART;
+		status_write();
+		if (r) say(LOG_ERR, "image%d was not made the firmware to start: %s", (int)J.target, J.err);
+		else say(LOG_NOTICE, "image%d starts at the next boot", (int)J.target);
+		emit(false);
+		return r ? 1 : 0;
+	}
+	speed_read();
+	W[n_w].phase = "settings", W[n_w++].ms = SP.known ? SP.arch_ms : 7000;
+	W[n_w].phase = "settings_write", W[n_w++].ms = 2000;
+	J.state = J_RUNNING;
+	status_write();
+	if (bg && !detach()) return 2;
+	job_signals(bg);
+	step_aside();
+	int r = start_today(&sf);
+	if (J.state != J_REFUSED) J.state = r == 0 ? J_RESTARTING : r == -EINTR ? J_INTERRUPTED : J_FAILED;
+	if (r == -EINTR) set_err("interrupted");
+	status_write();
+	if (r == 0) say(LOG_NOTICE, "the module restarts into image%d with today's settings", (int)J.target);
+	else say(LOG_ERR, "image%d was not started: %s", (int)J.target, J.err);
+	if (!bg) emit(false);
+	return r == 0 ? 0 : J.state == J_REFUSED ? 3 : 1;
+}
+
+/* The last act of that restart: every service has been told to stop, the file systems are still there. The settings are in the
+ * other slot since before the restart was asked; only what changed since is written again, and only while there is time for it
+ * (FM_FINISH_REDO_MS). Then the one transaction that starts the other slot. Whatever fails: this slot starts, and the reason is kept for its page */
+static int cmd_finish(void)
+{
+	char t[192], dig[65], now[65];
+	int slot;
+	unsigned jlen0;
+	unsigned long long asked;
+	long n = io_read_file(FM_ROOT FM_START_REQ, t, sizeof t);
+	if (n <= 0) return 0;
+	unlink(FM_ROOT FM_START_REQ);                              /* once: never by a later restart */
+	g_preinit = true;                                          /* the log daemon has stopped: the kernel log */
+	omng_unitsnap_path = NULL;
+	J.verb = "finish", J.mode = "run", J.settings = true;
+	if (sscanf(t, "1 %d %u %64s %llu", &slot, &jlen0, dig, &asked) != 4 || (slot != 0 && slot != 1)) return 0;
+	if (asked > mono_ms() || mono_ms() - asked > FM_FINISH_STALE_MS) {
+		say(LOG_NOTICE, "the start of image%d asked for earlier is not carried out by this restart", slot);
+		start_note(slot, "the restart it was asked for did not come");
+		return 0;
+	}
+	gather();
+	struct cu_slotfact sf;
+	look_other(&sf);
+	J.refuse = fm_start_decide(&F, true, &J.target);
+	if (!J.refuse && (!sf.ok || J.target != slot)) J.refuse |= OMNG_FR_TARGET_BAD;
+	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
+	int r = J.refuse ? refuse_late(J.refuse) : 0;
+	const char *how = "unchanged since the restart was asked";
+	if (!r && (overlay_digest(now) || !str_eq(now, dig))) {
+		u32 off = fm_slot_off(&F.lay, slot), end = off + fm_slot_size(&F.lay, slot), re = off + fm_blocks_up(sf.end), jlen;
+		u64 due = asked + FM_FINISH_REDO_MS, t0 = mono_ms();
+		how = "written again: something was stored while the services stopped";
+		if (t0 + 1000 > due || settings_image(true, end - re, (int)(due - t0), &jlen))
+			how = "as they were when the restart was asked: no time to save them again";
+		else {
+			int k = settings_into(re, end, jlen, mono_ms() > due);
+			if (k == 1) how = "as they were when the restart was asked: no time to write them again";
+			if (k < 0) r = -1;
+		}
+	}
+	if (!r) r = start_env(&sf, true, true);
+	if (!r) say(LOG_NOTICE, "image%d starts now; its settings: %s", slot, how);
+	else {
+		say(LOG_ERR, "image%d is not started: %s", slot, J.err);
+		start_note(slot, J.err[0] ? J.err : "unknown error");
+	}
+	return 0;
 }
 
 /* ============================================================================================== layout */
@@ -1098,6 +1824,7 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 	J.t0 = mono_ms();
 	J.target = -1;
 	gather();
+	look_other(NULL);
 	u8 op;
 	J.refuse = fm_layout_decide(&F, single, b, 1, &op);                /* the plan: the smallest settings archive */
 	J.op = fm_op_name(op);
@@ -1109,11 +1836,10 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 	}
 	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
 	u32 alen = 0;
-	struct stat st;
-	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
+	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, 120000)) J.refuse |= OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
 	if (!J.refuse && op == FM_OP_SHRINK) {
-		J.settings_blocks = fm_jffs2_len(alen) / FM_BLOCK - 1;
+		J.settings_blocks = fm_jffs2_len(alen) / FM_BLOCK;
 		J.refuse |= fm_layout_decide(&F, single, b, alen, &op);
 	}
 	if (J.refuse) {
@@ -1242,8 +1968,8 @@ static void withdraw(const char *why)
 
 static void phase2_give_up(u32 re, const char *why)
 {
-	jffs2_image(false, 0, NULL, 0);
-	bool eof = !erase_blank(re) && !program_check(re, g_jimg, FM_BLOCK);
+	static const u8 end[4] = { FM_EOF_MAGIC >> 24, FM_EOF_MAGIC >> 16 & 0xff, FM_EOF_MAGIC >> 8 & 0xff, FM_EOF_MAGIC & 0xff };
+	bool eof = !erase_blank(re) && !program_check(re, end, sizeof end);
 	say(LOG_ERR, "%s; the flash layout change is finished without the settings: this start begins with default settings%s", why,
 	    eof ? "" : " (the settings partition could not be cleared)");
 	if (env_one(FM_MARKER, "")) say(LOG_ERR, "the flash layout marker could not be removed (%s)", J.err);
@@ -1342,16 +2068,14 @@ static int cmd_preinit(void)
 			     "with default settings");
 		have = false;
 	}
-	u32 mtime = (u32)time(NULL);
-	u32 jlen = jffs2_image(have, len, NULL, mtime);
-	if (!jlen) jlen = jffs2_image(false, 0, NULL, 0);
+	u32 jlen = have ? jffs2_image(len) : 0;
 	for (u32 o = re; o < b; o += FM_BLOCK)
 		if (erase_blank(o)) {
 			phase2_give_up(re, "erasing the settings partition failed");
 			return 0;
 		}
-	for (u32 o = 0; o < jlen && re + o < b; o += FM_BLOCK)
-		if (program_check(re + o, g_jimg + o, FM_BLOCK)) {
+	for (u32 o = re; o < b; o += FM_BLOCK)
+		if (area_write(o, o - re, jlen)) {
 			phase2_give_up(re, "writing the settings failed");
 			return 0;
 		}
@@ -1556,6 +2280,7 @@ static int cmd_show(void)
 {
 	J.verb = "show", J.mode = "plan", J.target = -1;
 	gather();
+	look_other(NULL);
 	if (!g_json && fm_one_slot(&F)) {
 		const struct mtd_row *lin = &F.m[mtd_row_find(F.m, F.nm, "linux")];
 		char b[256];
@@ -1609,11 +2334,17 @@ static int usage_fd(int fd)
 {
 	io_write_str(fd, "usage: flash_map show [--json]\n"
 			 "       flash_map copy plan|run [--go] [--no-settings] [--background] [--json]\n"
+			 "       flash_map upgrade plan|run IMAGE [--go] [--replace-other] [--no-settings] [--remove-image]\n"
+			 "                 [--background] [--json]\n"
+			 "       flash_map start plan|run [--go] --settings own|today [--background] [--json]\n"
 			 "       flash_map layout plan|run [--go] (--boundary KIB | --factory | --single) [--background] [--json]\n"
 			 "       flash_map backup [--part all|uboot_env|uboot|image0|image1] [--raw] [--plan|--sums --json]\n"
-			 "       flash_map preinit\n"
+			 "       flash_map preinit | finish\n"
 			 "       flash_map status [--json]\n"
-			 "  copy: writes the running firmware and its settings into the other slot; which slot starts is not changed.\n"
+			 "  copy: writes the running firmware into the other slot, with its settings. upgrade: the same with the firmware\n"
+			 "  of an image file; the module works on meanwhile. Neither changes which slot starts.\n"
+			 "  start: the other slot starts from the next boot on: with the settings it has (own), or with those of now\n"
+			 "  (today), which are written into it, and the module restarts.\n"
 			 "  layout: moves the boundary between image0 and image1 (KIB from the start of the flash, in 64 KiB steps), or\n"
 			 "  makes image0 the only slot; only while running from image0. backup: every partition as a tar stream.\n"
 			 "  exit: plan 0 allowed / 3 refused; run 0 done, 1 failed, 2 error or interrupted, 3 refused;\n"
@@ -1635,7 +2366,7 @@ int main(int argc, char **argv, char **envp)
 		return 0;
 	}
 	if (!verb) {
-		io_write_str(2, "flash_map: a command is needed: show, copy, layout, backup, preinit or status\n");
+		io_write_str(2, "flash_map: a command is needed: show, copy, upgrade, start, layout, backup, preinit or status\n");
 		return usage_fd(2);
 	}
 #ifdef FM_SANDBOX
@@ -1649,23 +2380,32 @@ int main(int argc, char **argv, char **envp)
 	slog_open("flash_map", SLOG_PID, LOG_DAEMON);
 	int i = 2;
 	const char *sub = NULL;
-	if (str_eq(verb, "copy") || str_eq(verb, "layout")) {
+	if (str_eq(verb, "copy") || str_eq(verb, "layout") || str_eq(verb, "start") || str_eq(verb, "upgrade")) {
 		sub = argc > 2 ? argv[2] : NULL;
-		if (!str_eq(sub, "plan") && !str_eq(sub, "run")) return bad("copy and layout take plan or run, not", sub ? sub : "");
+		if (!str_eq(sub, "plan") && !str_eq(sub, "run")) return bad("copy, upgrade, start and layout take plan or run, not", sub ? sub : "");
 		i = 3;
-	} else if (!str_eq(verb, "show") && !str_eq(verb, "backup") && !str_eq(verb, "preinit") && !str_eq(verb, "status")) {
+	} else if (!str_eq(verb, "show") && !str_eq(verb, "backup") && !str_eq(verb, "preinit") && !str_eq(verb, "status") &&
+		   !str_eq(verb, "finish")) {
 		return bad(verb[0] == '-' ? "a command first, not" : "unknown command", verb);
 	}
 	bool go = false, bg = false, settings = true, single = false, factory = false, raw = false, plan = false, sums = false;
 	u32 kib = 0;
 	bool have_b = false;
-	const char *part = "all";
+	const char *part = "all", *with = NULL, *image = NULL;
+	bool replace = false, drop = false;
+	if (str_eq(verb, "upgrade")) {
+		if (i >= argc || argv[i][0] == '-') return bad("upgrade needs the image file after plan or run, not", i < argc ? argv[i] : "");
+		image = argv[i++];
+	}
 	for (; i < argc; i++) {
 		const char *a = argv[i];
 		if (str_eq(a, "--json")) g_json = true;
 		else if (str_eq(a, "--go") && sub) go = true;
 		else if (str_eq(a, "--background") && sub) bg = true;
-		else if (str_eq(a, "--no-settings") && str_eq(verb, "copy")) settings = false;
+		else if (str_eq(a, "--replace-other") && image) replace = true;
+		else if (str_eq(a, "--remove-image") && image) drop = true;
+		else if (str_eq(a, "--settings") && str_eq(verb, "start") && i + 1 < argc) with = argv[++i];
+		else if (str_eq(a, "--no-settings") && (image || str_eq(verb, "copy"))) settings = false;
 		else if (str_eq(a, "--single") && str_eq(verb, "layout")) single = true;
 		else if (str_eq(a, "--factory") && str_eq(verb, "layout")) factory = true;
 		else if (str_eq(a, "--boundary") && str_eq(verb, "layout") && i + 1 < argc) {
@@ -1686,13 +2426,19 @@ int main(int argc, char **argv, char **envp)
 	if (str_eq(verb, "show")) return cmd_show();
 	if (str_eq(verb, "status")) return cmd_status();
 	if (str_eq(verb, "preinit")) return cmd_preinit();
+	if (str_eq(verb, "finish")) return cmd_finish();
 	if (str_eq(verb, "backup")) {
 		if ((plan || sums) && !g_json) return bad("--plan and --sums answer in JSON: add", "--json");
 		if (plan && sums) return bad("one of --plan and --sums, not both:", "--sums");
 		if (g_json && !plan && !sums) return bad("the archive is binary; --json goes with --plan or --sums, not alone:", "--json");
 		return cmd_backup(part, raw, plan, sums);
 	}
-	if (str_eq(verb, "copy")) return cmd_copy(str_eq(sub, "run"), settings, bg);
+	if (str_eq(verb, "start")) {
+		if (!str_eq(with, "own") && !str_eq(with, "today")) return bad("start needs --settings own or today, not", with ? with : "nothing");
+		if (bg && str_eq(with, "own")) return bad("this is done at once; it takes no", "--background");
+		return cmd_start(str_eq(sub, "run"), str_eq(with, "today"), bg);
+	}
+	if (str_eq(verb, "copy") || image) return cmd_write(image, str_eq(sub, "run"), settings, replace, drop, bg);
 	/* layout */
 	if ((int)single + (int)factory + (int)have_b != 1) {
 		io_write_str(2, "flash_map: layout needs exactly one of --boundary KIB, --factory, --single\n");

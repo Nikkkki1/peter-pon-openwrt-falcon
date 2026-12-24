@@ -98,9 +98,10 @@ const struct omcid_persona *omcid_persona_match_id(const char *vendor, const cha
 		/* only an AUTOMATIC device is the identity's (a provisional one is offered by name, never chosen) */
 		const struct omcid_persona_id *hit = omcid_persona_automatic(&lib->p[i]) ? ids_hit(&lib->p[i], v, e) : NULL;
 		if (hit) {
+			const struct omcid_persona *d = omcid_library_entry(&lib->p[i]);   /* (read whole now) */
 			if (id)
-				*id = hit;
-			return &lib->p[i];
+				*id = d ? ids_hit(d, v, e) : NULL;
+			return d;
 		}
 	}
 	return NULL;
@@ -124,7 +125,7 @@ const struct omcid_persona *omcid_persona_device(const char *name)
 	const struct omcid_library *lib = omcid_library_current();
 	for (u32 i = 0; name && i < lib->ndev; i++)
 		if (str_eq(lib->p[i].name, name))
-			return &lib->p[i];
+			return omcid_library_entry(&lib->p[i]);
 	return NULL;
 }
 

@@ -7,6 +7,9 @@
 #define OMCID_LIB_SHIPPED   "/usr/share/omci-ng/personas.json"
 #define OMCID_LIB_TEMPLATES "/usr/share/omci-ng/persona/"
 #define OMCID_LIB_LOCAL_DIR "/etc/omci-ng/models/"
+/* the image's files under the directory above that this unit's flash replaces, where the image has it mounted: absent on a unit
+ * whose library is the one the image was built with */
+#define OMCID_LIB_REPLACED  "/overlay/upper/usr/share/omci-ng"
 #define OMCID_LIB_DOC       "/var/run/omci-ng/library.json"   /* the picker's list (omcid_profile_library_render) */
 #define OMCID_LIB_TEXT_MAX  (192u * 1024u)
 #define OMCID_LIB_TABLES    "/usr/share/omci-ng/oem_tables/"   /* one document per OEM table, <sha256>.json — the
@@ -89,6 +92,16 @@ struct omcid_library {
 
 const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
 						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user);
+/* THE START'S READING, the daemon's first: as omcid_library_refresh, but of the shipped text only the index is read — each
+ * device's name, evidence and match list, and the families whole — so the device in force costs its own reading alone.
+ * omcid_library_entry reads a device whole when something asks for it (the device; NULL = it does not load, and then the
+ * library holds none); omcid_library_step reads one more piece of what is left, false when nothing is. A text whose index does
+ * not load is read as omcid_library_refresh reads it. For a library known to load whole: the one the image was built with */
+const struct omcid_library *omcid_library_start(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
+						omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user);
+const struct omcid_persona *omcid_library_entry(const struct omcid_persona *d);
+bool omcid_library_step(void);
+bool omcid_library_unread(void);   /* a step is left */
 const struct omcid_library *omcid_library_current(void);
 const char *omcid_library_planned(void);
 void omcid_library_keep(const struct omcid_library *const *live, u32 n, const struct omcid_persona *const *bases, u32 nb);

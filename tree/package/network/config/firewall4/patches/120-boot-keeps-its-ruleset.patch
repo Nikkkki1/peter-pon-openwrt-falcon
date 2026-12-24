@@ -1,0 +1,94 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] firewall4: the boot loads the ruleset the last start rendered while its inputs are unchanged
+
+The first load of a boot renders the same ruleset from the same files at every start: about two seconds on this module,
+during which neither the network nor any service has started. `fw4 boot`, which the init script's boot() now runs, keeps what
+it rendered in /etc/firewall4.boot and loads it at the next start when nothing it was rendered from has changed. What counts
+as an input, and when nothing is kept, stands at kept_key(). start, reload and restart render as before.
+
+--- a/root/etc/init.d/firewall
++++ b/root/etc/init.d/firewall
+@@ -14,7 +14,7 @@
+ }
+ 
+ start_service() {
+-	fw4 ${QUIET} start
++	fw4 ${QUIET} ${BOOT:-start}
+ }
+ 
+ stop_service() {
+@@ -29,5 +29,6 @@
+ 	# Be silent on boot, firewall might be started by hotplug already,
+ 	# so don't complain in syslog.
+ 	QUIET=-q
++	BOOT=boot
+ 	start
+ }
+--- a/root/sbin/fw4
++++ b/root/sbin/fw4
+@@ -5,6 +5,7 @@
+ MAIN=/usr/share/firewall4/main.uc
+ LOCK=/var/run/fw4.lock
+ STATE=/var/run/fw4.state
++KEPT=/etc/firewall4.boot
+ VERBOSE=
+ 
+ [ -e /dev/stdin ] && STDIN=/dev/stdin || STDIN=/proc/self/fd/0
+@@ -40,6 +41,47 @@
+ 	} 1000>$LOCK
+ }
+ 
++# MA5671A: the first load of a boot (rc.d, before netifd) renders the same ruleset from the same files each time, a second and
++# more of the start. It is kept, and loaded as it is while everything it was rendered from is what it was: the key is a hash
++# over the settings, the rules services hand over by ubus, the kernel, and size and date of fw4's own files. No key, so no
++# kept ruleset, where a render reads more than that: an include, a set's loadfile, the devices of flow offloading, settings
++# not committed, a running netifd. An upgrade does not carry the directory over.
++kept_key() {
++	pidof netifd >/dev/null && return
++	[ -s /tmp/.uci/firewall ] || [ -s /tmp/.uci/network ] && return
++	grep -qE '^[^#]*(include|loadfile|flow_offloading)' /etc/config/firewall && return
++	{
++		cat /proc/version /etc/config/firewall /etc/config/network
++		ls -lnR --full-time /sbin/fw4 /usr/share/firewall4 /usr/share/ucode/fw4.uc /usr/share/nftables.d
++		ubus call service get_data '{"type":"firewall"}'
++	} 2>/dev/null | sha256sum
++}
++
++boot() {
++	local key was
++	{
++		flock -x 1000
++
++		[ -f $STATE ] && die "The fw4 firewall appears to be already loaded."
++
++		key=$(kept_key)
++		[ -n "$key" ] && read -r was 2>/dev/null <$KEPT/ruleset
++
++		if [ -n "$key" ] && [ "$was" = "# $key" ]; then
++			cp $KEPT/state $STATE && nft $VERBOSE -f $KEPT/ruleset && return
++			rm -f $STATE
++		fi
++		rm -rf $KEPT
++
++		{ [ -z "$key" ] || echo "# $key"; ACTION=start utpl -S $MAIN; } >$STATE.nft && nft $VERBOSE -f $STATE.nft && [ -n "$key" ] &&
++			mkdir -m 700 $KEPT && cp $STATE $KEPT/state && cp $STATE.nft $KEPT/new && mv $KEPT/new $KEPT/ruleset
++		rm -f $STATE.nft
++
++		ACTION=includes \
++			utpl -S $MAIN
++	} 1000>$LOCK
++}
++
+ print() {
+ 	ACTION=print \
+ 		utpl -S $MAIN
+@@ -98,6 +140,9 @@
+ 	start|reload)
+ 		start "$1"
+ 	;;
++	boot)
++		boot
++	;;
+ 	stop)
+ 		stop || die "The fw4 firewall does not appear to be loaded, try fw4 flush to delete all rules."
+ 	;;

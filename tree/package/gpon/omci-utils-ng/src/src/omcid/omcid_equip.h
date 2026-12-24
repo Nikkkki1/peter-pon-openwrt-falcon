@@ -109,6 +109,8 @@ int omci_api_olt_g_update(struct omci_ctx *ctx, u16 me_id, u32 multiframe_count,
 int omci_api_sync_time(struct omci_ctx *ctx);
 int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8 sf_thr, u8 sd_thr,
 			  u8 lower_optical_thr, u8 upper_optical_thr, u8 lower_tx_thr, u8 upper_tx_thr);
+u64 omci_api_ani_g_tx_limits_tick(struct omci_ctx *ctx, u64 now_ms);                 /* (ours) when to call again, 0 = nothing due */
+bool omci_api_ani_g_tx_alarm_held(u32 code, bool active);                            /* (ours) the driver's alarm 8 / 9: kept back? */
 int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v);
 int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v);
 int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v);

@@ -107,6 +107,7 @@
 		<label class="confirm" data-carry-row hidden><input type="checkbox" data-carry checked> <span>Carry this image's settings into the new one</span></label>
 		<div class="field"><label for="i-release">Release</label><input type="file" id="i-release" accept=".7z,.zip">
 			<span class="hint" data-release-state>The release as you received it (.7z or .zip).</span></div>   <!-- after the check: "Peter-Pon rNNN — every file matches its checksum" -->
+		<div class="field" data-lang-row hidden><label for="i-lang">Language of the module's pages</label><select id="i-lang"></select></div>   <!-- what the release carries; the module's own language first -->
 		<div class="field" data-backup-row><label for="i-backup">Backup folder</label><input type="text" id="i-backup" autocomplete="off" spellcheck="false">
 			<span class="hint" data-backup-hint>A new, empty folder on this computer. The backup is the only copy of this module's calibration and identity: keep it, and do not share it.</span></div>
 		<div class="notice" data-install-refused hidden></div>   <!-- a refusal: the script's sentence + <code class="cmd"> its one command -->

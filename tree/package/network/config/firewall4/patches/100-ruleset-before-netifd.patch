@@ -4,35 +4,70 @@ Subject: [PATCH] firewall4: a ruleset loaded before netifd covers the configured
 OpenWrt starts the firewall (19) before netifd (20): no interface comes up without a ruleset. That first ruleset, however,
 knows no interface: fw4 asks netifd over ubus which device each network has, and with no answer every zone is left without a
 device, so each interface is refused by the default policy until its own ifup has reloaded the firewall, a full compile (over a
-second on this module). fw4 now reads what netifd will report, the device of each interface, from /etc/config/network
-when netifd does not answer. With netifd running nothing changes, and an ifup still reloads when addresses or devices differ
-from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
+second on this module). fw4 now reads what netifd will report, the device of each interface, its static IPv4 addresses and, where
+it is certain, the address netifd gives it from the ULA prefix, from
+/etc/config/network when netifd does not answer. With netifd running nothing changes, and an ifup still reloads when addresses
+or devices differ from what was loaded: the first ifup of a start whose addresses are static does not. Test:
+tests/02_zones/13_networks_before_netifd, 14_ula_prefix_before_netifd.
 
 --- a/root/usr/share/ucode/fw4.uc
 +++ b/root/usr/share/ucode/fw4.uc
-@@ -640,6 +640,30 @@ return {
+@@ -640,6 +640,63 @@
  		return state;
  	},
  
 +	// MA5671A: the first load of a boot runs before netifd (START 19, 20), so that no interface is up without a ruleset. The
 +	// view netifd will give of each interface is then read from its configuration: the device, which is what puts an interface
-+	// into its zone. The ifup of an interface compares and reloads as before.
++	// into its zone, a static IPv4 address, and the ULA prefix's part below. An interface netifd reports as it stands here (the module's own port with its
++	// static address) then changes nothing at its ifup, and the hotplug does not reload; any other ifup compares and reloads
++	// as before. An alias (@name) has no device until the interface it names is up.
 +	read_uci_networks: function() {
 +		let cursor = uci.cursor(),
-+		    devices = {}, networks = {};
++		    networks = {}, takers = [], prefixes = 0;
 +
 +		cursor.load("network");
 +		cursor.foreach("network", "interface", s => {
-+			devices[s[".name"]] = to_array(s.device)[0] ?? to_array(s.ifname)[0] ?? "";
++			let device = to_array(s.device)[0] ?? to_array(s.ifname)[0];
++			let net = { up: false, device: null, physdev: null, zone: null };
++
++			if (s.disabled == "1")
++				return;
++
++			if (device && substr(device, 0, 1) != "@")
++				net.device = net.physdev = device;
++
++			for (let ip in (s.proto == "static") ? to_array(s.ipaddr) : []) {
++				let a = split(ip, "/"),
++				    bits = (a[1] != null) ? +a[1] : to_bits(s.netmask ?? "255.255.255.255");
++
++				if (length(iptoarr(a[0])) == 4 && bits >= 0 && bits <= 32)
++					push(net.ipaddrs ||= [], { family: 4, addr: a[0], mask: to_mask(bits, false), bits });
++			}
++
++			networks[s[".name"]] = net;
++
++			if (s.ip6assign != null)
++				push(takers, s);
++
++			if (s.ip6prefix != null)
++				prefixes++;
 +		});
 +
-+		for (let name, device in devices) {
-+			// an alias (@name) has the device of the interface it names
-+			for (let i = 0; i < 8 && substr(device, 0, 1) == "@"; i++)
-+				device = devices[substr(device, 1)] ?? "";
++		// What netifd assigns from the ULA prefix (its interface-ip.c), where only one interface takes a part of it, no option
++		// chooses the part or the host's half, and no other prefix is configured: the first part of the size asked for, the whole
++		// prefix when that is smaller, and ::1 in it. Everywhere else the address is netifd's to say, and its ifup reloads.
++		let t = takers[0],
++		    size = +t?.ip6assign,
++		    ula = match(cursor.get("network", "globals", "ula_prefix") ?? "", /^([0-9a-fA-F:]+)\/([0-9]+)$/),
++		    addr = ula ? iptoarr(ula[1]) : null;
 +
-+			if (length(device) && substr(device, 0, 1) != "@")
-+				networks[name] = { up: false, device, physdev: device };
++		if (length(takers) == 1 && !prefixes && t.proto == "static" && size >= 48 && size <= 64 &&
++		    !t.ip6hint && !t.ip6ifaceid && !t.ip6class && length(addr) == 16 && +ula[2] >= 1 && +ula[2] <= 64) {
++			let prefix = iptoarr(to_mask(+ula[2], true)),
++			    bits = max(size, +ula[2]);
++
++			addr = map(addr, (b, i) => (i == 15) ? 1 : b & prefix[i]);
++			push(networks[t[".name"]].ipaddrs ||= [], { family: 6, addr: arrtoip(addr), mask: to_mask(bits, true), bits });
 +		}
 +
 +		return networks;
@@ -41,7 +76,7 @@ from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
  	read_ubus: function() {
  		let self = this,
  		    ifaces, services,
-@@ -743,6 +767,9 @@ return {
+@@ -743,6 +800,9 @@
  				networks[ifc.interface] = net;
  			}
  		}
@@ -53,10 +88,10 @@ from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
  		//
 --- /dev/null
 +++ b/tests/02_zones/13_networks_before_netifd
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,110 @@
 +Testing that a ruleset loaded before netifd runs (no interface on ubus) covers the devices of the configured
-+interfaces: the device option, an alias (@name) by the interface it names, the first legacy ifname; an interface
-+without a device and an alias of nothing cover none.
++interfaces: the device option or the first legacy ifname; a static interface has its IPv4 addresses, as netifd will report
++them. An alias (@name) and an interface without a device have none before netifd brings them up; a disabled one is left out.
 +
 +-- Testcase --
 +{%
@@ -86,14 +121,13 @@ from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
 +-- File uci/network.json --
 +{
 +	"interface": [
-+		{ ".name": "loopback", "device": "lo", "proto": "static" },
-+		{ ".name": "lct", "device": "lct0", "proto": "static", "ipaddr": "192.168.1.1" },
++		{ ".name": "loopback", "device": "lo", "proto": "static", "ipaddr": [ "127.0.0.1/8" ] },
++		{ ".name": "lct", "device": "lct0", "proto": "static", "ipaddr": "192.168.1.1", "netmask": "255.255.255.0" },
 +		{ ".name": "host", "device": "host", "proto": "none" },
 +		{ ".name": "host6", "device": "@host", "proto": "none" },
 +		{ ".name": "old", "ifname": "eth0 eth1", "proto": "none" },
 +		{ ".name": "nodev", "proto": "none" },
-+		{ ".name": "lost", "device": "@gone", "proto": "none" },
-+		{ ".name": "loop", "device": "@loop", "proto": "none" }
++		{ ".name": "off", "device": "eth2", "disabled": "1", "proto": "none" }
 +	]
 +}
 +-- End --
@@ -102,7 +136,7 @@ from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
 +{
 +	"zone": [
 +		{ "name": "lan", "network": [ "lct" ], "input": "ACCEPT" },
-+		{ "name": "wan", "network": [ "host", "host6", "nodev", "lost" ], "input": "REJECT" }
++		{ "name": "wan", "network": [ "host", "host6", "nodev" ], "input": "REJECT" }
 +	]
 +}
 +-- End --
@@ -112,29 +146,123 @@ from what was loaded. Test: tests/02_zones/13_networks_before_netifd.
 +	"loopback": {
 +		"up": false,
 +		"device": "lo",
-+		"physdev": "lo"
++		"physdev": "lo",
++		"zone": null,
++		"ipaddrs": [
++			{
++				"family": 4,
++				"addr": "127.0.0.1",
++				"mask": "255.0.0.0",
++				"bits": 8
++			}
++		]
 +	},
 +	"lct": {
 +		"up": false,
 +		"device": "lct0",
-+		"physdev": "lct0"
++		"physdev": "lct0",
++		"zone": null,
++		"ipaddrs": [
++			{
++				"family": 4,
++				"addr": "192.168.1.1",
++				"mask": "255.255.255.0",
++				"bits": 24
++			}
++		]
 +	},
 +	"host": {
 +		"up": false,
 +		"device": "host",
-+		"physdev": "host"
++		"physdev": "host",
++		"zone": null
 +	},
 +	"host6": {
 +		"up": false,
-+		"device": "host",
-+		"physdev": "host"
++		"device": null,
++		"physdev": null,
++		"zone": null
 +	},
 +	"old": {
 +		"up": false,
 +		"device": "eth0",
-+		"physdev": "eth0"
++		"physdev": "eth0",
++		"zone": null
++	},
++	"nodev": {
++		"up": false,
++		"device": null,
++		"physdev": null,
++		"zone": null
 +	}
 +}
 +lan: lct0
-+wan: host host
++wan: host
++-- End --
+--- /dev/null
++++ b/tests/02_zones/14_ula_prefix_before_netifd
+@@ -0,0 +1,64 @@
++Testing the address a ruleset loaded before netifd runs takes from the ULA prefix: given only where netifd's choice is
++certain. One interface takes a part (a part larger than the prefix is the whole prefix; bits below the prefix are dropped);
++two takers, a hint, an interface identifier, a class, another prefix, a size netifd refuses, a prefix it cannot parse
++or a protocol whose address comes later: none.
++
++-- Testcase --
++{%
++	let uci = require("uci");
++	let fw4 = require("fw4");
++	let real = uci.cursor;
++
++	let one = { ".name": "lct", device: "lct0", proto: "static", ip6assign: "60" };
++	let cases = [
++		[ "one",       "fd00:1234:5678::/48", [ one ] ],
++		[ "whole",     "fd00:1234:5678:9a00::/62", [ one ] ],
++		[ "low bits",  "fd00:1234:5678:9abc::7/56", [ one ] ],
++		[ "/64",       "fd00:1234:5678::/48", [ { ...one, ip6assign: "64" } ] ],
++		[ "off",       "fd00:1234:5678::/48", [ one, { ...one, ".name": "b", disabled: "1" } ] ],
++		[ "two",       "fd00:1234:5678::/48", [ one, { ...one, ".name": "b" } ] ],
++		[ "hint",      "fd00:1234:5678::/48", [ { ...one, ip6hint: "10" } ] ],
++		[ "id",        "fd00:1234:5678::/48", [ { ...one, ip6ifaceid: "eui64" } ] ],
++		[ "class",     "fd00:1234:5678::/48", [ { ...one, ip6class: [ "wan6" ] } ] ],
++		[ "prefix",    "fd00:1234:5678::/48", [ one, { ".name": "b", proto: "static", ip6prefix: [ "2001:db8::/48" ] } ] ],
++		[ "small",     "fd00:1234:5678::/48", [ { ...one, ip6assign: "32" } ] ],
++		[ "large",     "fd00:1234:5678::/48", [ { ...one, ip6assign: "65" } ] ],
++		[ "too long",  "fd00:1234:5678::/80", [ one ] ],
++		[ "no prefix", null, [ one ] ],
++		[ "auto",      "auto", [ one ] ],
++		[ "dhcp",      "fd00:1234:5678::/48", [ { ...one, proto: "dhcp" } ] ]
++	];
++
++	for (let c in cases) {
++		uci.cursor = () => ({
++			load: () => true,
++			get: (conf, sec, opt) => (sec == "globals" && opt == "ula_prefix") ? c[1] : null,
++			foreach: (conf, type, cb) => { for (let s in c[2]) cb(s); }
++		});
++
++		let a = fw4.read_uci_networks().lct.ipaddrs?.[0];
++		printf("%s: %s\n", c[0], a ? sprintf("%s/%d %s", a.addr, a.bits, a.mask) : "none");
++	}
++
++	uci.cursor = real;
++%}
++-- End --
++
++-- Expect stdout --
++one: fd00:1234:5678::1/60 ffff:ffff:ffff:fff0::
++whole: fd00:1234:5678:9a00::1/62 ffff:ffff:ffff:fffc::
++low bits: fd00:1234:5678:9a00::1/60 ffff:ffff:ffff:fff0::
++/64: fd00:1234:5678::1/64 ffff:ffff:ffff:ffff::
++off: fd00:1234:5678::1/60 ffff:ffff:ffff:fff0::
++two: none
++hint: none
++id: none
++class: none
++prefix: none
++small: none
++large: none
++too long: none
++no prefix: none
++auto: none
++dhcp: none
 +-- End --

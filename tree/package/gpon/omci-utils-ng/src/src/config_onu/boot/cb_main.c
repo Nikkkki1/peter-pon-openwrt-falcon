@@ -9,16 +9,21 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 
 #define CB_INCOMPLETE OMNG_STATUS_DIR "/boot_incomplete"
 #define CB_DOC        OMNG_STATUS_DIR "/boot.json"
 #define CB_STEPS      OMNG_STATUS_DIR "/boot.steps"      /* internal: one line per step of this boot, the document's source */
 #define CB_REFUSED    OMNG_STATUS_DIR "/boot.refused"    /* internal: one line per refused option, the `refused` source */
+#define CB_LATER      OMNG_STATUS_DIR "/boot.later"      /* internal: the early and optic stages wait for the chain (later_wanted) */
+#define CB_ONCE_DIR   "/etc/uci-defaults"               /* the one-time scripts; empty once they ran */
+#define CB_ONCE_LATER "/lib/functions/boot_once.later"  /* the ones /etc/init.d/boot leaves to a later service, one name per line */
 #define CB_VERSION    "omci-utils-ng config_onu boot 1"
 
 static const struct { const char *id; int (*fn)(void); } STEP_FN[] = {
@@ -438,9 +443,48 @@ static u32 stage_run(enum cb_stage st)
 	sigaction(SIGALRM, &sa, NULL);
 	g_bound = cb_stage_bound(st);
 	alarm(g_bound);
+	/* The laser's calibration starts in the driver with the last of step O's tables, at nice -20 and on the CPU where this program
+	 * has to run: at nice 0 step T would wait for the end of its first part (0.6 s), and the start's next script with it */
+	const int was = getpriority(PRIO_PROCESS, 0);
+	if (st == CB_OPTIC) (void)setpriority(PRIO_PROCESS, 0, -20);
 	u32 bad = cb_stage_run(st, &ops, NULL, NULL);
+	if (st == CB_OPTIC) (void)setpriority(PRIO_PROCESS, 0, was);
 	alarm(0);
 	return bad;
+}
+
+/* a one-time script the bring-up does not wait for: `name` is a line of `list` */
+static bool once_later(const char *list, const char *name)
+{
+	size_t n = strlen(name);
+	for (const char *p = list; *p;) {
+		size_t l = strcspn(p, "\n");
+		if (l == n && !memcmp(p, name, n)) return true;
+		p += l + (p[l] == '\n');
+	}
+	return false;
+}
+
+/* does this start keep the older order (the head comment)? Asked by the early stage, the first thing a start runs */
+static bool later_wanted(void)
+{
+	/* (one of the later scripts left behind, by a power cut or its own error, keeps nothing waiting. No list: every script counts) */
+	bool once = false;
+	char list[2048];
+	if (io_read_file(CB_ONCE_LATER, list, sizeof list) <= 0) list[0] = 0;
+	DIR *d = opendir(CB_ONCE_DIR);
+	for (struct dirent *e; d && !once && (e = readdir(d));)
+		once = e->d_name[0] != '.' && !once_later(list, e->d_name);
+	if (d) closedir(d);
+	return once || cb_agent_pending();
+}
+
+/* the RAM directories /etc/init.d/boot makes, which has not run yet: the records of this start, the boot loader settings' lock */
+static void ram_dirs(void)
+{
+	(void)mkdir("/var/run", 0755);
+	(void)mkdir(OMNG_STATUS_DIR, 0755);
+	if (mkdir("/var/lock", 01777) == 0) (void)chmod("/var/lock", 01777);
 }
 
 static const char cb_usage[] =
@@ -494,10 +538,22 @@ int co_boot_verb(int argc, char **argv)
 	const char *w = getenv("CB_TEST_WAIT_MS");
 	if (w && co_digits(w)) g_wait_ms = (u32)co_atoi(w);
 #endif
-	/* the chain needs the optic stage: gpon_early ran it before; switched off, or by hand (--force), it runs here */
-	bool both = st == CB_CHAIN && (force || earlier("O", NULL) < 0);
 	u32 bad = 0;
-	if (both) bad = stage_run(CB_OPTIC);
+	if (at_boot && st == CB_EARLY) {
+		ram_dirs();
+		if (later_wanted()) {
+			int fd = open(CB_LATER, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+			if (fd >= 0) {
+				close(fd);
+				return 0;
+			}
+		}
+	}
+	if (at_boot && st == CB_OPTIC && cb_exists(CB_LATER)) return 0;
+	if (at_boot && st == CB_CHAIN && unlink(CB_LATER) == 0) bad = stage_run(CB_EARLY);
+	/* the chain needs the optic stage: gpon_early ran it before; left for later, switched off, or by hand (--force), it runs here */
+	bool both = st == CB_CHAIN && (force || earlier("O", NULL) < 0);
+	if (both) bad += stage_run(CB_OPTIC);
 	bad += stage_run((enum cb_stage)st);
 	return bad ? 1 : 0;
 }

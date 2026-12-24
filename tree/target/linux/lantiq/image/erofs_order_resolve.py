@@ -11,24 +11,23 @@ than silently fall back to tree order for the files that moved.
 
 USAGE
   erofs_order_resolve.py [--readahead IMAGE_PATH] LIST ROOT OUT   (falcon.mk's Image/mkfs/erofs, before mkfs.erofs)
-  erofs_order_resolve.py --stabilize LIST ROOT OUT                (making the checked-in list from a census list)
   erofs_order_resolve.py --selftest
 LIST   one image path per line; '#' starts a comment line; blank lines are skipped. Three directives, each at most once:
          @rest       every regular file of ROOT the list does not name, in mkfs.erofs's own walk order (a directory's
                      files in name order, then its subdirectories), so the paths listed after it are packed LAST
          @readahead  the paths from here to @lan are the read-ahead list
-         @lan        end of the read-ahead list: the boot's LAN answers about here
+         @lan        end of the read-ahead list; the files of the LAN's services follow
        A path that is a symlink in ROOT is followed inside ROOT (absolute targets and '..' as on the unit), so the list
        can name a library by a link that survives a version bump.
 ROOT   the staged root (include/image.mk's mkfs_target_dir).
 OUT    the resolved list: every path a regular file of ROOT, each once (its first place), @rest expanded, directives gone.
 A list path ending in .* (NAME.so.*) names the ONE regular file of that directory that matches: a library whose file name
 carries its ABI date keeps its place in the list when the date moves. Two or no matches: the line is stale.
+A list path ending in / names every regular file of that directory (not of its subdirectories), in name order: a set the
+image adds to and removes from. No such file: the line is stale.
 --readahead IMAGE_PATH  also write ROOT/IMAGE_PATH (IMAGE_PATH itself may be listed although this run creates it): the resolved paths between @readahead and @lan that were not placed
        earlier in the list (written BEFORE the list is resolved, so the list may name it). Both directives are then required.
---stabilize  rewrite LIST into OUT instead, comments and directives in place, each versioned shared library (name.so.N…)
-       replaced by the shortest symlink in its directory that resolves to it (none: the path stays as it is).
-EXIT   0 resolved (or stabilized) · 1 a listed path is not a regular file of ROOT (each printed; OUT is not written) or a
+EXIT   0 resolved · 1 a listed path is not a regular file of ROOT (each printed; OUT is not written) or a
        directive is misused · 2 usage. --selftest: 0 every case passes, 1 one failed.
 LIMITATIONS  The walk order assumes mkfs.erofs sorts a directory's entries by byte order (strcmp), as 1.9.4 does. Special
        files and symlinks are never placed (mkfs puts them after every listed file; they hold no packed data). A path
@@ -121,6 +120,21 @@ def resolve(lines, root, readahead=None):
         if l == '@lan':
             in_ra = False
             continue
+        if l.endswith('/'):
+            d = in_root(root, l)
+            full = os.path.join(root, d.lstrip('/')) if d is not None else ''
+            hits = [d.rstrip('/') + '/' + f for f in sorted(os.listdir(full), key=os.fsencode)
+                    if os.path.isfile(os.path.join(full, f)) and not os.path.islink(os.path.join(full, f))
+                    ] if os.path.isdir(full) else []
+            if not hits:
+                bad.append(l)
+            for r in hits:
+                if r not in seen:
+                    seen.add(r)
+                    out.append(r)
+                    if in_ra:
+                        ra.append(r)
+            continue
         r = regular(root, l)
         if r is None and l.endswith('.*'):
             # a library named by its ABI date (libubox.so.20261127): the list names it as NAME.so.* and it must be ONE file
@@ -153,30 +167,8 @@ def write_atomic(path, text, mode=0o644):
     os.replace(tmp, path)
 
 
-def stabilize(lines, root):
-    out = []
-    for l in lines:
-        base = os.path.basename(l)
-        if not l or l.startswith('#') or l in DIRECTIVES or '.so.' not in base:
-            out.append(l)
-            continue
-        best, d = l, os.path.dirname(l)
-        target = regular(root, l)
-        try:
-            names = sorted(os.listdir(os.path.join(root, d.lstrip('/'))), key=lambda n: (len(n), os.fsencode(n)))
-        except OSError:
-            names = []
-        for n in names:
-            q = d.rstrip('/') + '/' + n
-            if os.path.islink(os.path.join(root, q.lstrip('/'))) and target and regular(root, q) == target:
-                best = q
-                break
-        out.append(best if len(best) < len(l) else l)
-    return out
-
-
 def main(argv):
-    args, ra_path, stab = [], None, False
+    args, ra_path = [], None
     it = iter(argv)
     for x in it:
         if x == '--readahead':
@@ -184,14 +176,12 @@ def main(argv):
             if not ra_path or not ra_path.startswith('/'):
                 print('erofs-order: --readahead needs an absolute image path', file=sys.stderr)
                 return 2
-        elif x == '--stabilize':
-            stab = True
         elif x.startswith('-'):
             print('erofs-order: unknown option %s' % x, file=sys.stderr)
             return 2
         else:
             args.append(x)
-    if len(args) != 3 or (stab and ra_path):
+    if len(args) != 3:
         print(__doc__.split('USAGE')[1].split('LIST ')[0].rstrip(), file=sys.stderr)
         return 2
     src, root, out = args
@@ -201,11 +191,6 @@ def main(argv):
         return 2
     try:
         lines = read_list(src)
-        if stab:
-            res = stabilize(lines, root)
-            write_atomic(out, '\n'.join(res) + '\n')
-            print('erofs-order: %d lines stabilized' % len(res))
-            return 0
         if ra_path is not None:
             # the list may name the read-ahead list itself, which does not exist yet on the first build
             _, ra, bad = resolve(lines, root, readahead=ra_path)
@@ -218,8 +203,8 @@ def main(argv):
     if bad:
         for b in bad:
             print('erofs-order: not a file in the image: %s' % b, file=sys.stderr)
-        print('erofs-order: %s is stale: %d listed paths are not files of %s; refresh it (record the '
-              'order a boot opens the files on a unit, then --stabilize)' % (src, len(bad), root), file=sys.stderr)
+        print('erofs-order: %s is stale: %d listed paths are not files of %s; make it again (record '
+              'which files a start reads on a unit, and in which order)' % (src, len(bad), root), file=sys.stderr)
         if os.path.exists(out):
             os.unlink(out)
         return 1
@@ -282,13 +267,21 @@ def selftest():
         check('stable: a root whose entries were created in another order gives the same bytes',
               rc == 0 and open(o1).read() == open(o3).read(), msg)
 
+        dirs = os.path.join(t, 'dirs')
+        with open(dirs, 'w') as f:
+            f.write('/etc/b\n/etc/\n@rest\n')
+        rc, msg = run(dirs, r1, o2)
+        got = open(o2).read().split() if os.path.exists(o2) else []
+        check('a directory names its own files in name order, those placed before it once',
+              rc == 0 and got[:4] == ['/etc/b', '/etc/a', '/etc/c', '/Zcap'] and got.count('/etc/d/e') == 1, 'rc %d %s' % (rc, got))
+
         stale = os.path.join(t, 'stale')
         with open(stale, 'w') as f:
-            f.write('/bin/sh\n/etc/gone\n/lib/loop\n/lib/dirlink\n@rest\n')
+            f.write('/bin/sh\n/etc/gone\n/lib/loop\n/lib/dirlink\n/gone/\n@rest\n')
         open(o2, 'w').write('old')
         rc, msg = run(stale, r1, o2)
         check('a stale path fails (rc 1), each one named, OUT not left behind',
-              rc == 1 and '/etc/gone' in msg and '/lib/loop' in msg and '/lib/dirlink' in msg and not os.path.exists(o2),
+              rc == 1 and '/etc/gone' in msg and '/lib/loop' in msg and '/lib/dirlink' in msg and '/gone/' in msg and not os.path.exists(o2),
               'rc %d %s' % (rc, msg))
         for name, body, args in (('@rest twice', '/bin/sh\n@rest\n@rest\n', ()),
                                  ('--readahead without @lan', '@readahead\n/bin/sh\n', ('--readahead', '/x')),
@@ -300,13 +293,6 @@ def selftest():
         rc, msg = run(lst, r1)
         check('usage error: rc 2', rc == 2, 'rc %d' % rc)
 
-        st = os.path.join(t, 'st')
-        with open(st, 'w') as f:
-            f.write('# kept\n/lib/libx.so.1.2\n/lib/liby.so.3\n@rest\n/etc/a\n')
-        rc, msg = run('--stabilize', st, r1, o2)
-        check('--stabilize: a versioned library becomes its stable link; no link = unchanged; the rest in place',
-              rc == 0 and open(o2).read() == '# kept\n/lib/libx.so\n/lib/liby.so.3\n@rest\n/etc/a\n',
-              open(o2).read() if os.path.exists(o2) else msg)
     finally:
         shutil.rmtree(t)
     print('erofs_order_resolve selftest: %d failed' % len(fails))

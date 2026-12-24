@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 flash_map_preinit() {
+	[ -z "$no_boot_job" ] || return 0      # 78_boot_jobs
 	/usr/sbin/omng flash_map preinit
 	return 0
 }

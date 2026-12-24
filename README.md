@@ -17,7 +17,7 @@ A GPON SFP module is a complete fibre terminal and a small Linux computer. The v
   commit. The image has no default package feed: it runs 16 KiB memory pages, whose packages (`mips_34kc_16k`) OpenWrt's
   feeds do not carry, so an extra package is built with this tree and installed from its file (below).
   Every setting is in UCI, services run under procd, an upgrade keeps your settings, and on the 16 MiB modules two firmware
-  slots give you a way back (the 8 MiB Zyxel PMG3000-D20B has room for one).
+  slots give you a way back (the 8 MiB Zyxel PMG3000-D20B has room for one). The web pages answer over HTTP and HTTPS.
 - **Drivers:** the vendor's five GPON drivers, ported to the new kernel and built into it. About 100 of their bugs are fixed,
   memory-safety holes among them, and they differ from the vendor's behaviour in 120-odd deliberate places.
 - **Hardware:** Linux uses both of the chip's virtual processors (the vendor's firmware gives one of them to its EEPROM
@@ -34,10 +34,13 @@ A GPON SFP module is a complete fibre terminal and a small Linux computer. The v
   form that opens an issue here, and an API for scripts and AI agents (`omng agent`).
 - **From a PC:** [ponfigurator](ponfigurator/README.md) (Linux, Windows, macOS; pages in the browser, or a console) reads the
   module, makes the backup, shows what will be written, installs Peter-Pon after one confirmation and sets the module up. It has run
-  on a real MA5671A, from Linux and from Windows; not yet on a real Nokia G-010S-A or Zyxel PMG3000-D20B, nor on a Mac.
+  on a real MA5671A, from Linux and from Windows, and a user has installed with it on a real Nokia G-010S-A; not yet on a real
+  Zyxel PMG3000-D20B, nor on a Mac.
   [add-languages](lang_repack/README.md) (Linux, Windows) builds a language of the web interface into a copy of the firmware file.
-- **Start-up:** the module answers on the LAN 21 s after the boot loader starts it, against 53 s for a community build of
-  the vendor's firmware on the same module, while running far more.
+- **Fast to start, restart and upgrade:** the module answers on the LAN 14 s after the boot loader starts it, against 53 s for
+  a community build of the vendor's firmware on the same module, while running far more. After a restart it answers again
+  in 17 s, and the internet runs until the last moment. An upgrade writes only what changed, or goes into the other firmware slot,
+  while the line stays up; the internet is gone for one restart, about 20 s on our test line.
 
 ![ONU Configuration: authentication, what the OLT sees, delivery](media/config_flow.gif)
 <sub>GPON › ONU Configuration: the three steps from the operator to your router. Real pages; a simulated module and example data.</sub>
@@ -77,13 +80,9 @@ writes the daemon's MIB texts.
   throughput limit stated; TV and the other services stay on the hardware path. Then services that can end on the module
   itself, such as the operator's management client and voice. Then routing in the packet engine, with the layer-3 acceleration
   firmware a contributor has written for it (see the credits).
-- **A faster start and a faster restart.** Four times, each measured before anything changes: from power-on to the first
-  answer on the LAN, to the fibre being in service, and to the web interface being usable; and how long a restart takes,
-  after an upgrade too, until the fibre is back. The first step: the kernel does the hardware set-up, with its inputs taken from
-  the boot environment, so the LAN and the registration with the OLT come up sooner. Later, our own boot loader: a faster boot,
-  the EEPROM answered from the start, and a fall-back to the other slot when an image does not boot.
-- **Cleaner restarts.** The module tells the OLT it is going away on every kind of reboot, not only its own, and registers again
-  at once when the OLT changes, instead of at its next wake-up.
+- **Our own boot loader, for those who want it.** A still faster start, the EEPROM answered from the first moment, and a
+  fall-back to the other slot when an image does not boot. It stays optional: every release works with the boot loader the module has.
+- **Registering again at once when the OLT changes,** instead of at the module's next wake-up.
 - **Our own packet-engine firmware,** written from a specification of what each stage does, with the vendor's behaviour as the
   bar and less space used, which leaves room for router mode.
 
@@ -153,11 +152,13 @@ ssh root@MODULE "sh /tmp/install.sh /tmp/$img"
 
 On a module that already runs Peter-Pon (a build of this source, started from flash), the installer upgrades the running
 firmware in place with OpenWrt's `sysupgrade`, which keeps the settings, on any slot layout the Flash page can set; the module
-comes back on the same address (if the boot loader is set to start the other slot next, the installer says so first). From any
-other firmware it writes the other firmware slot and starts Peter-Pon with its default settings: nothing of the old
-firmware's settings is carried over except what the boot loader's settings hold (the laser calibration, and the GPON serial
-number and password where the old firmware kept them there), and the old firmware stays in its slot, with the command that
-starts it again printed at the end.
+comes back on the same address (if the boot loader is set to start the other slot next, the installer says so first). On a
+module that runs r708 or later, `--free-slot` writes the other slot instead, with your settings, while the line stays up; so does
+System › Backup / Flash Firmware, where you choose when to restart into it.
+From any other firmware the installer writes the other firmware slot and starts Peter-Pon with its default settings: nothing of
+the old firmware's settings is carried over except what the boot loader's settings hold (the laser calibration, and the GPON
+serial number and password where the old firmware kept them there), and the old firmware stays in its slot, with the command
+that starts it again printed at the end.
 Either way the module restarts by itself within a few minutes; after a first install, open the address
 the script printed, user `root`. It is the boot loader's own address (its `ipaddr` setting, 192.168.1.10 unless it was
 changed) when the boot loader passes it to the firmware, and 192.168.1.1 when it passes none.

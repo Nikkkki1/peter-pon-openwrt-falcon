@@ -2,6 +2,7 @@
 #ifndef UE_H
 #define UE_H
 
+#include "omng_bootjob.h"
 #include "base/base.h"
 #include "str/str.h"
 #include "omng_unitsnap.h"
@@ -19,7 +20,7 @@
 #define UE_RESET_A2_AUTH_MODE 0
 /* the reset's env marker (class runtime, never in a snapshot): "<slot>" = a reset of that slot is committed (phase A);
  * "<slot>:2" = its env half is done, the overlay erase is next (phase B). Deleted when the reset is complete. */
-#define UE_RESET_MARKER "pp_reset"
+#define UE_RESET_MARKER OMNG_BOOTJOB_RESET
 #define UE_RESET_REPORT "/var/run/omci-ng/unit_env_reset.json"
 #define UE_RESET_BOOT_IP "/var/run/omci-ng/unit_env_reset.ip"
 

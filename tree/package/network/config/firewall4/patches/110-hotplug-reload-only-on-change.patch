@@ -12,16 +12,18 @@ fw4's lock, as fw4's own lookups do. Tests: tests/07_hotplug.
 
 --- a/root/etc/hotplug.d/iface/20-firewall
 +++ b/root/etc/hotplug.d/iface/20-firewall
-@@ -13,5 +13,9 @@
- 
- has_zone || exit 0
+@@ -9,6 +9,11 @@
+ [ "$ACTION" = ifup -o "$ACTION" = ifupdate ] || exit 0
+ [ "$ACTION" = ifupdate -a -z "$IFUPDATE_ADDRESSES" -a -z "$IFUPDATE_DATA" ] && exit 0
  
 +# MA5671A: an ifup that brought the interfaces back as the loaded ruleset saw them changes no rule: no reload (a GPON line
-+# refused at O5 brings its PON-side interface up and down every few seconds)
++# refused at O5 brings its PON-side interface up and down every few seconds). Asked first: the
++# other questions start a program or three each, and a yes ends it (a firewall that is not loaded has no state: a no)
 +flock -x /var/run/fw4.lock utpl -S /usr/share/firewall4/ubus_unchanged.uc && exit 0
 +
- logger -t firewall "Reloading firewall due to $ACTION of $INTERFACE ($DEVICE)"
- fw4 -q reload
+ /etc/init.d/firewall enabled || exit 0
+ 
+ has_zone || exit 0
 --- /dev/null
 +++ b/root/usr/share/firewall4/ubus_unchanged.uc
 @@ -0,0 +1,27 @@
@@ -37,8 +39,8 @@ fw4's lock, as fw4's own lookups do. Tests: tests/07_hotplug.
 +function view(networks, ubus_rules) {
 +	let nets = {};
 +
-+	for (let name, net in networks) {
-+		let n = { ...net };
++	for (let name in sort(keys(networks))) {
++		let n = { ...networks[name] };
 +
 +		delete n.up;
 +		nets[name] = n;
@@ -528,4 +530,103 @@ fw4's lock, as fw4's own lookups do. Tests: tests/07_hotplug.
 +
 +-- Expect stdout --
 +1
++-- End --
+--- /dev/null
++++ b/tests/07_hotplug/06_first_ifup
+@@ -0,0 +1,96 @@
++Testing that the first ifup of a start changes nothing: the module's own port comes up with the static address its
++configuration gave the ruleset loaded before netifd and the first /60 of the ULA prefix, the PON side is still down and its alias has no device yet, and the
++interfaces are listed in another order than in the configuration.
++
++-- Testcase --
++{%
++	let fw4 = require("fw4");
++	let before = fw4.read_uci_networks();
++
++	fw4.read_state = () => ({ networks: before, ubus_rules: [] });
++
++	include("./root/usr/share/firewall4/ubus_unchanged.uc", {
++		exit: (code) => print(code, "\n")
++	})
++%}
++-- End --
++
++-- File uci/network.json --
++{
++	"globals": [
++		{ ".name": "globals", "ula_prefix": "fd00:1234:5678::/48" }
++	],
++	"interface": [
++		{ ".name": "loopback", "device": "lo", "proto": "static", "ipaddr": [ "127.0.0.1/8" ] },
++		{ ".name": "lct", "device": "lct0", "proto": "static", "ipaddr": "192.168.1.10", "netmask": "255.255.255.0", "ip6assign": "60" },
++		{ ".name": "host", "device": "host", "proto": "none" },
++		{ ".name": "host6", "device": "@host", "proto": "none" }
++	]
++}
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "host",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"device": "host",
++			"data": { }
++		},
++		{
++			"interface": "host6",
++			"up": false,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"proto": "none",
++			"data": { }
++		},
++		{
++			"interface": "lct",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lct0",
++			"proto": "static",
++			"device": "lct0",
++			"ipv4-address": [ { "address": "192.168.1.10", "mask": 24 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [
++				{ "address": "fd00:1234:5678::", "mask": 60, "local-address": { "address": "fd00:1234:5678::1", "mask": 60 } }
++			],
++			"data": { }
++		},
++		{
++			"interface": "loopback",
++			"up": true,
++			"pending": false,
++			"available": true,
++			"autostart": true,
++			"dynamic": false,
++			"uptime": 6805,
++			"l3_device": "lo",
++			"proto": "static",
++			"device": "lo",
++			"ipv4-address": [ { "address": "127.0.0.1", "mask": 8 } ],
++			"ipv6-address": [ ],
++			"ipv6-prefix-assignment": [ ],
++			"data": { }
++		}
++	]
++}
++-- End --
++
++-- Expect stdout --
++0
 +-- End --

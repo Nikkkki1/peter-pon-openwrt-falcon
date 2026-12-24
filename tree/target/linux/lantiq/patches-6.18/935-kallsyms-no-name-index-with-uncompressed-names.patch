@@ -1,0 +1,82 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] kallsyms: no name-to-address index when the names are plain text
+
+kallsyms_seqs_of_names holds three bytes per symbol, the symbols' numbers in the order of their names, for the
+binary search of kallsyms_lookup_name(). Being a permutation it hardly compresses: 70 KB, 34 KB of them left in an
+LZMA kernel.
+
+A kernel without modules, kprobes, livepatch and BPF looks up one name in its life: "__schedule", once at start
+(arch/mips/kernel/process.c). With CONFIG_KALLSYMS_UNCOMPRESSED the names are plain text, so the search walks them,
+comparing the lengths first. The names, and every trace that prints them, stay.
+
+--- a/kernel/kallsyms.c
++++ b/kernel/kallsyms.c
+@@ -163,6 +163,27 @@
+ 	return kallsyms_relative_base + (u32)kallsyms_offsets[idx];
+ }
+ 
++#ifdef CONFIG_KALLSYMS_UNCOMPRESSED
++/*
++ * Lookup the address for this symbol. Returns 0 if not found. The names are
++ * plain text in address order: compare the length, then the text.
++ */
++unsigned long kallsyms_lookup_name(const char *name)
++{
++	const size_t want = strlen(name) + 1;	/* the type character */
++	unsigned int i, off, len;
++
++	for (i = 0, off = 0; i < kallsyms_num_syms; i++, off += len) {
++		len = kallsyms_names[off++];
++		if (len & 0x80)
++			len = (len & 0x7f) | (kallsyms_names[off++] << 7);
++		if (len == want && !memcmp(&kallsyms_names[off + 1], name, want - 1))
++			return kallsyms_sym_address(i);
++	}
++
++	return module_kallsyms_lookup_name(name);
++}
++#else
+ static unsigned int get_symbol_seq(int index)
+ {
+ 	unsigned int i, seq = 0;
+@@ -246,6 +267,8 @@
+ 	return module_kallsyms_lookup_name(name);
+ }
+ 
++#endif
++
+ /*
+  * Iterate over all symbols in vmlinux.  For symbols from modules use
+  * module_kallsyms_on_each_symbol instead.
+@@ -268,6 +291,7 @@
+ 	return 0;
+ }
+ 
++#ifndef CONFIG_KALLSYMS_UNCOMPRESSED
+ int kallsyms_on_each_match_symbol(int (*fn)(void *, unsigned long),
+ 				  const char *name, void *data)
+ {
+@@ -285,6 +309,7 @@
+ 
+ 	return ret;
+ }
++#endif
+ 
+ static unsigned long get_symbol_pos(unsigned long addr,
+ 				    unsigned long *symbolsize,
+--- a/scripts/kallsyms.c
++++ b/scripts/kallsyms.c
+@@ -469,6 +469,13 @@
+ 		printf("\tPTR\t_text - %#llx\n", _text - relative_base);
+ 	printf("\n");
+ 
++	/*
++	 * The name-to-address index: 3 bytes per symbol that hardly compress.
++	 * With uncompressed names kallsyms_lookup_name() walks the names.
++	 */
++	if (uncompressed)
++		return;
++
+ 	sort_symbols_by_name();
+ 	output_label("kallsyms_seqs_of_names");
+ 	for (i = 0; i < table_cnt; i++)

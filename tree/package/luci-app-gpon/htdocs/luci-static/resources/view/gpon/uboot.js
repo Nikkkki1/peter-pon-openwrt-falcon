@@ -161,7 +161,7 @@ function details(summary, content, self, key) {
 function injectStyle() {
 	gpon.injectAssistStyle();
 	ppt.css('uboot', [
-		'.gub-page { max-width:1240px }',
+		'.gub-page { max-width:1240px; margin:0 auto }',
 		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text. Inside THIS page's
 		   root: a rule made of the theme's own names alone is one footstrap fences and re-hosts (see pp_theme.js adapt()) */
 		'#view .gub-page :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',

@@ -197,6 +197,17 @@ R.release = function (r, h) {
 		 ok: true };
 };
 
+// the languages the release carries, each in its own words, English first -> the select's options and the one it starts on: the
+// language the module's settings name (an upgrade drops it: so it is put back), else English. null: the release carries none
+R.languages = function (list, d, h) {
+	if (!(list || []).length)
+		return null;
+	const now = ((d || {}).firmware || {}).pages_language;
+	const first = list.some((l) => l.code === now) ? now : "none";
+	return { first, options: [{ code: "none", name: "English" }].concat(list).map((l) => h("option", { value: l.code, lang: l.code === "none" ? "en"
+		: l.code, selected: l.code === first }, l.name)) };
+};
+
 // the plan job's end: a refusal (the script's sentence and its one command, or the program's own reason)
 R.refusal = function (job, h) {
 	const doc = job.result || {};
@@ -361,6 +372,9 @@ R.runEnd = function (planSteps, job, h) {
 	} else {
 		v["install-lead"] = sw ? "The image switch is complete." : "The installation is complete.";
 		v["run-actions"] = true;
+		const lang = (doc.later || []).find((l) => l.id === "language" && l.state === "failed");
+		if (lang)                                   // (the one step whose failure leaves the installation complete)
+			v["run-end"] = [lang.text];
 	}
 	return v;
 };
@@ -442,6 +456,7 @@ R.done = function (s, h) {
 	const im = (s.plan && s.plan.images) || {}, fs = s.plan && s.plan.situation === "free_slot";
 	const LATER = { settings: "settings carried from " + slotWords(im.running || ""),
 		copy: "copied to " + slotWords((fs ? im.running : im.other) || ""),
+		language: "language of the module's pages",
 		switch: "next start set to " + slotWords(((s.plan || {}).switch_to) || im.running || "") };
 	for (const l of s.later || [])
 		if (l.state === "done")
@@ -745,6 +760,7 @@ function boot(doc, offline) {
 	async function upload(file) {
 		S.release = null;
 		canPlan();
+		langShow();
 		put($("[data-install-refused]"), null);
 		if (!file)
 			return;
@@ -754,7 +770,9 @@ function boot(doc, offline) {
 										"X-Ponf-Filename": encodeURIComponent(file.name) });
 			const v = R.release(j, h);
 			apply(v);
-			S.release = v.ok ? { id: j.release_id, label: j.label } : null;
+			S.release = v.ok ? { id: j.release_id, label: j.label, languages: j.languages } : null;
+			backupHint();
+			langShow();
 		} catch (e) {
 			apply(R.release({ error: "The release could not be read. Choose the release again." }, h));
 		}
@@ -769,6 +787,13 @@ function boot(doc, offline) {
 		put($("[data-start-choices]"), v.start || []);
 		$("[data-carry]").checked = true;
 		choicesFollow();
+		langShow();
+	}
+	function langShow() {
+		const v = R.languages((S.release || {}).languages, S.detect, h);
+		S.langFirst = v ? v.first : "";
+		$("#i-lang").replaceChildren(...(v ? v.options : []));
+		$("[data-lang-row]").hidden = !v;
 	}
 	function picked(name) {
 		const r = $('input[name="' + name + '"]:checked');
@@ -784,7 +809,10 @@ function boot(doc, offline) {
 	const HINT_REQUIRED = $("[data-backup-hint]").textContent;
 	function backupHint() {
 		const pp = S.detect && (S.detect.verdict || {}).verdict === "peterpon";
-		const carry = picked("where") === "other" && S.carryOffered && $("[data-carry]").checked;
+		// (with r708 or newer the module writes its settings along itself: no copy of them in the folder)
+		const num = (r) => Number((/^r([0-9]+)/.exec(r || "") || [])[1] || 0);
+		const itself = num(((S.detect || {}).firmware || {}).revision) >= 708 && num((S.release || {}).label) >= 708;
+		const carry = picked("where") === "other" && S.carryOffered && $("[data-carry]").checked && !itself;
 		$("[data-backup-hint]").textContent = !pp ? HINT_REQUIRED : carry
 			? "The saved settings go here. They hold this module's identity: keep the folder, and do not share it."
 			: "Optional: a copy of every flash partition, taken before the upgrade.";
@@ -796,6 +824,8 @@ function boot(doc, offline) {
 			const c = creds();
 			const where = picked("where");
 			const choice = where ? { where, start: where === "other" ? picked("start") : "", carry: $("[data-carry]").checked } : {};
+			if (S.langFirst && $("#i-lang").value !== S.langFirst)
+				choice.language = $("#i-lang").value;       // (only a language chosen here changes the module's setting)
 			const { status, j } = await call("POST", "/api/install", Object.assign(c, { release_id: S.release.id,
 												 backup: $("#i-backup").value.trim() }, choice));
 			if (status !== 200) {

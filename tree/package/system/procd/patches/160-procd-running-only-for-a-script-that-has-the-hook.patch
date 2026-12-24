@@ -1,0 +1,70 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] procd: run "<script> running" only for a script that has the hook
+
+After every service start procd runs "/etc/init.d/<name> running". That is a
+hook: a script with a service_running() of its own can configure the service
+there once it is up. For every other script rc.common only asks procd whether
+the service runs, and procd does not read the answer: several processes per
+service, all of them while the system starts.
+
+Read the script and leave the call out when it is an rc.common script that does
+not mention service_running. A file that cannot be read, is longer than 64 KiB or
+starts in another way is run as before.
+
+--- a/rcS.c
++++ b/rcS.c
+@@ -38,6 +38,9 @@
+ 
+ static struct runqueue q, r;
+ 
++#define RC_SCRIPT_MAX	65536
++#define RC_SHEBANG	"#!/bin/sh /etc/rc.common"
++
+ struct initd {
+ 	struct ustream_fd fd;
+ 	struct runqueue_process proc;
+@@ -206,8 +209,44 @@
+ 	return _rc(&q, rc_d_path, pattern, "*", param);
+ }
+ 
++/*
++ * "<script> running" is there for scripts with a service_running() of their
++ * own, which some use to configure the service once it is up. For any other
++ * script rc.common only asks procd whether the service runs, and nobody reads
++ * the answer. Whatever is not certainly such a script is run.
++ */
++static bool running_is_a_query(const char *file)
++{
++	char path[128], *buf;
++	bool query = false;
++	size_t len;
++	FILE *f;
++
++	snprintf(path, sizeof(path), "%s/%s", init_d_path, file);
++	f = fopen(path, "re");
++	if (!f)
++		return false;
++
++	buf = malloc(RC_SCRIPT_MAX + 1);
++	if (buf) {
++		len = fread(buf, 1, RC_SCRIPT_MAX + 1, f);
++		if (len <= RC_SCRIPT_MAX && !ferror(f)) {
++			buf[len] = 0;
++			query = !strncmp(buf, RC_SHEBANG, strlen(RC_SHEBANG)) &&
++				!strstr(buf, "service_running");
++		}
++		free(buf);
++	}
++	fclose(f);
++
++	return query;
++}
++
+ int rc(const char *file, const char *param)
+ {
++	if (!strcmp(param, "running") && running_is_a_query(file))
++		return 0;
++
+ 	return _rc(&r, init_d_path, file, "", param);
+ }
+ 

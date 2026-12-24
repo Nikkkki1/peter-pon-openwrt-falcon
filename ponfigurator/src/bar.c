@@ -200,7 +200,10 @@ static void look(struct view *v)
 		}
 	} else {
 		if (!v->moving) {
-			amount(g.done, g.total, w, sizeof w);
+			if (g.by == BAR_COUNTED)
+				snprintf(w, sizeof w, "%u\u00a0%%", (unsigned)(g.done * 100 / g.total));
+			else
+				amount(g.done, g.total, w, sizeof w);
 			add_part(v->detail, sizeof v->detail, w);
 		} else if (g.cur >= 0 && (v->still_s < 0 || v->step_s > (unsigned)v->still_s + 2)) {
 			clock_words(v->step_s, c, sizeof c);
@@ -252,8 +255,8 @@ static void view_json(const struct view *v, struct buf *b)
 	put_number(b, "permille", true, v->permille);
 	buf_printf(b, ",\"moving\":%s,\"can_stop\":%s", v->moving ? "true" : "false", v->can_stop ? "true" : "false");
 	put(b, "measured_by", m ? BY[v->by] : NULL);
-	put_number(b, "done_bytes", m, v->done);
-	put_number(b, "total_bytes", m, v->total);
+	put_number(b, "done_bytes", m && v->by != BAR_COUNTED, v->done);
+	put_number(b, "total_bytes", m && v->by != BAR_COUNTED, v->total);
 	put_number(b, "elapsed_s", true, v->run_s);
 	put_number(b, "step_s", true, v->step_s);
 	put_number(b, "still_s", v->still_s >= 0, (unsigned long long)v->still_s);

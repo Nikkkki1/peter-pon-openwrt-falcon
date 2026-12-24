@@ -3311,8 +3311,10 @@ static const struct omcid_persona *fid_device(const struct omcid_persona *d, con
 	if (!d->local)
 		return d->fid ? d : NULL;
 	for (u32 i = 0; d->based_on && lib && i < lib->ndev; i++)
-		if (!lib->p[i].local && str_eq(lib->p[i].name, d->based_on))
-			return lib->p[i].fid ? &lib->p[i] : NULL;
+		if (!lib->p[i].local && str_eq(lib->p[i].name, d->based_on)) {
+			const struct omcid_persona *b = omcid_library_entry(&lib->p[i]);
+			return b && b->fid ? b : NULL;
+		}
 	return NULL;
 }
 

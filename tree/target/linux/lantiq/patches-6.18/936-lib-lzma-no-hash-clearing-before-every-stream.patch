@@ -1,0 +1,53 @@
+Subject: lib/lzma: do not clear the match finder's hash before every stream
+
+LzmaEnc_MemEncode() starts by clearing the hash table of the match finder:
+528 KiB whatever the size of the input, for JFFS2 with each node it writes,
+most of the work of a small one. An entry is only ever used through its
+distance from the present position, and a distance of cyclicBufferSize or
+more reads as an empty entry. So let the positions of a stream begin that
+far behind the end of the one before it, and clear the table only when it is
+new or when the positions have come half way to their limit.
+
+The compressed bytes stay the same.
+
+--- a/lib/lzma/LzFind.c
++++ b/lib/lzma/LzFind.c
+@@ -7,6 +7,7 @@
+ #include <linux/lzma/LzHash.h>
+ 
+ #define kEmptyHashValue 0
++#define kMaxPosBeforeInit ((UInt32)1 << 31)
+ #define kMaxValForNormalize ((UInt32)0xFFFFFFFF)
+ #define kNormalizeStepMin (1 << 10) /* it must be power of 2 */
+ #define kNormalizeMask (~(kNormalizeStepMin - 1))
+@@ -234,6 +235,7 @@
+       p->hash = AllocRefs(newSize, alloc);
+       if (p->hash != 0)
+       {
++        p->streamPos = 0; /* nothing in it yet: MatchFinder_Init clears it */
+         p->son = p->hash + p->hashSizeSum;
+         return 1;
+       }
+@@ -270,12 +272,18 @@
+ 
+ void MatchFinder_Init(CMatchFinder *p)
+ {
+-  UInt32 i;
+-  for (i = 0; i < p->hashSizeSum; i++)
+-    p->hash[i] = kEmptyHashValue;
++  /* The hash keeps what the stream before this one left in it: this one's positions start further behind than
++     cyclicBufferSize, so every one of those entries is out of reach, which is how an empty one reads. */
++  if (p->streamPos == 0 || p->streamPos > kMaxPosBeforeInit)
++  {
++    UInt32 i;
++    for (i = 0; i < p->hashSizeSum; i++)
++      p->hash[i] = kEmptyHashValue;
++    p->streamPos = 0;
++  }
+   p->cyclicBufferPos = 0;
+   p->buffer = p->bufferBase;
+-  p->pos = p->streamPos = p->cyclicBufferSize;
++  p->pos = p->streamPos += p->cyclicBufferSize;
+   p->result = SZ_OK;
+   p->streamEndWasReached = 0;
+   MatchFinder_ReadBlock(p);

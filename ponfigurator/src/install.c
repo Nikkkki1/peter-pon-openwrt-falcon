@@ -47,6 +47,7 @@ struct recs {
 	struct buf line;
 	unsigned n;
 	bool over;                  /* the records are steps_over's */
+	bool counted;               /* the running firmware says how far its write is */
 };
 
 static struct jv jdoc(const struct buf *b)
@@ -87,6 +88,13 @@ static void rec_one(struct recs *r, const char *l, size_t n)
 	if (dst) {
 		buf_reset(dst);
 		buf_add(dst, l + 4, n - 4);
+		return;
+	}
+	if (!strcmp(type, "progress")) {
+		if (!r->counted)
+			bar_measure(BAR_COUNTED, 100);
+		r->counted = true;
+		bar_count((uint64_t)jv_get_s64(d, "percent", 0));
 		return;
 	}
 	if (strcmp(type, "step"))
@@ -148,7 +156,7 @@ static void steps_over(struct inst *in, const struct progress *p)
 	struct jv v, w;
 	struct jit it, jt;
 	buf_printf(&all, "[%s]", buf_str(&in->steps));
-	struct recs r = { in, p, { 0 }, 0, true };
+	struct recs r = { in, p, { 0 }, 0, true, false };
 	if (jit_start(jdoc(&all), &it))
 		while (jit_next(&it, NULL, &v)) {
 			char id[64] = "", id2[64], last[16] = "", line[160];
@@ -322,7 +330,7 @@ static void plan_words(struct inst *in)
 /* ---------------------------------------------------------------------------------------------------- the plan */
 static int run_records(struct inst *in, const char *cmd, unsigned limit, const struct progress *p, struct tr_res *r, bool *lost)
 {
-	struct recs rc = { in, p, { 0 }, 0, false };
+	struct recs rc = { in, p, { 0 }, 0, false, false };
 	buf_reset(&in->facts);
 	buf_reset(&in->refused);
 	buf_reset(&in->end);
@@ -337,7 +345,9 @@ static int refusal(struct inst *in, char *err, size_t errlen)
 	char reason[1200], command[400];
 	get_str(&in->refused, "reason", reason, sizeof reason);
 	get_str(&in->refused, "command", command, sizeof command);
-	snprintf(err, errlen, "The installation was refused: %s%s%s (nothing was written)", reason,
+	/* (the pages have that choice beside the refusal) */
+	const char *here = in->own_write && strstr(reason, "over the running version") ? " (here: --where inplace)" : "";
+	snprintf(err, errlen, "The installation was refused: %s%s%s%s (nothing was written)", reason, here,
 		 command[0] ? " — on the module, over SSH: " : "", command);
 	return RC_REFUSED;
 }
@@ -461,6 +471,15 @@ static int helper_status(struct inst *in, const char *remote, const struct progr
 }
 
 
+/* the module's firmware and the release's install.sh both write the other image themselves (OLDER THAN R708: false) */
+static bool from_r708(const struct inst *in)
+{
+	long a, b;
+	const char *s;
+	return rev_parse(in->revision, &a, &s) && a >= 708 && rev_parse(in->rel.label, &b, &s) && b >= 708;
+}
+
+/* OLDER THAN R708 */
 static int carry_needs_folder(char *err, size_t errlen)
 {
 	snprintf(err, errlen, "this image's settings are carried through the backup folder: give --backup BACKUP_FOLDER (a new or "
@@ -548,8 +567,14 @@ static int plan_inner(struct inst *in, const char *address, const char *login, c
 		facts_free(&f);
 		return rc;
 	}
-	/* (the release that runs, into the other image, may be the script's copy, which carries the settings itself: its dry run
-	 * says, and the folder is asked for after it) */
+	if (!in->other_fw && !strcmp(in->where, "other") && from_r708(in)) {
+		in->own_write = true;
+		in->keeps = in->carry;
+		in->stays = !strcmp(in->start, "keep");
+		in->carry = false;
+	}
+	/* (OLDER THAN R708: the release that runs, into the other image, may be the script's copy, which carries the settings itself:
+	 * its dry run says, and the folder is asked for after it) */
 	bool same_rel = !in->other_fw && !strcmp(rev_compare(v.revision, in->rel.label), "same");
 	if (in->carry && !o->backup && !o->dry_run && !same_rel) {
 		facts_free(&f);
@@ -646,6 +671,9 @@ static int plan_inner(struct inst *in, const char *address, const char *login, c
 	/* the script's dry run: its plan */
 	if (!strcmp(in->situation, "upgrade") && strcmp(in->where, "other"))
 		snprintf(in->command, sizeof in->command, "sh %s %s", remote, in->image_remote);
+	else if (in->own_write)                     /* (the plan names what the other image holds: confirming it is the yes) */
+		snprintf(in->command, sizeof in->command, "sh %s %s --free-slot --replace-other%s%s", remote, in->image_remote,
+			 in->keeps ? "" : " --no-settings", in->stays ? " --no-start" : "");
 	else if (!strcmp(in->situation, "upgrade"))
 		snprintf(in->command, sizeof in->command, "sh %s %s --free-slot", remote, in->image_remote);
 	else if (!strcmp(in->situation, "free_slot"))
@@ -693,6 +721,8 @@ static int plan_inner(struct inst *in, const char *address, const char *login, c
 	}
 	/* what the plan IS (the script's copy carries the settings itself), the image that starts next, the switch after it */
 	seq_resolve(in);
+	if ((rc = seq_language(in, o, err, errlen)))
+		return rc;
 	if (!in->carry)
 		bar_drop("carry");
 	if (in->carry && !o->backup && !o->dry_run)
@@ -1115,12 +1145,13 @@ int install_run(struct inst *in, const struct progress *p, struct buf *doc, char
 		get_str(&after, "firmware.revision", rev, sizeof rev);
 		get_str(&after, "slots.running", slot, sizeof slot);
 		/* every situation installs Peter-Pon: a module that answers with anything else did not start what the script set */
-		if (strcmp(fam, "peterpon") || strcmp(rev, in->rel.label)) {
+		const char *runs = in->stays ? in->revision : in->rel.label;
+		if (strcmp(fam, "peterpon") || strcmp(rev, runs)) {
 			snprintf(err, errlen, "The installation ended (%s), but the module answers running %s %s from %s, not Peter-Pon %s."
 				 "\nNow: %s\nNext: %s%s%s\nTo check it: " PONF_NAME " detect %s", heading[0] ? heading : "done",
 				 !strcmp(fam, "peterpon") ? "Peter-Pon" : !strcmp(fam, "vendor_sdk") ? "the vendor's firmware or a community build"
 				 : !strcmp(fam, "openwrt") ? "a community OpenWrt build" : "a firmware this program does not know", rev,
-				 slot[0] ? slot : "?", in->rel.label, now, next, back[0] ? "\nThe way back (on the module, over SSH): " : "", back,
+				 slot[0] ? slot : "?", runs, now, next, back[0] ? "\nThe way back (on the module, over SSH): " : "", back,
 				 newaddr[0] ? newaddr : in->address);
 			rc = RC_FAIL;
 			goto doc;
@@ -1133,6 +1164,11 @@ int install_run(struct inst *in, const struct progress *p, struct buf *doc, char
 			img_words(in->other_slot, true, ow, sizeof ow);
 			img_words(in->run_slot, false, rw, sizeof rw);
 			progress_say(p, "  %s now holds the firmware's own copy of %s, with its settings, read back", ow, rw);
+		}
+		if (in->stays) {
+			char ow[24];
+			img_words(in->other_slot, true, ow, sizeof ow);
+			progress_say(p, "  %s now holds Peter-Pon %s%s, read back", ow, in->rel.label, in->keeps ? ", with this image's settings" : "");
 		}
 		progress_say(p, "now: %s %s runs from %s", !strcmp(fam, "peterpon") ? "Peter-Pon" : fam, rev, sw);
 		/* the steps the plan states after the script: the settings carried, the firmware's copy, the slot switch */

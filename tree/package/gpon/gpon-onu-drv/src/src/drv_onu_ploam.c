@@ -126,6 +126,7 @@ void ploam_sn_pl_exit(void)
 }
 
 #include "drv_onu_ploam_pl.h"
+#include "drv_onu_o1.h"
 
 STATIC bool pl_keep0;	/* the switch: false = olt (the default), true = normal; written on the island */
 
@@ -2543,9 +2544,11 @@ STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx)
 
 void link_data_request(const uint8_t idx);
 
-void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
+/* noinline: else the compiler puts the two tests at its head into every caller and the rest into a function of another name */
+noinline void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 			 enum ploam_state new_state)
 {
+	bool fast;
 	if ((unsigned int)new_state >= ARRAY_SIZE(ploam_fsm_handler))
 		return;
 
@@ -2560,6 +2563,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 	ploam_ctx->previous_state = ploam_ctx->curr_state;
 	ploam_ctx->curr_state = new_state;
 	ploam_ctx->elapsed_msec = IFXOS_ElapsedTimeMSecGet(0);
+	onu_o1_state(&onu_o1, ploam_ctx->previous_state, new_state, (uint32_t)jiffies, HZ);
 
 	if ((ploam_ctx->curr_state == PLOAM_STATE_O5 &&
 		ploam_ctx->previous_state != PLOAM_STATE_O5) ||
@@ -2579,7 +2583,9 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		break;
 	case PLOAM_STATE_O1:
 		onu_timer_stop(ONU_TIMER_TO0);
-		onu_timer_start(ONU_TIMER_TO0, ONU_TIMER_SYNC_VALUE);
+		fast = onu_o1_fast(&onu_o1, (uint32_t)jiffies, HZ);
+		onu_timer_start(ONU_TIMER_TO0, fast ? ONU_O1_LOOK_MS : ONU_TIMER_SYNC_VALUE);
+		onu_o1_note_enter(fast);
 		ploam_ctx->sync_latch = 0;
 		fallthrough;
 	case PLOAM_STATE_O0:

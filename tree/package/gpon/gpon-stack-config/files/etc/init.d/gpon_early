@@ -1,12 +1,26 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-START=11
+START=00
 
-# The laser's set-up (`boot optic`) comes right after it, before the log daemon and everything else: its calibration then takes
-# over three seconds in the driver, and the PON line waits for it. With this script disabled, /etc/init.d/gpon runs that stage.
+# The first script of a start: the laser's set-up (`boot optic`) takes over three seconds in the driver from here on, the PON line waits
+# for its end, and all the rest runs beside it. The first start after an upgrade or a reset and one with an open trial of the agent need
+# /etc/init.d/boot first: config_onu sees that itself, and /etc/init.d/gpon (13) then runs both stages, as it runs `boot optic` with
+# this script disabled.
+# The rest of the set-up (`boot chain`, `boot lan`) then runs beside the scripts up to omcid.sh, which waits for the lock below: neither
+# needs the other, and there are two hardware threads. What it prints is kept in a file (nobody reads this script's output once it has ended),
+# which load_ocal.sh prints. On a start that keeps the older order (boot.later), /etc/init.d/gpon runs everything.
 boot() {
+	local run=/var/run/omci-ng
 	config_onu boot early --at-boot 1000>&-
 	config_onu boot optic --at-boot 1000>&-
+	[ -d $run ] && [ ! -e $run/boot.later ] || return 0
+	exec 9> $run/boot.lock
+	flock 9
+	(
+		config_onu boot chain --at-boot 9>&-
+		config_onu boot lan --at-boot 9>&-
+	) < /dev/null > $run/boot.out 2>&1 1000>&- &
+	exec 9>&-
 }
 
 start() {

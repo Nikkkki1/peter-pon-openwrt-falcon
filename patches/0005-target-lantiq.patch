@@ -49,6 +49,76 @@ index 37d52c588c6970ecbacb1a4b3b7e6079d2a6e949..00000000000000000000000000000000
 -::sysinit:/etc/init.d/rcS S boot
 -::shutdown:/etc/init.d/rcS K shutdown
 -ttyLTQ0::askfirst:/usr/libexec/login.sh
+diff --git a/target/linux/lantiq/base-files/etc/uci-defaults/02_migrate_xdsl_iface b/target/linux/lantiq/base-files/etc/uci-defaults/02_migrate_xdsl_iface
+deleted file mode 100644
+index 2a87d0df702c7b183635f10ee69e41261645beaf..0000000000000000000000000000000000000000
+--- a/target/linux/lantiq/base-files/etc/uci-defaults/02_migrate_xdsl_iface
++++ /dev/null
+@@ -1,64 +0,0 @@
+-. /lib/functions.sh
+-
+-IFNAME_CHANGED=0
+-
+-rename_xdsl_ifname()
+-{
+-	local cfg="$1"
+-	local section="$2"
+-	local option="$3"
+-	local name
+-
+-	config_get name ${section} $option
+-	case $name in
+-		nas0*)
+-			name=${name/nas0/dsl0}
+-			;;
+-		ptm0*)
+-			name=${name/ptm0/dsl0}
+-			;;
+-		*)
+-			return
+-			;;
+-	esac
+-
+-	uci set ${cfg}.${section}.$option=$name
+-	IFNAME_CHANGED=1
+-}
+-
+-add_atm_bridge_nameprefix()
+-{
+-	local cfg="$1"
+-
+-	config_get nameprefix "$cfg" nameprefix
+-	[ -z "$nameprefix" ] || return
+-
+-	uci set network.${cfg}.nameprefix="dsl"
+-	IFNAME_CHANGED=1
+-}
+-
+-migrate_network_xdsl_ifname()
+-{
+-	rename_xdsl_ifname network "$1" ifname
+-	rename_xdsl_ifname network "$1" name
+-}
+-
+-migrate_led_xdsl_ifname()
+-{
+-	rename_xdsl_ifname system "$1" dev
+-}
+-
+-config_load network
+-config_foreach migrate_network_xdsl_ifname
+-config_foreach add_atm_bridge_nameprefix atm-bridge
+-
+-[ "$IFNAME_CHANGED" = "1" ] && uci commit network
+-
+-IFNAME_CHANGED=0
+-
+-config_load system
+-config_foreach migrate_led_xdsl_ifname led
+-
+-[ "$IFNAME_CHANGED" = "1" ] && uci commit system
+-
+-exit 0
 diff --git a/target/linux/lantiq/dts/falcon.dtsi b/target/linux/lantiq/dts/falcon.dtsi
 index 324e55f6d2809de2be7f421326f1d7b0e631dec0..c277e806d68294b3df8f328bfa25c732cd043391 100644
 --- a/target/linux/lantiq/dts/falcon.dtsi
@@ -435,11 +505,36 @@ index be214df52912307742e32064fd8a7d69576551bc..04cc37e90fe5da308a514848851741e8
  	esac
  
  	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" "$lan_mac"
+diff --git a/target/linux/lantiq/falcon/base-files/etc/uci-defaults/01_led_migration b/target/linux/lantiq/falcon/base-files/etc/uci-defaults/01_led_migration
+deleted file mode 100644
+index adc2e336f662d25dba8d2b5fb47bc3834616b094..0000000000000000000000000000000000000000
+--- a/target/linux/lantiq/falcon/base-files/etc/uci-defaults/01_led_migration
++++ /dev/null
+@@ -1,19 +0,0 @@
+-#
+-# Copyright (C) 2020 OpenWrt.org
+-#
+-
+-. /lib/functions/migrations.sh
+-
+-board=$(board_name)
+-
+-case "$board" in
+-lantiq,easy98020)
+-	migrate_leds "easy98020:="
+-	;;
+-esac
+-
+-remove_devicename_leds
+-
+-migrations_apply system
+-
+-exit 0
 diff --git a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
-index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed1abfff3d 100755
+index d088601bb010df09bed46844e39fc37e3a58063a..205afe202e9824507fcc86701cc51127961eb784 100755
 --- a/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/lantiq/falcon/base-files/lib/upgrade/platform.sh
-@@ -1,10 +1,638 @@
+@@ -1,10 +1,659 @@
 -PART_NAME=firmware
 +#
 +# lantiq/falcon sysupgrade support.
@@ -535,8 +630,19 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +# has it), when the env's is outside the bounds.
 +FALCON_KSIZE_MARK=/tmp/.falcon_max_kernel_size
 +
-+# Read one U-Boot env var, or print nothing. Never fails the caller.
++# Read one U-Boot env var, or print nothing. Never fails the caller. platform_check_image asks for several: it reads the
++# environment once, into $falcon_env, with a line break in front of every variable.
 +falcon_uboot_env_get() {
++	local v
++	if [ -n "$falcon_env" ]; then
++		case "$falcon_env" in *"
++$1="*) ;; *) return 0 ;; esac
++		v="${falcon_env#*"
++$1="}"
++		printf '%s\n' "${v%%"
++"*}"
++		return 0
++	fi
 +	[ -x /usr/sbin/fw_printenv ] || return 0
 +	[ -r /etc/fw_env.config ] || return 0
 +	/usr/sbin/fw_printenv -n "$1" 2>/dev/null
@@ -554,7 +660,9 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +# backup — nothing written, no message (see etc/uci-defaults/97-rpcd-exec-timeout). A plain file is read in place:
 +# `hexdump -s` seeks (busybox dump.c do_skip fseeks a regular file) and `ls -ln` stats it; busybox has no stat applet and
 +# its `wc -c <file` still reads every byte (1.35 s, measured).
++# platform_check_image asks once and leaves the answer in $falcon_plain.
 +falcon_image_plain() {
++	[ -n "$falcon_plain" ] && [ "$falcon_plain" = "$1" ] && return 0
 +	[ -f "$1" ] && [ "$(dd if="$1" bs=2 count=1 2>/dev/null | hexdump -v -n 2 -e '1/1 "%02x"')" != 1f8b ]
 +}
 +
@@ -607,10 +715,10 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +	local d name ro rs po ps
 +	grep -qsE '^/dev/root /rom (squashfs|erofs) ' /proc/mounts || return 0
 +	for d in /sys/class/mtd/mtd*; do
-+		[ -r "$d/name" ] || continue
-+		name="$(cat "$d/name")"
-+		[ "$name" = rootfs ] && { ro="$(cat "$d/offset" 2>/dev/null)"; rs="$(cat "$d/size" 2>/dev/null)"; }
-+		[ "$name" = "$PART_NAME" ] && { po="$(cat "$d/offset" 2>/dev/null)"; ps="$(cat "$d/size" 2>/dev/null)"; }
++		case "${d##*/}" in *ro) continue ;; esac
++		[ -r "$d/name" ] && read -r name < "$d/name" || continue
++		[ "$name" = rootfs ] && [ -r "$d/offset" ] && [ -r "$d/size" ] && { read -r ro < "$d/offset"; read -r rs < "$d/size"; }
++		[ "$name" = "$PART_NAME" ] && [ -r "$d/offset" ] && [ -r "$d/size" ] && { read -r po < "$d/offset"; read -r ps < "$d/size"; }
 +	done
 +	case "$ro$rs$po$ps" in ""|*[!0-9]*) return 0 ;; esac
 +	[ "$ro" -ge "$po" ] && [ $((ro + rs)) -le $((po + ps)) ] || return 0
@@ -624,7 +732,7 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +	local d name hdr
 +	for d in /sys/class/mtd/mtd*; do
 +		case "${d##*/}" in *ro) continue ;; esac
-+		name="$(cat "$d/name" 2>/dev/null)"
++		[ -r "$d/name" ] && read -r name < "$d/name" || continue
 +		case "$name" in image0|image1) ;; *) continue ;; esac
 +		[ "$(falcon_uboot_env_get "${name}_is_valid")" = 1 ] || continue
 +		hdr="$(hexdump -v -n 16 -e '1/1 "%02x"' "/dev/${d##*/}" 2>/dev/null)"
@@ -754,14 +862,17 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
  
  platform_check_image() {
 +	local part_size file_size magic ih_size rootfs_off rootfs_magic erofs_magic
-+	local kernel_span
++	local kernel_span falcon_plain= falcon_env=
 +
 +	[ "$#" -gt 1 ] && return 1
++	falcon_image_plain "$1" && falcon_plain="$1"
++	[ -x /usr/sbin/fw_printenv ] && [ -r /etc/fw_env.config ] && falcon_env="
++$(/usr/sbin/fw_printenv 2>/dev/null)"
 +
 +	# ---- 0. we must have BOOTED FROM FLASH, and $PART_NAME must be that slot ----
 +	# 74 (not forceable-by-design intent): a RAM boot has no slot of its own; write a slot from one with `mtd` directly,
 +	# naming the slot explicitly.
-+	local booted committed slot
++	local booted committed slot set_by set_to
 +	rm -f "$FALCON_SLOT_MARK"
 +	booted="$(falcon_booted_slot)"
 +	if [ -z "$booted" ]; then
@@ -778,13 +889,18 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +		v "Writing the module's only firmware slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *}): there is no other slot to fall back to while it is written."
 +	else
 +		slot="$(falcon_slot_label)"
-+		committed="$(falcon_uboot_env_get committed_image)"
++		# (a bootcmd that starts one slot directly: committed_image is not read)
++		committed="$(falcon_uboot_env_get bootcmd)"
++		case "$committed" in
++		"run boot_image"[01]) committed="${committed#run boot_image}"; set_by="bootcmd"; set_to="bootcmd 'run boot_image${slot#image}'" ;;
++		*) committed="$(falcon_uboot_env_get committed_image)"; set_by="committed_image=$committed"; set_to="committed_image ${slot#image}" ;;
++		esac
 +		v "Writing the booted slot: ${slot:+$slot }(\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
 +		case "$slot:$committed" in
 +		image0:1|image1:0)
-+			v "NOTE: U-Boot's committed_image=$committed selects the other slot, image$committed: the next restart starts the"
++			v "NOTE: U-Boot's $set_by selects the other slot, image$committed: the next restart starts the"
 +			v "firmware in image$committed, not the one written now to $slot. To start the new firmware, select $slot"
-+			v "(GPON > Flash, or: fw_setenv committed_image ${slot#image}) and restart." ;;
++			v "(GPON > Flash, or: fw_setenv $set_to) and restart." ;;
 +		esac
 +	fi
 +
@@ -808,7 +924,7 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +	# ---- 2. it must start with a legacy U-Boot uImage header ---------------
 +	# U-Boot bootm and mtdsplit_uimage both key on 0x27051956 at offset 0
 +	# (mtdsplit_uimage.c uimage_verify_default(); IH_MAGIC).
-+	magic="$(get_magic_long "$1")"
++	magic="$(falcon_image_be32 "$1" 0)"
 +	if [ "$magic" != "27051956" ]; then
 +		v "Invalid image: expected a uImage magic 27051956 at offset 0, got \"$magic\"."
 +		notify_firmware_test_result uimage_magic 0
@@ -917,23 +1033,19 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
  }
  
  platform_do_upgrade() {
+-	default_do_upgrade "$1"
 +	# Plain NOR firmware-partition write. default_do_upgrade appends the config
 +	# tarball as a jffs2 file (mtd -j "$UPGRADE_BACKUP") when SAVE_CONFIG=1,
 +	# which lands in the "rootfs_data" sub-partition mtdsplit_squashfs (or, for
 +	# an EROFS image, mtdsplit_erofs -- our mtdsplit patch) creates
 +	# inside "$PART_NAME" -- so PART_NAME must span kernel + rootfs +
 +	# rootfs_data, i.e. the whole slot. It does.
-+	# The whole slot is erased before the write (mtd -e). default_do_upgrade runs
-+	#    `mtd $MTD_ARGS ... write - "$PART_NAME"`, and plain `mtd write` erases only as much as it
-+	#    writes, so the previous overlay's JFFS2 data beyond the new image would survive: the unit
-+	#    then boots but cannot keep its settings.
++	# `mtd -u` leaves the whole slot as it is to be: the image, the settings and clean blocks behind them, whatever the slot held
++	#    before (an old overlay's data beyond a new image would let the module start and not keep its settings). It erases and
++	#    writes the blocks that differ and reads each back.
 +	# MTD_ARGS is a plain (non-local) variable read by default_do_upgrade at
-+	#   package/base-files/files/lib/upgrade/common.sh:313/315, so injecting it here is the
-+	#   supported seam — no need to duplicate the mtd invocation.
-+	# `-e` composes with the `-j "$UPGRADE_BACKUP"` that default_do_upgrade adds when
-+	#   SAVE_CONFIG=1: mtd's own usage lists them as independent options ("-e <device> erase
-+	#   <device> before executing the command" / "-j <name> integrate <file> into jffs2 data").
-+	#   Erase-then-write-then-append is the order we want.
++	#   package/base-files/files/lib/upgrade/common.sh, so injecting it here is the supported seam — no need to duplicate
++	#   the mtd invocation.
 +	# Safety net for `sysupgrade -F`, which ignores platform_check_image's verdict. ⛔ It CANNOT re-run falcon_booted_slot:
 +	# this runs in stage2, after sysupgrade has pivoted to a ramfs and unmounted /rom, so /proc/mounts no longer shows the
 +	# flash root and every upgrade would be refused. Instead check 0 — which ran in the full system minutes ago —
@@ -955,9 +1067,14 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +		[ "$got" = "$ks" ] || { v "Refusing to write: could not set U-Boot's max_kernel_size to $ks (read back \"$got\")."; exit 1; }
 +		v "U-Boot's max_kernel_size is now $ks."
 +	fi
-+	MTD_ARGS="-e $PART_NAME"
- 	default_do_upgrade "$1"
- }
++	MTD_ARGS="-u"
++	# a failed write ends stage 2, and with it this system: upgraded restarts the module at once. (default_do_upgrade ends itself
++	# with 1 then; when all went well its last command, a test, returns 1 as well)
++	( default_do_upgrade "$1" ; exit 0 ) || {
++		echo "<2>upgrade: writing the firmware FAILED, the slot \"$PART_NAME\" is not whole. The module restarts now and cannot start from this slot." > /dev/kmsg
++		exit 1
++	}
++}
 +
 +# ⭐ A BACKUP RESTORE NEVER CHANGES THIS UNIT'S OPTICAL CALIBRATION. LuCI's "Restore backup" and `sysupgrade -r FILE` call this hook instead of their plain
 +# `tar -C / -xzf FILE` (sysupgrade: `type -t platform_restore_backup`).
@@ -1078,12 +1195,12 @@ index d088601bb010df09bed46844e39fc37e3a58063a..43fe8891f3b33bec24639a2d92319eed
 +	[ "$gpon" = 1 ] && falcon_restore_drop_import "$d"
 +	rm -rf "$d"
 +	return $rc
-+}
+ }
 diff --git a/target/linux/lantiq/falcon/config-6.18 b/target/linux/lantiq/falcon/config-6.18
-index b176d6e7678196404af2b726291a1157ee57e6c2..2d5d28988f1d57aeb7a75e2912c542c1b93e75a6 100644
+index b176d6e7678196404af2b726291a1157ee57e6c2..68ed7cd81a7b42371666adf78c078aeab4677344 100644
 --- a/target/linux/lantiq/falcon/config-6.18
 +++ b/target/linux/lantiq/falcon/config-6.18
-@@ -1,10 +1,299 @@
+@@ -1,10 +1,306 @@
 -CONFIG_MTD_NAND_CORE=y
 -CONFIG_MTD_NAND_ECC=y
 -CONFIG_MTD_NAND_ECC_SW_HAMMING=y
@@ -1134,10 +1251,11 @@ index b176d6e7678196404af2b726291a1157ee57e6c2..2d5d28988f1d57aeb7a75e2912c542c1
 +#     the kernel never tries erofs and a flashed EROFS image cannot mount its root.
 +#   · EROFS_FS itself comes from menuconfig (TARGET_ROOTFS_EROFS selects KERNEL_EROFS_FS).
 +#   · SQUASHFS off: nothing mounts a squashfs once the rootfs is EROFS (the stock slot is never mounted);
-+#     EROFS needs only lib/xz (XZ_DEC, shared) from the squashfs xz path.
++#     XZ_DEC off with it: EROFS unpacks with lib/lzma, JFFS2's decoder.
 +CONFIG_MTD_SPLIT_EROFS_ROOT=y
 +# CONFIG_MTD_SPLIT_SQUASHFS_ROOT is not set
 +# CONFIG_SQUASHFS is not set
++# CONFIG_XZ_DEC is not set
  # CONFIG_NET_SWITCHDEV is not set
 +# ── The GPON drivers built in (a kernel patch of ours, target/linux/lantiq/gpon-builtin.sh;
 +#    the EEPROM engine as built-in firmware) ──
@@ -1375,6 +1493,12 @@ index b176d6e7678196404af2b726291a1157ee57e6c2..2d5d28988f1d57aeb7a75e2912c542c1
 +# CONFIG_LEDS_TRIGGER_NETDEV is not set
 +# CONFIG_LEDS_CLASS_MULTICOLOR is not set
 +# CONFIG_LEDS_BRIGHTNESS_HW_CHANGED is not set
++# ── two more built-ins without a user (−11 to −13 KB of LZMA together): MFD_SYSCON with the regmap core it selects, and
++#    POWER_RESET (its syscon-reboot driver). No node of the falcon device trees is a syscon or names one, and the restart is
++#    arch/mips/lantiq/falcon/reset.c's. The watchdog driver asks a syscon for the last reset's cause only on
++#    "lantiq,xrx100-wdt" and "lantiq,falcon-wdt"; falcon.dtsi's node is "lantiq,wdt".
++# CONFIG_MFD_SYSCON is not set
++# CONFIG_POWER_RESET is not set
 +# ── NO loadable-module support: it is dead weight here.
 +#    Every driver this module runs is linked in (the six GPON drivers and netfilter): lsmod was empty.
 +#    Gone with it: the module loader (kernel/module/), the export tables (__ksymtab, __ksymtab_gpl, __ksymtab_strings: 177 KB raw)

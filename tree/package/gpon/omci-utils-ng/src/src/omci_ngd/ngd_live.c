@@ -1498,6 +1498,7 @@ bool ngd_live_bosa_tx(const u8 b[24], int op, s64 *v)
 		 * 2 thr) x 1000 / 32768 */
 		s64 u = 2 * (s64)bias + (s64)mod - 2 * (s64)thr;
 		if (en != 1u) return false;
+		if (slope == 0xffffu) return false;    /* the laser's temperature is not measured yet: its threshold and slope are not known */
 		*v = u <= 0 ? 0 : ((s64)slope * u * 1000 + 16384) / 32768;
 		return true;
 	}

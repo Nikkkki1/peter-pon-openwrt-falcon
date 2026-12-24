@@ -3,6 +3,8 @@
 #include "omng_env.h"
 #include "omng_envguard.h"
 #include "omng_flashbad.h"
+#include "omng_bootslot.h"
+#include "omng_jffs2.h"
 #include "omng_status.h"
 #include "omng_paths.h"
 #include "co_pure.h"
@@ -1265,9 +1267,21 @@ static void klog(const char *fmt, ...)
 	else io_write_all(2, b + 3, l - 3);
 }
 
+/* n bytes into erased cells at off, read back. 0 or -EIO */
+static int mark_put(int fd, const u8 *p, u32 n, u32 off)
+{
+	u8 rb[OMNG_JFFS2_CLEAN_LEN];
+#ifdef UE_TEST_HOOKS
+	const char *bad = getenv("UE_MARK_FAIL");                  /* $UE_MARK_FAIL=OFFSET: a cleanmarker there is not taken */
+	if (bad && n == sizeof rb && strtoul(bad, NULL, 0) == off) return -EIO;
+#endif
+	return io_pwrite_all(fd, p, n, off) != (long)n || io_pread_full(fd, rb, n, off) != (long)n || memcmp(rb, p, n) ? -EIO : 0;
+}
+
 /* erase every block of the mtd /proc/mtd names `name` (want = that name, for the guard), read it back blank; with mark, then
- * write fstools' "jffs2 not ready" marker 0xdeadc0de at its start — what a freshly written image leaves there (mount_root:
- * FS_DEADCODE -> a tmpfs overlay; `done` formats the JFFS2: libfstools/overlay.c). 0 or -errno. */
+ * mark every block clean: an empty JFFS2, which mount_root mounts as it is. The first block last, so that a block that does not
+ * take its mark leaves the first one free for fstools' 0xdeadc0de, what a freshly written image has there (mount_root: a tmpfs
+ * overlay; `done` erases and formats: libfstools/overlay.c). 0 or -errno. */
 static int mtd_erase_all(const struct mtdinfo *m, const char *want, bool mark, u32 *blocks)
 {
 	*blocks = 0;
@@ -1321,10 +1335,14 @@ static int mtd_erase_all(const struct mtdinfo *m, const char *want, bool mark, u
 	}
 	free(buf);
 	if (!r && mark) {
-		cut("mark");
-		static const u8 dc[4] = { 0xde, 0xad, 0xc0, 0xde };
-		u8 rb[4];
-		if (io_pwrite_all(fd, dc, 4, 0) != 4 || io_pread_full(fd, rb, 4, 0) != 4 || memcmp(rb, dc, 4)) r = -EIO;
+		static const u8 clean[OMNG_JFFS2_CLEAN_LEN] = OMNG_JFFS2_CLEAN, dc[4] = { 0xde, 0xad, 0xc0, 0xde };
+		u32 off = size;
+		do {
+			off -= es;
+			cut("mark");
+			r = mark_put(fd, clean, sizeof clean, off);
+		} while (!r && off);
+		if (r && off) r = mark_put(fd, dc, sizeof dc, 0);
 	}
 	if (!r && fsync(fd) && errno != EINVAL) r = -errno;
 out:
@@ -1356,8 +1374,7 @@ static void reset_facts(struct rfacts *f)
 	u32 k = n > 0 ? mtd_rows(t, (size_t)n, rows, ARRAY_LEN(rows)) : 0;
 	if (k > ARRAY_LEN(rows)) k = 0;
 	f->running = mtd_slot_by_names(rows, k);
-	const char *ci = env_get("committed_image");
-	f->committed = ci && (str_eq(ci, "0") || str_eq(ci, "1")) ? ci[0] - '0' : -1;
+	f->committed = omng_boot_slot(env_get("bootcmd"), env_get("committed_image"));
 	/* a layout with ONE slot (a "linux" partition and neither image0 nor image1: a whole-flash layout)
 	 * has no other slot to mistake the marker for: the committed one is the one that boots (an image0 or
 	 * image1 on two rows is NOT absent: no answer) */

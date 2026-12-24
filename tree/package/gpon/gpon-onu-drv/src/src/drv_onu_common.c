@@ -44,8 +44,12 @@
 #include "drv_onu_ll_sce.h"
 #include "drv_onu_ll_cop.h"
 #include "drv_onu_ll_ssb.h"
+#include "drv_onu_o1.h"
 #include <linux/moduleparam.h>
 #include <linux/sysfs.h>
+#include <linux/delay.h>
+#include <linux/ktime.h>
+#include <linux/reboot.h>
 #include <gpon_island.h>
 
 
@@ -571,14 +575,22 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 	}
 
 	if (ploam_ctx->curr_state == PLOAM_STATE_O1) {
-		if (GTC_DS_IN_SYNC(downstr_gtc_dsstat_1)) {
+		const bool in_sync = GTC_DS_IN_SYNC(downstr_gtc_dsstat_1);
+		const uint32_t now = (uint32_t)jiffies;
+		const bool fast = onu_o1_fast(&onu_o1, now, HZ);
+		const uint32_t next_ms = fast ? ONU_O1_LOOK_MS : ONU_TIMER_SYNC_VALUE;
+		const enum onu_o1_act act = onu_o1_look(&onu_o1, fast, in_sync, ploam_ctx->sync_latch != 0,
+							timer_no == ONU_MAX_TIMER, now, HZ);
+
+		onu_o1_note_look(act);
+		if (in_sync) {
 			if (ploam_ctx->sync_latch == 0) {
 				/* FIRST sighting: re-arm the PMA, latch, restart TO0. */
 				optic_rx_pma_rx_data_reset();
 				ploam_ctx->sync_latch = 1;
 				onu_timer_stop(ONU_TIMER_TO0);
 				onu_timer_start(ONU_TIMER_TO0,
-						ONU_TIMER_SYNC_VALUE);
+						next_ms);
 			} else {
 				/* SECOND sighting: now it counts. */
 				ploam_ctx->sync_latch = 0;
@@ -593,10 +605,17 @@ enum onu_errorcode onu_gtc_ds_handle(struct onu_control *ctrl,
 				}
 				onu_synce_gtc_lof_flag = 0;
 			}
+		} else if (act == ONU_O1_WAIT) {
+			/* a message's pass goes on as ever, and TO0 is still armed; TO0's own pass has nothing else to do */
+			if (timer_no == ONU_TIMER_TO0) {
+				onu_timer_stop(ONU_TIMER_TO0);
+				onu_timer_start(ONU_TIMER_TO0, ONU_O1_LOOK_MS);
+				return ret;
+			}
 		} else {
 			onu_timer_stop(ONU_TIMER_TO0);
 			onu_timer_start(ONU_TIMER_TO0,
-					ONU_TIMER_SYNC_VALUE);
+					next_ms);
 			optic_rx_pma_rx_data_reset();
 		}
 	}
@@ -1217,6 +1236,117 @@ static const struct kernel_param_ops pon_line_ops = {
 module_param_cb(pon_line, &pon_line_ops, NULL, 0644);
 MODULE_PARM_DESC(pon_line,
 	"The PON line: on (default) or off (the module leaves the PON as if the fibre were unplugged: upstream off, PLOAM at O0)");
+
+/*
+ * The goodbye: before a restart the OLT is told that the ONU leaves (G.984.3's upstream message Dying_Gasp), and the line goes
+ * off. It is the last thing before the reset: the kernel calls onu_goodbye_notify when every program has ended, so the line
+ * carries traffic until then, whichever way the restart was asked for.
+ *
+ * The module parameter dying_gasp decides, and userland writes it: off (the default) restarts as 7.5.1 does, "on" says
+ * goodbye at the restart, and "now" says it at once, for a restart that does not come by here (sysrq).
+ *
+ * The message goes out three times, as the driver sends its other important ones, each with the next upstream slot the OLT
+ * gives. When the last has left the transmitter's buffer is known (gtc_ploam_left), so the wait is as long as that takes.
+ */
+#define ONU_GOODBYE_WAIT_MS	1000	/* and no longer than this */
+
+STATIC bool goodbye_on;
+
+/* 0: on its way; -ENOTCONN: not registered with an OLT, which would not hear it */
+STATIC long goodbye_send(void *arg)
+{
+	struct ploam_context *ploam_ctx = &onu_control[0].ploam_ctx;
+	union ploam_up_msg msg;
+	int i;
+
+	(void)arg;
+	if (ploam_ctx->curr_state != PLOAM_STATE_O5 || ploam_ctx->onu_id > 253)
+		return -ENOTCONN;
+
+	memset(&msg, 0, sizeof(msg));
+	msg.message.onu_id = ploam_ctx->onu_id;
+	msg.message.msg_id = PLOAM_UP_DYING_GASP;
+	for (i = 0; i < 3; i++)
+		if (gtc_ploam_last_wr(&msg))
+			return -EIO;
+
+	return 0;
+}
+
+STATIC void onu_goodbye(void)
+{
+	const ktime_t start = ktime_get();
+	bool off = true, left;
+	long ret;
+
+	ret = gpon_island_call(goodbye_send, NULL, "onu goodbye");
+	if (ret == -ENOTCONN) {
+		pr_notice("omci-ng: before the restart: no Dying_Gasp (the ONU was not registered with the OLT)\n");
+		return;
+	}
+	while (!ret && !gtc_ploam_left() && ktime_ms_delta(ktime_get(), start) < ONU_GOODBYE_WAIT_MS)
+		usleep_range(500, 1000);
+	left = gtc_ploam_left();
+	pr_notice("omci-ng: before the restart: Dying_Gasp %s (%lld ms), the PON line off\n",
+		  ret ? "not sent, the transmitter's queue is full" : left ? "sent to the OLT" :
+		  "given to the transmitter, but the OLT gave it no time to send", ktime_ms_delta(ktime_get(), start));
+	gpon_island_call(line_off_apply, &off, "onu goodbye");
+}
+
+STATIC int onu_goodbye_notify(struct notifier_block *nb, unsigned long event, void *cmd)
+{
+	(void)nb;
+	(void)event;
+	(void)cmd;
+	if (goodbye_on)
+		onu_goodbye();
+
+	return NOTIFY_DONE;
+}
+
+STATIC struct notifier_block onu_goodbye_notifier = {
+	.notifier_call = onu_goodbye_notify,
+	.priority = 10,		/* before mod_optic's, which gives the laser's supply back to the hardware */
+};
+
+void onu_goodbye_init(void)
+{
+	register_reboot_notifier(&onu_goodbye_notifier);
+}
+
+void onu_goodbye_exit(void)
+{
+	unregister_reboot_notifier(&onu_goodbye_notifier);
+}
+
+STATIC int dying_gasp_set(const char *val, const struct kernel_param *kp)
+{
+	(void)kp;
+	if (sysfs_streq(val, "on"))
+		goodbye_on = true;
+	else if (sysfs_streq(val, "off"))
+		goodbye_on = false;
+	else if (!sysfs_streq(val, "now"))
+		return -EINVAL;
+	else if (goodbye_on)
+		onu_goodbye();
+
+	return 0;
+}
+
+STATIC int dying_gasp_get(char *buf, const struct kernel_param *kp)
+{
+	(void)kp;
+	return sysfs_emit(buf, "%s\n", goodbye_on ? "on" : "off");
+}
+
+static const struct kernel_param_ops dying_gasp_ops = {
+	.set = dying_gasp_set,
+	.get = dying_gasp_get,
+};
+module_param_cb(dying_gasp, &dying_gasp_ops, NULL, 0644);
+MODULE_PARM_DESC(dying_gasp,
+	"Tell the OLT before a restart: off (default) or on; now does it at once (with on: Dying_Gasp, then the line off)");
 
 STATIC void onu_counter_reset(struct onu_control *ctrl)
 {

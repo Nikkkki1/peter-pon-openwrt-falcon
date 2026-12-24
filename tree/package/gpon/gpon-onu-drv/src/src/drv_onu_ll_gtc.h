@@ -66,6 +66,9 @@ int gtc_ploam_rd(struct ploam_msg *msg_curr, struct ploam_msg *msg_prev,
 */
 int gtc_ploam_wr(union ploam_up_msg *msg, uint8_t repeat_factor);
 
+int gtc_ploam_last_wr(union ploam_up_msg *msg);
+bool gtc_ploam_left(void);
+
 /** Set the No Message content
 
    \param msg Pointer to message to the message content

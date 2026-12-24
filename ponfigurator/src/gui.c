@@ -38,6 +38,7 @@
 #include "jobs.h"
 #include "setup.h"
 #include "release.h"
+#include "lang.h"
 #include "json/json.h"
 #include "omng_status.h"
 #include "page.h"
@@ -409,7 +410,8 @@ static void api_job(sock_t s, struct req *r, int kind)
 	respond(s, 200, "application/json", out, (size_t)n, NULL);
 }
 
-/* POST /api/install {address, login, password, release | release_id, backup, dry_run, where, start, carry} -> {"job"};
+/* POST /api/install {address, login, password, release | release_id, backup, dry_run, where, start, carry,
+ * language} -> {"job"};
  * POST /api/start {address, login, password, image} -> {"job"} (the switch alone: its plan); /api/install/confirm {"job"} */
 static void api_install(sock_t s, struct req *r, bool confirm, bool sw)
 {
@@ -430,7 +432,7 @@ static void api_install(sock_t s, struct req *r, bool confirm, bool sw)
 		}
 	} else {
 		char address[256] = "", login[64] = "root", release[2048] = "", backup[2048] = "", where[16] = "", start[16] = "",
-		     image[16] = "";
+		     image[16] = "", lang[16] = "";
 		static char password[512];
 		bool dry = false, named = false, carry = true;
 		if (!doc.n || !jv_is(doc, '{') || !jv_get_str(doc, "address", address, sizeof address) || !address[0]) {
@@ -460,10 +462,11 @@ static void api_install(sock_t s, struct req *r, bool confirm, bool sw)
 			jv_bool(v, &dry);
 		jv_get_str(doc, "where", where, sizeof where);
 		jv_get_str(doc, "start", start, sizeof start);
+		jv_get_str(doc, "language", lang, sizeof lang);
 		if (jv_get(doc, "carry", &v))
 			jv_bool(v, &carry);
 		id = jobs_install_plan(address, login[0] ? login : "root", password, sw ? NULL : release, backup, dry, where, start, !carry,
-				       sw ? image : NULL);
+				       lang, sw ? image : NULL);
 		volatile char *pw = password;
 		for (size_t i = 0; i < sizeof password; i++)
 			pw[i] = 0;
@@ -608,6 +611,8 @@ static void api_release(sock_t s, struct req *r)
 	put_json_str(&out, rel.label);
 	buf_adds(&out, ",\"image\":");
 	put_json_str(&out, rel.image);
+	buf_adds(&out, ",\"languages\":");
+	lang_list_json(&rel, &out);
 	buf_printf(&out, ",\"proven\":%u,\"too_old\":%s}\n", proven,
 		   k == REL_UNLISTED ? "{\"first_release\":\"" PONF_FIRST_RELEASE "\"}" : "null");
 	release_close(&rel);

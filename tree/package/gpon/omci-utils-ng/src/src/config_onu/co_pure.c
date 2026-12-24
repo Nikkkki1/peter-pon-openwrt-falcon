@@ -332,25 +332,6 @@ const char *co_next_line(const char *text, size_t len, const char *cur, size_t *
 	return p;
 }
 
-static bool mem_has(const char *h, size_t hn, const char *n)
-{
-	size_t nn = strlen(n);
-	if (nn > hn) return false;
-	for (size_t i = 0; i + nn <= hn; i++)
-		if (!memcmp(h + i, n, nn)) return true;
-	return false;
-}
-
-char co_mtd_slot_char(const char *text, size_t len)
-{
-	size_t l;
-	for (const char *p = co_next_line(text, len, NULL, &l); p; p = co_next_line(text, len, p, &l)) {
-		if (!mem_has(p, l, "image")) continue;
-		if (l >= 31 && !is_ws4(p[30])) return p[30];
-	}
-	return 0;
-}
-
 /* a sysfs attribute's text is exactly `want`, optionally followed by ONE newline (what the kernel's show functions print) */
 static bool attr_is(const char *t, const char *want)
 {

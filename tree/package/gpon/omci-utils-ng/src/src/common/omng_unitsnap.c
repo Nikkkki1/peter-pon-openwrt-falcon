@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omng_unitsnap.c — see omng_unitsnap.h. PURE above the #if (host tests compile it), SYS (MIPS) below. */
+#include "omng_bootjob.h"
 #include "omng_unitsnap.h"
 #include "uenv/uenv.h"
 #include "sha256/sha256.h"
@@ -50,7 +51,7 @@ static const struct ue_name UE_NAMES[] = {
 	/* counters and runtime state (not in the snapshot) */
 	{ "rebootcause", UE_C_RUNTIME }, { "reboottry", UE_C_RUNTIME }, { "omcidreboot", UE_C_RUNTIME },
 	{ "ploam_emergency_stop_state", UE_C_RUNTIME }, { "nDyingGaspEnable", UE_C_RUNTIME },
-	{ "pp_reset", UE_C_RUNTIME },
+	{ OMNG_BOOTJOB_RESET, UE_C_RUNTIME }, { "pp_start", UE_C_RUNTIME },
 	/* what mod_sfp_i2c serves before the boot's load — derived (the EEPROM monitor rewrites it when what the module
 	 * serves changes): never in a backup, deleted by a reset (the next start writes it again) */
 	{ "sfp_snapshot", UE_C_RUNTIME },

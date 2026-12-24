@@ -324,6 +324,8 @@ int omci_api_start(struct omci_ctx *ctx)
 	rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_ONU_LINE_ENABLE_SET, &le, 4);
 	if (rc)
 		return rc;
+	if (ctx->run.now_ms)
+		ctx->run.line_ms = ctx->run.now_ms();
 	for (u32 i = 0; i < 6; i++) {
 		ex[0] = exq[i][0]; ex[1] = exq[i][1]; ex[2] = exq[i][2]; ex[3] = 0; ex[4] = 0;
 		rc = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GPE_EXC_QUEUE_CFG_SET, ex, 20);

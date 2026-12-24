@@ -76,8 +76,7 @@ static void env_facts(struct ft_facts *f)
 	if (v != OMNG_ENVSAFE_OK) {
 		strlcpy(f->env_why, why, sizeof f->env_why);
 	} else {
-		const char *c = uenv_getvar(&x.e, "committed_image");
-		f->committed = str_eq(c, "0") ? 0 : str_eq(c, "1") ? 1 : -1;
+		f->committed = omng_boot_slot(uenv_getvar(&x.e, "bootcmd"), uenv_getvar(&x.e, "committed_image"));
 		for (int s = 0; s < 2; s++) {
 			const char *val = uenv_getvar(&x.e, s ? "image1_is_valid" : "image0_is_valid");
 			f->valid[s] = str_eq(val, "0") ? 0 : str_eq(val, "1") ? 1 : -1;

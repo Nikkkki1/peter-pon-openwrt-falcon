@@ -78,7 +78,27 @@ struct src {
 	 * directory) and the SHA-256 of its text — its rows document is read from it again for the persona in force (rows_text) */
 	char path[OMCID_LIB_PATH_MAX + OMCID_LIB_NAME_MAX + sizeof ".json"];
 	u8   text_sha[SHA256_LEN];
+	struct later *later;            /* a shipped text of which only the index was read (omcid_library_start); NULL = read whole */
 };
+
+/* WHAT A START LEFT UNREAD of the shipped library: its text, and where each device's entry and model stand in it. The device's
+ * element of src.p holds its name, evidence and match list until entry_read reads it whole, in place */
+struct later {
+	char *text;
+	u32  len, next, hashed;         /* next: the first device omcid_library_step has not looked at; hashed: bytes of text in h */
+	struct sha256 h;
+	const char *tmpl_dir;
+	omcid_lib_read_fn rd;
+	void *user;
+	struct { struct jv e, m; bool done; } dev[OMCID_LIB_DEV_MAX];
+};
+static void later_free(struct src *S)
+{
+	if (S->later)
+		free(S->later->text);
+	free(S->later);
+	S->later = NULL;
+}
 
 /* A LIBRARY: the shipped text + the local profiles that loaded, as one array of entries */
 struct lib_full {
@@ -101,6 +121,7 @@ static void src_free(struct src *S)
 {
 	if (!S)
 		return;
+	later_free(S);
 	arena_free(&S->A);
 	free(S);
 }
@@ -138,6 +159,7 @@ struct pctx {
 	bool table;
 	const struct omcid_fid_ask *fasks;
 	u32 nfasks;
+	struct later *later;            /* a start's reading of the shipped text: the devices' index alone, the rest noted here */
 };
 
 static bool fail(struct pctx *c, const char *fmt, ...) ATTR_PRINTF(2, 3);
@@ -197,18 +219,24 @@ static void mv_hold(struct jv obj)
 	g_nmv++;
 }
 
+static const struct mview *mv_of(struct jv obj)
+{
+	for (u32 d = g_nmv; d-- > 0;)
+		if (g_mv[d].obj.p == obj.p && g_mv[d].obj.n == obj.n)
+			return &g_mv[d];
+	return NULL;
+}
+
 /* the member `key` of an object, false when absent */
 static bool member(struct jv obj, const char *key, struct jv *out)
 {
+	const struct mview *w;
 	struct jit it;
 	struct jv k, v;
 	char kt[48];
 	if (!obj.n)
 		return false;
-	for (u32 d = g_nmv; d-- > 0;) {
-		const struct mview *w = &g_mv[d];
-		if (w->obj.p != obj.p || w->obj.n != obj.n)
-			continue;
+	if ((w = mv_of(obj)) != NULL) {
 		for (u32 i = 0; i < w->n; i++)
 			if (key_text(w->k[i], kt, sizeof kt) && str_eq(kt, key)) {
 				*out = w->v[i];
@@ -244,6 +272,8 @@ static bool in_list(const char *k, const char *const *allowed)
  * (a NULL-ended list; NULL = none) */
 static bool keys_ok(struct pctx *c, struct jv obj, const char *const *allowed, const char *what, const char *const *extra)
 {
+	const struct mview *w = mv_of(obj);   /* (its members, when they are held) */
+	u32 i = 0;
 	struct jit it;
 	struct jv k, v;
 	char kt[48];
@@ -251,7 +281,11 @@ static bool keys_ok(struct pctx *c, struct jv obj, const char *const *allowed, c
 		return true;
 	if (!jit_start(obj, &it) || !it.obj)
 		return fail(c, "%s is not an object", what);
-	while (jit_next(&it, &k, &v)) {
+	while (w ? i < w->n : jit_next(&it, &k, &v)) {
+		if (w) {
+			k = w->k[i];
+			v = w->v[i++];
+		}
 		if (!key_text(k, kt, sizeof kt))
 			return fail(c, "%s: a key longer than 47 characters", what);
 		if (!is_text_key(kt) && !in_list(kt, allowed) && !(extra && in_list(kt, extra)))
@@ -2991,46 +3025,23 @@ static bool str_rfc(struct jv v, char *out, u32 cap)
 	return true;
 }
 
-static const char *const MODEL_INLINE_KEYS[] = { "mib_text", "mib_rows_text", "rows_in_force", NULL };
-static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p);
-static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_persona *p)
+/* an entry's evidence word and its match list: the two members of it that choose a device by the configured identity */
+static bool evidence_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 {
-	struct jv v, x;
-	struct jit it;
+	struct jv v;
 	u32 w;
-	s64 i64;
-	const char *mib = NULL, *pad = NULL;
-	p->kind = OMCID_PK_MODEL;
-	p->unsupported = OMCID_UNSUP_DEFAULT;
-	if (!keys_ok(c, e, ENTRY_KEYS, "the entry", NULL) || !keys_ok(c, o, MODEL_KEYS, "the model", c->ship ? MODEL_INLINE_KEYS : NULL))
-		return false;
-	if (!fstr(c, e, "label", OMCID_LIB_LABEL_MAX, true, &p->label) || !fstr(c, e, "oem", 200, false, &p->oem))
-		return false;
 	if (member(e, "evidence", &v)) {
 		if (!word_of(c, v, EV_WORDS, "evidence", &w))
 			return false;
 		p->evidence = (u8)w;
 	}
-	/* what the facts were confirmed from — a list of 1-2 distinct words (shown, never a rule) */
-	if (member(e, "evidence_from", &v)) {
-		if (!jv_is(v, '[') || !jv_count(v) || jv_count(v) > ARRAY_LEN(EVFROM_BITS))
-			return fail(c, "evidence_from must be a list of 1-2 of: firmware, recording");
-		(void)jit_start(v, &it);
-		while (jit_next(&it, NULL, &x)) {
-			if (!word_of(c, x, EVFROM_WORDS, "evidence_from", &w))
-				return false;
-			if (p->evidence_from & EVFROM_BITS[w])
-				return fail(c, "evidence_from: \"%s\" listed twice", EVFROM_WORDS[w]);
-			p->evidence_from |= (u8)EVFROM_BITS[w];
-		}
-	}
-	if (c->ship) {
-		/* a local profile: never automatic, whatever its file says (the owner's pick by name is the consent); made on this
-		 * module, so confirmed from nothing */
-		p->evidence = OMCID_PEV_PROVISIONAL;
-		p->evidence_from = 0;
-		p->local = true;
-	}
+	return true;
+}
+
+static bool match_of(struct pctx *c, struct jv e, struct omcid_persona *p)
+{
+	struct jv v, x;
+	struct jit it;
 	if (member(e, "match", &v)) {
 		struct omcid_persona_id *ids;
 		u32 n;
@@ -3057,6 +3068,48 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		}
 		p->ids = ids;
 	}
+	return true;
+}
+
+static const char *const MODEL_INLINE_KEYS[] = { "mib_text", "mib_rows_text", "rows_in_force", NULL };
+static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p);
+static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_persona *p)
+{
+	struct jv v, x;
+	struct jit it;
+	u32 w;
+	s64 i64;
+	const char *mib = NULL, *pad = NULL;
+	p->kind = OMCID_PK_MODEL;
+	p->unsupported = OMCID_UNSUP_DEFAULT;
+	if (!keys_ok(c, e, ENTRY_KEYS, "the entry", NULL) || !keys_ok(c, o, MODEL_KEYS, "the model", c->ship ? MODEL_INLINE_KEYS : NULL))
+		return false;
+	if (!fstr(c, e, "label", OMCID_LIB_LABEL_MAX, true, &p->label) || !fstr(c, e, "oem", 200, false, &p->oem))
+		return false;
+	if (!evidence_of(c, e, p))
+		return false;
+	/* what the facts were confirmed from — a list of 1-2 distinct words (shown, never a rule) */
+	if (member(e, "evidence_from", &v)) {
+		if (!jv_is(v, '[') || !jv_count(v) || jv_count(v) > ARRAY_LEN(EVFROM_BITS))
+			return fail(c, "evidence_from must be a list of 1-2 of: firmware, recording");
+		(void)jit_start(v, &it);
+		while (jit_next(&it, NULL, &x)) {
+			if (!word_of(c, x, EVFROM_WORDS, "evidence_from", &w))
+				return false;
+			if (p->evidence_from & EVFROM_BITS[w])
+				return fail(c, "evidence_from: \"%s\" listed twice", EVFROM_WORDS[w]);
+			p->evidence_from |= (u8)EVFROM_BITS[w];
+		}
+	}
+	if (c->ship) {
+		/* a local profile: never automatic, whatever its file says (the owner's pick by name is the consent); made on this
+		 * module, so confirmed from nothing */
+		p->evidence = OMCID_PEV_PROVISIONAL;
+		p->evidence_from = 0;
+		p->local = true;
+	}
+	if (!match_of(c, e, p))
+		return false;
 	if (member(e, "provisional_in_force", &v)) {
 		static const char *const ok[] = { "by", "date", NULL };
 		const char *by = NULL;
@@ -3412,8 +3465,17 @@ static bool entries_of(struct pctx *c, struct jv list, struct jv models, const s
 		if (dev) {
 			if (!member(x, "model", &mv) || !jv_str(mv, mid, sizeof mid) || !model_id_ok(mid))
 				return fail(c, "a device names its model (1-40 of A-Z, a-z, 0-9, _)");
-			if (!model_find(c, ix, nm_models, mid, used, &m) || !device_held(c, x, m, &out[*n]))
+			if (!model_find(c, ix, nm_models, mid, used, &m))
 				return false;
+			if (c->later) {
+				out[*n].kind = OMCID_PK_MODEL;
+				if (!evidence_of(c, x, &out[*n]) || !match_of(c, x, &out[*n]))
+					return false;
+				c->later->dev[*n].e = x;
+				c->later->dev[*n].m = m;
+			} else if (!device_held(c, x, m, &out[*n])) {
+				return false;
+			}
 		} else if (!family_of(c, x, &out[*n]) || !identify_of(c, x, &out[*n])) {   /* its rules, beside its modes */
 			return false;
 		}
@@ -3636,8 +3698,9 @@ static bool ship_parse_held(struct pctx *c, struct src *S, const char *text, u32
 	return ok;
 }
 
-/* the shipped library's text parsed: a text that did not load carries the reason (ok false). NULL = out of memory */
-static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omcid_lib_read_fn rd, void *user)
+/* the shipped library's text parsed: a text that did not load carries the reason (ok false). NULL = out of memory. later (it
+ * names this text; NULL = read whole): the index alone is read, and a text that loads keeps later */
+static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omcid_lib_read_fn rd, void *user, struct later *later)
 {
 	struct pctx c;
 	struct src *S = calloc(1, sizeof *S);
@@ -3648,10 +3711,12 @@ static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omc
 	c.tmpl_dir = tmpl_dir;
 	c.rd = rd;
 	c.user = user;
+	c.later = later;
 	if (!text || !len) {
 		snprintf(S->error, sizeof S->error, "no library file");
 	} else if (ship_parse_held(&c, S, text, len)) {
 		S->ok = true;
+		S->later = later;
 	} else {
 		snprintf(S->error, sizeof S->error, "%s", c.err[0] ? c.err : "the library does not load");
 		arena_free(&S->A);
@@ -4036,6 +4101,62 @@ static void view_tables_at(struct lib_full *V, const char *shipped_path, omcid_l
 
 static void att_sweep(const struct omcid_persona *const *bases, u32 nb);
 
+/* the library whose reading was left unfinished does not load after all: it holds no device from here on (as one refused at once) */
+static void ship_refuse(struct src *S, const char *why)
+{
+	S->ok = false;
+	snprintf(S->error, sizeof S->error, "%s", why[0] ? why : "the library does not load");
+	later_free(S);
+	for (struct lib_full *V = g_views; V; V = V->next)
+		if (V->ship == S) {
+			V->pub.loaded = false;
+			V->pub.n = V->pub.ndev = 0;
+			snprintf(V->pub.error, sizeof V->pub.error, "%s", S->error);
+		}
+}
+
+/* the device i of S read whole, in place (and in every library that holds a copy of its entry); false = the library was refused */
+static bool entry_read(struct src *S, u32 i)
+{
+	struct later *t = S->later;
+	struct omcid_persona p;
+	struct pctx c;
+	if (!t || i >= S->ndev || t->dev[i].done)
+		return true;
+	memset(&c, 0, sizeof c);
+	c.A = &S->A;
+	c.tabs = S->tabs;
+	c.ntabs = S->ntabs;
+	c.fasks = S->fasks;
+	c.nfasks = S->nfasks;
+	c.tmpl_dir = t->tmpl_dir;
+	c.rd = t->rd;
+	c.user = t->user;
+	memset(&p, 0, sizeof p);
+	p.name = S->p[i].name;
+	WHY_FITS("device %s", 0, OMCID_LIB_NAME_MAX, sizeof c.where);
+	snprintf(c.where, sizeof c.where, "device %s", p.name);
+	if (!device_held(&c, t->dev[i].e, t->dev[i].m, &p)) {
+		ship_refuse(S, c.err);
+		return false;
+	}
+	t->dev[i].done = true;
+	S->p[i] = p;
+	for (struct lib_full *V = g_views; V; V = V->next)
+		if (V->ship == S && V->arr)
+			V->arr[i] = p;
+	return true;
+}
+
+static bool entry_of(const struct omcid_persona *d, struct lib_full **pv, struct src **ps, u32 *pi);
+const struct omcid_persona *omcid_library_entry(const struct omcid_persona *d)
+{
+	struct lib_full *V;
+	struct src *S;
+	u32 i;
+	return d && entry_of(d, &V, &S, &i) && !entry_read(S, i) ? NULL : d;
+}
+
 #define WHY_LIB_READ "%s: %s"
 #define WHY_LIB_LONG "a path of the library is longer than %u bytes"
 static char g_planned[OMCID_BUILD_MAX + 1u];
@@ -4060,10 +4181,70 @@ const char *omcid_library_planned(void)
 	return g_planned;
 }
 
-const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
-						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
+bool omcid_library_unread(void)
 {
-	char *sbuf = malloc(OMCID_LIB_TEXT_MAX);
+	const struct src *S = g_srcs;
+	while (S && !S->later)
+		S = S->next;
+	return S != NULL;
+}
+
+/* the library V's content key, once its shipped text's is known */
+static void view_key_late(struct lib_full *V)
+{
+	struct lset L;
+	memset(&L, 0, sizeof L);
+	memcpy(L.loc, V->loc, sizeof L.loc);
+	L.nloc = V->nloc;
+	memcpy(L.shown, V->pub.local, sizeof L.shown);
+	L.nshown = V->pub.nlocal;
+	L.more = V->pub.local_more;
+	view_key(V->ship, &L, V->pub.key);
+}
+
+/* A STEP of what a start left: one device, or 16 KiB of the text's content key; the last one checks the devices against each
+ * other. One text at most is unread: the first one loaded */
+bool omcid_library_step(void)
+{
+	struct src *S = g_srcs;
+	struct later *t;
+	struct pctx c;
+	while (S && !S->later)
+		S = S->next;
+	if (!S)
+		return false;
+	t = S->later;
+	while (t->next < S->ndev && t->dev[t->next].done)
+		t->next++;
+	if (t->next < S->ndev)
+		return entry_read(S, t->next);
+	if (t->hashed < t->len) {
+		u32 n = MIN(t->len - t->hashed, 16384u);
+		sha256_update(&t->h, t->text + t->hashed, n);
+		t->hashed += n;
+		return true;
+	}
+	memset(&c, 0, sizeof c);
+	if (!cross_checks(&c, S->p, S->ndev, S->n)) {
+		ship_refuse(S, c.err);
+		return false;
+	}
+	sha256_final(&t->h, S->key);
+	later_free(S);
+	for (struct lib_full *V = g_views; V; V = V->next)
+		if (V->ship == S)
+			view_key_late(V);
+	return false;
+}
+
+static const struct omcid_library *refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
+					   omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user, bool index)
+{
+	char *sbuf;
+	struct later *later = NULL;
+	while (omcid_library_step())   /* (the content keys compared below are whole texts') */
+		;
+	sbuf = malloc(OMCID_LIB_TEXT_MAX);
 	if (!sbuf)
 		return omcid_library_current();
 	bool too_long = path_long(shipped_path) || path_long(tmpl_dir) || path_long(local_dir);
@@ -4076,13 +4257,30 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 	/* the shipped text: parsed once per content (a file that cannot be read is a content too: its reason) */
 	sha256_init(&h);
 	sha256_update(&h, "S", 1);
+	/* the index alone: the devices and the key (a hash of the whole text) come in omcid_library_step */
+	if (index && sn > 0 && (later = calloc(1, sizeof *later)) != NULL) {
+		later->text = sbuf;
+		later->len = (u32)sn;
+		later->h = h;
+		later->tmpl_dir = tmpl_dir;
+		later->rd = rd;
+		later->user = user;
+		memset(key, 0, sizeof key);
+		ship = ship_new(sbuf, (u32)sn, tmpl_dir, rd, user, later);
+		if (ship && ship->later) {
+			sbuf = NULL;   /* (the text is the library's now) */
+			goto shipped;
+		}
+		src_free(ship);        /* (it does not load: read below as any text, for its reason) */
+		free(later);
+	}
 	if (sn > 0)
 		sha256_update(&h, sbuf, (size_t)sn);
 	else
 		sha256_update(&h, sn == -ENOENT ? "a" : sn == -EFBIG ? "b" : sn == 0 ? "e" : sn == -ENAMETOOLONG ? "n" : "x", 1);
 	sha256_final(&h, key);
 	if (!(ship = src_find(key, NULL))) {
-		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, tmpl_dir, rd, user))) {
+		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, tmpl_dir, rd, user, NULL))) {
 			free(sbuf);
 			return omcid_library_current();
 		}
@@ -4095,6 +4293,7 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 				 "larger than the loader reads" : sn == 0 ? "empty" : "cannot be read");
 		memcpy(ship->key, key, sizeof key);
 	}
+shipped:
 	free(sbuf);
 	planned_read(rd, user);
 	/* the local profiles (each read into a buffer of its own: locals_load) */
@@ -4122,6 +4321,18 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 	V->next = g_views;
 	g_views = V;
 	return g_cur = &V->pub;
+}
+
+const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
+						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
+{
+	return refresh(shipped_path, tmpl_dir, local_dir, rd, ls, user, false);
+}
+
+const struct omcid_library *omcid_library_start(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
+						omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
+{
+	return refresh(shipped_path, tmpl_dir, local_dir, rd, ls, user, true);
 }
 
 void omcid_library_keep(const struct omcid_library *const *live, u32 n, const struct omcid_persona *const *bases, u32 nb)
@@ -4220,7 +4431,7 @@ const struct omcid_persona *omcid_library_find(const char *name)
 	const struct omcid_library *lib = omcid_library_current();
 	for (u32 i = 0; name && i < lib->n; i++)
 		if (str_eq(name, lib->p[i].name))
-			return omcid_library_attach(&lib->p[i], NULL, 0);
+			return omcid_library_attach(omcid_library_entry(&lib->p[i]), NULL, 0);
 	return NULL;
 }
 
