@@ -24,7 +24,7 @@ sed -e "s#/usr/share/libubox/jshn.sh#$tmp/jshn.sh#g" "$2/netifd-proto.sh" > "$tm
 cp "$3" "$tmp/jshn.sh"
 sed -e '/^\. \/lib\//d' -e '/^\[ -x .* \] || exit 0$/d' "$1" > "$tmp/proto/handler.sh"
 cd "$tmp/proto"
-NETIFD_MAIN_DIR="$tmp" sh ./handler.sh '' dump > "$tmp/out"
+NETIFD_MAIN_DIR="$tmp" bash ./handler.sh '' dump > "$tmp/out"
 grep -q '^{ "name": "[a-z0-9_-]*", "config": \[ .* }$' "$tmp/out" || {
 	echo "$0: $1 gave no description" >&2
 	exit 1
