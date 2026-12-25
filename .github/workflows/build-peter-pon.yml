@@ -2,6 +2,11 @@ name: Build Peter-Pon Falcon
 
 on:
   workflow_dispatch:
+    inputs:
+      donor_url:
+        description: 'Необязательно: прямая ссылка на стоковую прошивку или готовый .bin (если пусто — скачается автоматически из Releases)'
+        required: false
+        default: ''
 
 jobs:
   build:
@@ -41,12 +46,33 @@ jobs:
           restore-keys: |
             openwrt-falcon-
 
-      - name: Auto-fetch vendor blobs from latest prebuilt release
+      - name: Auto-fetch vendor blobs from prebuilt release
         env:
           GH_TOKEN: ${{ github.token }}
+          CUSTOM_URL: ${{ github.event.inputs.donor_url }}
         run: |
+          set -e
           cd openwrt
-          BIN_URL=$(curl -sL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "https://github.com" | jq -r '[.[].assets[] | select(.name | test("lantiq.*\\.bin$"))][0].browser_download_url')
+
+          if [ -n "$CUSTOM_URL" ]; then
+            BIN_URL="$CUSTOM_URL"
+          else
+            # Ищем .bin сначала в основном репозитории, затем в зеркале OpenWrt-Ponstick
+            for REPO in "metal-stress/peter-pon-openwrt-falcon" "wackejohn/OpenWrt-Ponstick"; do
+              echo "Checking releases in $REPO..."
+              JSON=$(curl -sL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "https://github.com")
+              echo "$JSON" | jq -r '.[].assets[]?.name' || true
+              BIN_URL=$(echo "$JSON" | jq -r '[.[].assets[]? | select(.name | test("(falcon|lantiq|sysupgrade|squashfs).*\\.bin$"; "i"))][0].browser_download_url')
+              if [ -n "$BIN_URL" ] && [ "$BIN_URL" != "null" ]; then
+                break
+              fi
+              BIN_URL=$(echo "$JSON" | jq -r '[.[].assets[]? | select(.name | endswith(".bin"))][0].browser_download_url')
+              if [ -n "$BIN_URL" ] && [ "$BIN_URL" != "null" ]; then
+                break
+              fi
+            done
+          fi
+
           echo "Downloading donor image: $BIN_URL"
           test -n "$BIN_URL" && [ "$BIN_URL" != "null" ]
           curl -fL "$BIN_URL" -o donor_fw.bin
