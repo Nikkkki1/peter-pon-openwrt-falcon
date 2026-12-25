@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       donor_url:
-        description: 'Необязательно: прямая ссылка на стоковый дамп или готовый .bin (если пусто — скачается пре-релиз OpenWrt-Ponstick)'
+        description: 'Необязательно: прямая ссылка на стоковый дамп (если пусто — скачается latest-lantiq)'
         required: false
         default: ''
 
@@ -46,7 +46,7 @@ jobs:
           restore-keys: |
             openwrt-falcon-
 
-      - name: Auto-fetch vendor blobs via GitHub CLI
+      - name: Auto-fetch vendor blobs from latest-lantiq
         env:
           GH_TOKEN: ${{ github.token }}
           CUSTOM_URL: ${{ github.event.inputs.donor_url }}
@@ -59,23 +59,16 @@ jobs:
             echo "Downloading custom donor image: $CUSTOM_URL"
             curl -fL "$CUSTOM_URL" -o donor_tmp/donor_custom.bin
           else
-            # Берём тег самого свежего релиза или пре-релиза (например, latest-lantiq)
-            for REPO in "wackejohn/OpenWrt-Ponstick" "metal-stress/peter-pon-openwrt-falcon"; do
-              echo "Checking releases (including pre-releases) in $REPO..."
-              gh release list -R "$REPO" || true
-              TAG=$(gh release list -R "$REPO" --limit 5 --json tagName -q '.[0].tagName' || true)
-              if [ -n "$TAG" ]; then
-                echo "Downloading all assets from $REPO tag: $TAG"
-                gh release download "$TAG" -R "$REPO" -D donor_tmp --skip-existing || true
-                if [ -n "$(ls -A donor_tmp 2>/dev/null)" ]; then
-                  ls -la donor_tmp
-                  break
-                fi
+            for TAG in "latest-lantiq" "beta-lantiq"; do
+              echo "Downloading lantiq assets from wackejohn/OpenWrt-Ponstick tag: $TAG"
+              gh release download "$TAG" -R "wackejohn/OpenWrt-Ponstick" -D donor_tmp --pattern "*squashfs*" --pattern "*fullimage*" --skip-existing || true
+              if [ -n "$(ls -A donor_tmp 2>/dev/null)" ]; then
+                ls -la donor_tmp
+                break
               fi
             done
           fi
 
-          # Распаковываем все скачанные архивы и прогоняем fetch-vendor-files.py
           python3 - << 'EOF'
           import os, zipfile, tarfile, gzip, shutil, subprocess
 
