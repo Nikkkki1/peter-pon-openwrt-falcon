@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install -y build-essential clang flex bison g++ gawk \
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools python3-pip rsync swig unzip zlib1g-dev \
-            file wget curl jq time squashfs-tools binwalk xz-utils
+            file wget curl jq time squashfs-tools erofs-utils binwalk xz-utils
 
       - name: Run setup.sh
         run: |
@@ -53,68 +53,90 @@ jobs:
         run: |
           set -e
           cd openwrt
-
-          extract_blobs() {
-            python3 - << 'EOF'
-          import os, zipfile, tarfile, gzip, shutil, subprocess, sys
-
-          for fn in list(os.listdir("donor_tmp")):
-              p = os.path.join("donor_tmp", fn)
-              if fn.endswith(".zip"):
-                  with zipfile.ZipFile(p, "r") as zf:
-                      zf.extractall("donor_tmp")
-              elif fn.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar")):
-                  with tarfile.open(p, "r:*") as tf:
-                      tf.extractall("donor_tmp")
-              elif fn.endswith(".gz"):
-                  with gzip.open(p, "rb") as f_in, open(p[:-3], "wb") as f_out:
-                      shutil.copyfileobj(f_in, f_out)
-
-          candidates = []
-          for root, _, files in os.walk("donor_tmp"):
-              for fn in files:
-                  if not fn.endswith((".sha256", ".md5", ".txt", ".sh", ".zip", ".gz", ".xz", ".tar")):
-                      candidates.append(os.path.join(root, fn))
-
-          # Сначала проверяем образы с sysupgrade/falcon/lantiq в имени
-          candidates.sort(key=lambda x: (0 if any(k in x.lower() for k in ["sysupgrade", "falcon", "lantiq"]) else 1, x))
-          print("Candidate firmware files:", candidates)
-
-          for bf in candidates:
-              print(f"Running fetch-vendor-files.py on {bf}...")
-              res = subprocess.run(["python3", "scripts/fetch-vendor-files.py", "--image", bf])
-              if res.returncode == 0:
-                  sys.exit(0)
-
-          sys.exit(1)
-          EOF
-          }
-
           rm -rf donor_tmp && mkdir -p donor_tmp
-          SUCCESS=0
 
           if [ -n "$CUSTOM_URL" ]; then
             echo "Downloading custom donor image: $CUSTOM_URL"
             curl -fL "$CUSTOM_URL" -o donor_tmp/donor_custom.bin
-            if extract_blobs; then SUCCESS=1; fi
           else
-            for TAG in "latest-lantiq" "beta-lantiq"; do
-              rm -rf donor_tmp && mkdir -p donor_tmp
-              echo "Downloading all lantiq assets from wackejohn/OpenWrt-Ponstick tag: $TAG"
-              gh release download "$TAG" -R "wackejohn/OpenWrt-Ponstick" -D donor_tmp --skip-existing || true
-              ls -la donor_tmp
-              if extract_blobs; then
-                SUCCESS=1
-                break
-              fi
-            done
+            echo "Downloading latest-lantiq from wackejohn/OpenWrt-Ponstick..."
+            gh release download "latest-lantiq" -R "wackejohn/OpenWrt-Ponstick" -D donor_tmp --skip-existing
           fi
 
+          python3 - << 'EOF'
+          import os, shutil, subprocess, hashlib
+
+          # Сначала пробуем стандартный fetch-vendor-files.py (если передан дамп со SquashFS)
+          for fn in os.listdir("donor_tmp"):
+              p = os.path.join("donor_tmp", fn)
+              if os.path.isfile(p) and not fn.endswith((".txt", ".sh", ".sha256")):
+                  res = subprocess.run(["python3", "scripts/fetch-vendor-files.py", "--image", p])
+                  if res.returncode == 0:
+                      print("Extracted directly via fetch-vendor-files.py!")
+                      sys.exit(0)
+
+          # Если образ в EROFS (как в latest-lantiq), находим EROFS суперблок и распаковываем
+          erofs_magic = b"\xe2\xe1\xf5\xe0"
+          extracted_dir = "donor_tmp/erofs_root"
+
+          for fn in os.listdir("donor_tmp"):
+              if "sysupgrade" not in fn and "fullimage" not in fn and "custom" not in fn:
+                  continue
+              p = os.path.join("donor_tmp", fn)
+              data = open(p, "rb").read()
+              pos = 0
+              while True:
+                  idx = data.find(erofs_magic, pos)
+                  if idx == -1:
+                      break
+                  if idx >= 1024:
+                      img_path = "donor_tmp/extracted_erofs.img"
+                      with open(img_path, "wb") as f:
+                          f.write(data[idx - 1024:])
+                      shutil.rmtree(extracted_dir, ignore_errors=True)
+                      r = subprocess.run(["fsck.erofs", f"--extract={extracted_dir}", img_path])
+                      if r.returncode == 0 and os.path.isdir(extracted_dir):
+                          print(f"Successfully extracted EROFS rootfs from {fn} at offset {idx - 1024}")
+                          break
+                  pos = idx + 1
+              if os.path.isdir(extracted_dir):
+                  break
+
+          if not os.path.isdir(extracted_dir):
+              raise RuntimeError("Failed to extract EROFS rootfs from donor image!")
+
+          # Индексируем все файлы из распакованной прошивки по их SHA256
+          sha_map = {}
+          for root, _, files in os.walk(extracted_dir):
+              for f in files:
+                  fp = os.path.join(root, f)
+                  if os.path.isfile(fp) and not os.path.islink(fp):
+                      h = hashlib.sha256(open(fp, "rb").read()).hexdigest()
+                      sha_map[h] = fp
+
+          # Читаем scripts/vendor-files.tsv и раскладываем нужные 7 файлов по точным путям
+          with open("scripts/vendor-files.tsv", "r") as tsv:
+              for line in tsv:
+                  line = line.strip()
+                  if not line or line.startswith("#"):
+                      continue
+                  parts = line.split("\t")
+                  # Находим колонку с 64-символьным SHA256 и колонку с путём назначения
+                  expected_sha = next((c.lower() for c in parts if len(c) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in c)), None)
+                  rel_dest = next((c for c in parts if "/" in c and not c.startswith("http")), None)
+                  if expected_sha and rel_dest:
+                      if expected_sha not in sha_map:
+                          raise RuntimeError(f"Missing blob with sha256={expected_sha} for {rel_dest}")
+                      dest_path = os.path.join("package/gpon", rel_dest) if not rel_dest.startswith("package/") else rel_dest
+                      os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+                      shutil.copy2(sha_map[expected_sha], dest_path)
+                      print(f"Restored {dest_path} (sha256={expected_sha[:12]}...)")
+
+          # Финальная штатная проверка самого проекта
+          subprocess.run(["python3", "scripts/fetch-vendor-files.py", "--check"], check=True)
+          EOF
+
           rm -rf donor_tmp
-          if [ "$SUCCESS" -ne 1 ]; then
-            echo "ERROR: Could not extract required vendor blobs from any downloaded image!"
-            exit 1
-          fi
 
       - name: Compile firmware
         run: |
