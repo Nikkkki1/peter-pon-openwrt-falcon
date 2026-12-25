@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       donor_url:
-        description: 'Необязательно: прямая ссылка на стоковый дамп или готовый .bin (если пусто — скачается через gh CLI)'
+        description: 'Необязательно: прямая ссылка на стоковый дамп или готовый .bin (если пусто — скачается пре-релиз OpenWrt-Ponstick)'
         required: false
         default: ''
 
@@ -59,19 +59,23 @@ jobs:
             echo "Downloading custom donor image: $CUSTOM_URL"
             curl -fL "$CUSTOM_URL" -o donor_tmp/donor_custom.bin
           else
-            # Используем официальный gh CLI — он сам работает с API GitHub без ручных URL
-            for REPO in "metal-stress/peter-pon-openwrt-falcon" "wackejohn/OpenWrt-Ponstick"; do
-              echo "Checking releases in $REPO..."
-              gh release download -R "$REPO" -D donor_tmp --pattern "*lantiq*" --pattern "*falcon*" --pattern "*ma5671a*" --pattern "*g010s*" --skip-existing || true
-              if [ -n "$(ls -A donor_tmp 2>/dev/null)" ]; then
-                echo "Downloaded assets from $REPO:"
-                ls -la donor_tmp
-                break
+            # Берём тег самого свежего релиза или пре-релиза (например, latest-lantiq)
+            for REPO in "wackejohn/OpenWrt-Ponstick" "metal-stress/peter-pon-openwrt-falcon"; do
+              echo "Checking releases (including pre-releases) in $REPO..."
+              gh release list -R "$REPO" || true
+              TAG=$(gh release list -R "$REPO" --limit 5 --json tagName -q '.[0].tagName' || true)
+              if [ -n "$TAG" ]; then
+                echo "Downloading all assets from $REPO tag: $TAG"
+                gh release download "$TAG" -R "$REPO" -D donor_tmp --skip-existing || true
+                if [ -n "$(ls -A donor_tmp 2>/dev/null)" ]; then
+                  ls -la donor_tmp
+                  break
+                fi
               fi
             done
           fi
 
-          # Распаковываем любые скачанные архивы и прогоняем fetch-vendor-files.py
+          # Распаковываем все скачанные архивы и прогоняем fetch-vendor-files.py
           python3 - << 'EOF'
           import os, zipfile, tarfile, gzip, shutil, subprocess
 
