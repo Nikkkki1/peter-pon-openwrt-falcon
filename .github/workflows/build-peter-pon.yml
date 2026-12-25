@@ -1,4 +1,4 @@
-name: Build Peter-Pon r708
+name: Build Peter-Pon Falcon
 
 on:
   workflow_dispatch:
@@ -8,34 +8,54 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout Peter-Pon overlay
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
           sudo apt-get clean
-          df -h
 
-      - name: Install OpenWrt build dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential clang flex bison g++ gawk \
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools python3-pip rsync swig unzip zlib1g-dev \
-            file wget curl jq time
+            file wget curl jq time squashfs-tools
 
-
-      - name: Run setup.sh to prepare OpenWrt tree
+      - name: Run setup.sh
         run: |
           chmod +x setup.sh
           ./setup.sh
 
-      - name: Locate OpenWrt directory and compile
+      - name: Cache OpenWrt downloads and toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/dl
+            openwrt/staging_dir/host
+            openwrt/staging_dir/hostpkg
+            openwrt/staging_dir/toolchain-*
+          key: openwrt-falcon-${{ hashFiles('openwrt.pin', 'feeds.pin', 'config.seed') }}
+          restore-keys: |
+            openwrt-falcon-
+
+      - name: Auto-fetch vendor blobs from latest prebuilt release
         run: |
-          OPENWRT_DIR=$(find . -maxdepth 2 -name "feeds.conf.default" -exec dirname {} \; | head -n 1)
-          echo "Found OpenWrt directory: $OPENWRT_DIR"
-          cd "$OPENWRT_DIR"
+          cd openwrt
+          # Находим и скачиваем последний релизный образ lantiq с GitHub Releases
+          BIN_URL=$(curl -s https://github.com \
+
+            | jq -r '[.[].assets[] | select(.name | test("lantiq.*(sysupgrade|squashfs).*\\.bin$"))][0].browser_download_url')
+          echo "Downloading donor image: $BIN_URL"
+          curl -L "$BIN_URL" -o donor_fw.bin
+          python3 scripts/fetch-vendor-files.py --image donor_fw.bin
+          rm -f donor_fw.bin
+
+      - name: Compile firmware
+        run: |
+          cd openwrt
           make defconfig
           make download -j$(nproc)
           find dl -size -1024c -exec ls -l {} \; -exec rm -f {} \;
@@ -45,4 +65,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: peter-pon-falcon-firmware
-          path: "**/bin/targets/lantiq/falcon/**/*"
+          path: openwrt/bin/targets/lantiq/falcon/**/*
