@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       donor_url:
-        description: 'Необязательно: прямая ссылка на стоковую прошивку или готовый .bin (если пусто — скачается автоматически из Releases)'
+        description: 'Необязательно: прямая ссылка на стоковый дамп или готовый .bin (если пусто — скачается из Releases)'
         required: false
         default: ''
 
@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install -y build-essential clang flex bison g++ gawk \
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools python3-pip rsync swig unzip zlib1g-dev \
-            file wget curl jq time squashfs-tools binwalk
+            file wget curl jq time squashfs-tools binwalk xz-utils
 
       - name: Run setup.sh
         run: |
@@ -53,31 +53,91 @@ jobs:
         run: |
           set -e
           cd openwrt
+          python3 - << 'EOF'
+          import os, json, urllib.request, zipfile, tarfile, gzip, shutil, subprocess
 
-          if [ -n "$CUSTOM_URL" ]; then
-            BIN_URL="$CUSTOM_URL"
-          else
-            # Ищем .bin сначала в основном репозитории, затем в зеркале OpenWrt-Ponstick
-            for REPO in "metal-stress/peter-pon-openwrt-falcon" "wackejohn/OpenWrt-Ponstick"; do
-              echo "Checking releases in $REPO..."
-              JSON=$(curl -sL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "https://github.com")
-              echo "$JSON" | jq -r '.[].assets[]?.name' || true
-              BIN_URL=$(echo "$JSON" | jq -r '[.[].assets[]? | select(.name | test("(falcon|lantiq|sysupgrade|squashfs).*\\.bin$"; "i"))][0].browser_download_url')
-              if [ -n "$BIN_URL" ] && [ "$BIN_URL" != "null" ]; then
-                break
-              fi
-              BIN_URL=$(echo "$JSON" | jq -r '[.[].assets[]? | select(.name | endswith(".bin"))][0].browser_download_url')
-              if [ -n "$BIN_URL" ] && [ "$BIN_URL" != "null" ]; then
-                break
-              fi
-            done
-          fi
+          token = os.environ.get("GH_TOKEN", "")
+          custom_url = os.environ.get("CUSTOM_URL", "").strip()
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "gh-actions-peter-pon"
+          }
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
 
-          echo "Downloading donor image: $BIN_URL"
-          test -n "$BIN_URL" && [ "$BIN_URL" != "null" ]
-          curl -fL "$BIN_URL" -o donor_fw.bin
-          python3 scripts/fetch-vendor-files.py --image donor_fw.bin
-          rm -f donor_fw.bin
+          def download_file(url, dest):
+              print(f"Downloading: {url}")
+              req = urllib.request.Request(url, headers={"User-Agent": "gh-actions-peter-pon"})
+              with urllib.request.urlopen(req) as resp, open(dest, "wb") as f:
+                  shutil.copyfileobj(resp, f)
+
+          target_url = custom_url
+          asset_name = "donor_custom.bin"
+
+          if not target_url:
+              repos = [
+                  "metal-stress/peter-pon-openwrt-falcon",
+                  "wackejohn/OpenWrt-Ponstick"
+              ]
+              for repo in repos:
+                  api_url = f"https://github.com{repo}/releases"
+                  print(f"Checking GitHub API: {api_url}")
+                  req = urllib.request.Request(api_url, headers=headers)
+                  with urllib.request.urlopen(req) as resp:
+                      releases = json.loads(resp.read().decode())
+                  for rel in releases:
+                      assets = rel.get("assets", [])
+                      for a in assets:
+                          print("  Found asset:", a["name"])
+                      for a in assets:
+                          name = a["name"].lower()
+                          if any(k in name for k in ["lantiq", "falcon", "ma5671a", "g010s"]) and not name.endswith((".sha256", ".md5", ".txt")):
+                              target_url = a["browser_download_url"]
+                              asset_name = a["name"]
+                              break
+                      if target_url:
+                          break
+                  if target_url:
+                      break
+
+          if not target_url:
+              raise RuntimeError("No suitable donor firmware asset found in GitHub releases!")
+
+          os.makedirs("donor_tmp", exist_ok=True)
+          dl_path = os.path.join("donor_tmp", asset_name)
+          download_file(target_url, dl_path)
+
+          if dl_path.endswith(".zip"):
+              with zipfile.ZipFile(dl_path, "r") as zf:
+                  zf.extractall("donor_tmp")
+          elif dl_path.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar")):
+              with tarfile.open(dl_path, "r:*") as tf:
+                  tf.extractall("donor_tmp")
+          elif dl_path.endswith(".gz"):
+              out_bin = dl_path[:-3]
+              with gzip.open(dl_path, "rb") as f_in, open(out_bin, "wb") as f_out:
+                  shutil.copyfileobj(f_in, f_out)
+
+          bin_files = []
+          for root, _, files in os.walk("donor_tmp"):
+              for fn in files:
+                  full_p = os.path.join(root, fn)
+                  if fn.endswith(".bin") or full_p == dl_path:
+                      bin_files.append(full_p)
+
+          print("Candidate images:", bin_files)
+          success = False
+          for bf in bin_files:
+              print(f"Trying fetch-vendor-files.py on {bf}...")
+              res = subprocess.run(["python3", "scripts/fetch-vendor-files.py", "--image", bf])
+              if res.returncode == 0:
+                  success = True
+                  break
+
+          shutil.rmtree("donor_tmp", ignore_errors=True)
+          if not success:
+              raise RuntimeError("fetch-vendor-files.py failed to extract required blobs from downloaded image!")
+          EOF
 
       - name: Compile firmware
         run: |
