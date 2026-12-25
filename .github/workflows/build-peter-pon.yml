@@ -46,31 +46,17 @@ jobs:
           restore-keys: |
             openwrt-falcon-
 
-      - name: Auto-fetch vendor blobs from latest-lantiq
+      - name: Auto-fetch vendor blobs from lantiq release
         env:
           GH_TOKEN: ${{ github.token }}
           CUSTOM_URL: ${{ github.event.inputs.donor_url }}
         run: |
           set -e
           cd openwrt
-          mkdir -p donor_tmp
 
-          if [ -n "$CUSTOM_URL" ]; then
-            echo "Downloading custom donor image: $CUSTOM_URL"
-            curl -fL "$CUSTOM_URL" -o donor_tmp/donor_custom.bin
-          else
-            for TAG in "latest-lantiq" "beta-lantiq"; do
-              echo "Downloading lantiq assets from wackejohn/OpenWrt-Ponstick tag: $TAG"
-              gh release download "$TAG" -R "wackejohn/OpenWrt-Ponstick" -D donor_tmp --pattern "*squashfs*" --pattern "*fullimage*" --skip-existing || true
-              if [ -n "$(ls -A donor_tmp 2>/dev/null)" ]; then
-                ls -la donor_tmp
-                break
-              fi
-            done
-          fi
-
-          python3 - << 'EOF'
-          import os, zipfile, tarfile, gzip, shutil, subprocess
+          extract_blobs() {
+            python3 - << 'EOF'
+          import os, zipfile, tarfile, gzip, shutil, subprocess, sys
 
           for fn in list(os.listdir("donor_tmp")):
               p = os.path.join("donor_tmp", fn)
@@ -87,22 +73,48 @@ jobs:
           candidates = []
           for root, _, files in os.walk("donor_tmp"):
               for fn in files:
-                  if not fn.endswith((".sha256", ".md5", ".txt", ".zip", ".gz", ".xz", ".tar")):
+                  if not fn.endswith((".sha256", ".md5", ".txt", ".sh", ".zip", ".gz", ".xz", ".tar")):
                       candidates.append(os.path.join(root, fn))
 
+          # Сначала проверяем образы с sysupgrade/falcon/lantiq в имени
+          candidates.sort(key=lambda x: (0 if any(k in x.lower() for k in ["sysupgrade", "falcon", "lantiq"]) else 1, x))
           print("Candidate firmware files:", candidates)
-          success = False
+
           for bf in candidates:
               print(f"Running fetch-vendor-files.py on {bf}...")
               res = subprocess.run(["python3", "scripts/fetch-vendor-files.py", "--image", bf])
               if res.returncode == 0:
-                  success = True
-                  break
+                  sys.exit(0)
 
-          shutil.rmtree("donor_tmp", ignore_errors=True)
-          if not success:
-              raise RuntimeError("Could not extract required vendor blobs from downloaded files!")
+          sys.exit(1)
           EOF
+          }
+
+          rm -rf donor_tmp && mkdir -p donor_tmp
+          SUCCESS=0
+
+          if [ -n "$CUSTOM_URL" ]; then
+            echo "Downloading custom donor image: $CUSTOM_URL"
+            curl -fL "$CUSTOM_URL" -o donor_tmp/donor_custom.bin
+            if extract_blobs; then SUCCESS=1; fi
+          else
+            for TAG in "latest-lantiq" "beta-lantiq"; do
+              rm -rf donor_tmp && mkdir -p donor_tmp
+              echo "Downloading all lantiq assets from wackejohn/OpenWrt-Ponstick tag: $TAG"
+              gh release download "$TAG" -R "wackejohn/OpenWrt-Ponstick" -D donor_tmp --skip-existing || true
+              ls -la donor_tmp
+              if extract_blobs; then
+                SUCCESS=1
+                break
+              fi
+            done
+          fi
+
+          rm -rf donor_tmp
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "ERROR: Could not extract required vendor blobs from any downloaded image!"
+            exit 1
+          fi
 
       - name: Compile firmware
         run: |
