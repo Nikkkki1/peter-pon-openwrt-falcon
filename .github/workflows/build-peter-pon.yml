@@ -44,14 +44,12 @@ jobs:
       - name: Auto-fetch vendor blobs from latest prebuilt release
         run: |
           cd openwrt
-          # Находим и скачиваем последний релизный образ lantiq с GitHub Releases
-          BIN_URL=$(curl -s https://github.com \
-
-            | jq -r '[.[].assets[] | select(.name | test("lantiq.*(sysupgrade|squashfs).*\\.bin$"))][0].browser_download_url')
+          BIN_URL=$(curl -sL "https://github.com" | jq -r '[.[].assets[] | select(.name | test("lantiq.*(sysupgrade|squashfs).*\\.bin$"))][0].browser_download_url')
           echo "Downloading donor image: $BIN_URL"
-          curl -L "$BIN_URL" -o donor_fw.bin
+          curl -fL "$BIN_URL" -o donor_fw.bin
           python3 scripts/fetch-vendor-files.py --image donor_fw.bin
           rm -f donor_fw.bin
+
 
       - name: Compile firmware
         run: |
